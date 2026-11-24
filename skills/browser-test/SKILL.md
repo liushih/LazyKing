@@ -2,8 +2,8 @@
 name: browser-test
 description: >-
   用可见 Chrome 执行可复跑的页面测试与联调。用户说「测一下 X」「走一遍 X 流程」
-  「浏览器验证」「点一遍」「复现一下」「回归」时使用。先查已沉淀流程，
-  没有才探索；失败生成诊断包，按诊断修流程。
+  「浏览器验证」「点一遍」「复现一下」「回归」「演示给我」「演示一下」「跑给我看」时使用。
+  先查已沉淀流程，没有才探索；失败生成诊断包，按诊断修流程。
 ---
 
 # 浏览器测试
@@ -18,6 +18,14 @@ description: >-
 - 回归已有页面流程
 
 不适用：只查数据 → `db-access`；批量造数 → `data-gen-core`；定位后端根因 → 排查类技能。
+
+## 用户说「演示」时
+
+演示只有一个做法：`browser.py run --watch` 跑**已通过**的流程。临时写 Playwright 脚本、手开 Chrome 或 CDP 驱动页面、截图录屏，都不算演示。
+
+- 先在无头常驻下 `run` 到通过，再用 `--watch` 演示；中途失败退回无头修，修好再演示。
+- 要展示的操作在项目里还没有流程时，先把它沉淀成 `browser/flows/<流程名>.yaml`，再 `run --watch`。
+- 工具起不来按「浏览器环境兜底」修；修不好就停下说明，不要用自写脚本绕过。
 
 ## 第 0 步：环境检查
 
@@ -97,6 +105,19 @@ description: >-
 
 自愈顺序：读诊断 → 判断是选择器、等待信号、接口还是前置条件 → 改 YAML（复杂交互抽到项目 `scripts/` 的 `impl`，impl 内页面动作用 `ctx.watch.click/fill/select/check/hover`，观看模式才有高亮和档速停顿）→ 重跑。只以退出码 0 报通过；未通过时明确说失败步骤。
 
+### 浏览器环境兜底
+
+工具本身起不来时先按这里修，不要改用自写脚本或手驱浏览器：
+
+| 现象 | 处理 |
+|---|---|
+| 常驻 Chrome 启动失败 / profile 被占用 | `browser.py stop --project <项目ID>` 后重试；仍失败换 `--profile <名字>` |
+| Chrome 要监听调试端口，沙箱里起不来 | 该命令用非沙箱方式执行（Claude Code 桌面端给 Bash 调用加 `dangerouslyDisableSandbox`） |
+| `EPERM ... mkdtemp ...playwright-artifacts` | 把 `TEMP`/`TMP` 指到工作区可写目录后重跑；仍报 node 建目录 EPERM 时设 `PLAYWRIGHT_NODEJS_PATH` 指向系统 node |
+| 刚开窗就「测试浏览器已被关闭」 | 同一 profile 不能并行：先 `stop`，确认没有残留窗口再开；不要同时开两个 `--watch` |
+| 登录态过期被踢回登录页 | 换独立 `--profile` 强制重新登录，不要改流程 |
+| 都试过仍失败 | 停下说明卡在哪一步，不要用自写脚本或手开浏览器代替 `--watch` |
+
 诊断包细节见 `<TOOLS_DIR>/skills/_references/browser-diagnosis.md`。
 
 ## 铁律
@@ -107,6 +128,7 @@ description: >-
 - 关键页面用 `expect_display` 覆盖字段缺失与截断；「能看见」不等于「显示全」，宽度不足被裁切也算失败。
 - 一条流程一次连接，不在步骤间重开浏览器；也不要在两次测试之间关浏览器，它是常驻的。
 - 无头试错、可见演示：先无头 `run` 到通过，`--watch` 只做最后一次演示；失败退回无头修，`probe` 不加 `--headed`。
+- 用户说「演示」只认 `--watch`；临时脚本、手开 Chrome/CDP、截图录屏都不算演示。
 - 业务逻辑只进项目 `scripts/`，不进 `runtime/`。
 
 ## 记忆规则

@@ -16,13 +16,14 @@ _INSTALL_JS = """
   if (window.__dataToolsWatch) return;
   const host = document.createElement('div');
   host.id = '__data-tools-watch';
-  host.style.cssText = 'all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;';
+  host.style.cssText = 'all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;' +
+    'touch-action:none;';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
       .bar{font:13px/1.4 "Microsoft YaHei",system-ui,sans-serif;background:rgba(23,23,28,.92);color:#fff;
            border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.35);
-           display:flex;flex-direction:column;gap:6px;min-width:230px;user-select:none}
+           display:flex;flex-direction:column;gap:6px;min-width:230px;user-select:none;cursor:move}
       .row{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
       .label{font-weight:600;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .speed{opacity:.75;margin-left:auto;white-space:nowrap}
@@ -78,6 +79,61 @@ _INSTALL_JS = """
     show() { host.style.display = ''; },
   };
 
+  // 控制条默认固定在右上角，可以拖到任意位置；位置按站点记在 localStorage，
+  // 演示跨页面跳转时控制条不会跳回角落。
+  const POS_KEY = '__data-tools-watch-pos';
+  const clamp = (value, max) => Math.max(0, Math.min(value, max));
+  const place = (left, top) => {
+    const maxLeft = Math.max(0, window.innerWidth - host.offsetWidth);
+    const maxTop = Math.max(0, window.innerHeight - host.offsetHeight);
+    host.style.left = clamp(left, maxLeft) + 'px';
+    host.style.top = clamp(top, maxTop) + 'px';
+    host.style.right = 'auto';
+    host.style.bottom = 'auto';
+  };
+  const remember = (left, top) => {
+    try { localStorage.setItem(POS_KEY, JSON.stringify({ left, top })); } catch (e) {}
+  };
+  const restore = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+      if (saved && isFinite(saved.left) && isFinite(saved.top)) place(saved.left, saved.top);
+    } catch (e) {}
+  };
+  window.addEventListener('resize', () => {
+    if (host.style.left) place(parseFloat(host.style.left) || 0, parseFloat(host.style.top) || 0);
+  });
+
+  let drag = null;
+  let swallowClick = false;
+  const onMove = (event) => {
+    if (!drag) return;
+    drag.moved = true;
+    place(event.clientX - drag.dx, event.clientY - drag.dy);
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    window.removeEventListener('pointermove', onMove, true);
+    window.removeEventListener('pointerup', endDrag, true);
+    window.removeEventListener('pointercancel', endDrag, true);
+    if (drag.moved) {
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 300);
+      remember(parseFloat(host.style.left) || 0, parseFloat(host.style.top) || 0);
+    }
+    drag = null;
+  };
+  const startDrag = (event) => {
+    const rect = host.getBoundingClientRect();
+    drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top, moved: false };
+    host.style.left = rect.left + 'px';
+    host.style.top = rect.top + 'px';
+    host.style.right = 'auto';
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', endDrag, true);
+    window.addEventListener('pointercancel', endDrag, true);
+  };
+
   // 控制条写在宿主页面里：点它不能触发页面的「点外部关闭」实现，也不能把焦点从
   // 已展开的下拉框上抢走。window 捕获阶段比 document 上的监听更早，先在这里截住。
   const pathOf = (event) => (typeof event.composedPath === 'function' ? event.composedPath() : []);
@@ -88,7 +144,15 @@ _INSTALL_JS = """
     if (event.type === 'pointerdown' || event.type === 'mousedown') {
       event.preventDefault();
     }
+    if (event.type === 'pointerdown') {
+      const onButton = pathOf(event).some((node) => node && node.dataset && node.dataset.act);
+      if (!onButton) startDrag(event);
+    }
+    if (event.type === 'pointerup' || event.type === 'pointercancel') {
+      endDrag();
+    }
     if (event.type === 'click') {
+      if (swallowClick) return;
       const button = pathOf(event).find((node) => node && node.dataset && node.dataset.act);
       if (button) {
         api.previewSpeed(button.dataset.act);
@@ -96,12 +160,22 @@ _INSTALL_JS = """
       }
     }
   };
-  ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'].forEach((type) =>
+  ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click'].forEach((type) =>
     window.addEventListener(type, guard, true)
   );
+  // 拖动后在控制条外松开产生的 click 也要吞掉，不能落到页面上。
+  window.addEventListener('click', (event) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  }, true);
 
   window.__dataToolsWatch = api;
-  const mount = () => (document.body || document.documentElement).appendChild(host);
+  const mount = () => {
+    (document.body || document.documentElement).appendChild(host);
+    restore();
+  };
   if (document.body) mount();
   else document.addEventListener('DOMContentLoaded', mount, { once: true });
 }

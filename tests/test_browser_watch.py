@@ -275,6 +275,30 @@ def test_speed_buttons_clamp_preview_text(page, fixture_url):
     assert _bar_speed(page) == "0.2s"
 
 
+def test_control_bar_can_be_dragged_and_position_survives_reload(page, fixture_url):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate("() => localStorage.removeItem('__data-tools-watch-pos')")
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    controller.pace("开始")
+
+    host = page.locator("#__data-tools-watch")
+    start = host.bounding_box()
+    page.mouse.move(start["x"] + 40, start["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(200, 300, steps=5)
+    page.mouse.up()
+
+    moved = host.bounding_box()
+    assert moved["x"] < start["x"] - 100
+    assert moved["y"] > start["y"] + 100
+
+    page.reload()
+    restored = host.bounding_box()
+    assert abs(restored["x"] - moved["x"]) < 2
+    assert abs(restored["y"] - moved["y"]) < 2
+
+
 def test_bar_click_keeps_dropdown_open_and_focus(page):
     page.set_content(
         """

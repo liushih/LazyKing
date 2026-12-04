@@ -108,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--var", action="append", default=[])
     run.add_argument("--headless", action="store_true")
     run.add_argument("--headed", action="store_true", help="显示窗口（一次性启动，会先关掉常驻浏览器）")
-    run.add_argument("--watch", action="store_true", help="观看模式：显示窗口并慢放，页面右上角有暂停/调速控制条")
+    run.add_argument("--watch", action="store_true", help="观看模式：显示窗口并慢放，页面右上角有暂停/调速控制条（可拖动）")
     run.add_argument("--trace", action="store_true")
     run.add_argument("--json", action="store_true")
     run.add_argument("--profile")
@@ -324,7 +324,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             watch = WatchController(session.page)
             watch.attach()
             if not args.json:
-                print("[观看] 已打开浏览器窗口：页面右上角可暂停/继续和调速")
+                print("[观看] 已打开浏览器窗口：右上角控制条可拖动，可暂停/继续和调速")
         collector.attach(session.page)
         if cfg.login is not None:
             try:

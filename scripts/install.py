@@ -75,7 +75,7 @@ def _remove_skill_entry(path: Path) -> None:
 def _is_generated_skill(path: Path) -> bool:
     try:
         return GENERATED in path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeError):
         return False
 
 

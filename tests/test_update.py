@@ -565,6 +565,11 @@ def test_validate_source_allows_token_free_forms(source):
     assert update._validate_source(source) == source
 
 
+def test_validate_source_rejects_malformed_url_with_update_error():
+    with pytest.raises(update.UpdateError):
+        update._validate_source("https://[bad/repo")
+
+
 @pytest.mark.parametrize(
     "source",
     [

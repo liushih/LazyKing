@@ -4,6 +4,7 @@ import shutil
 import pytest
 import yaml
 
+from scripts.install import GENERATED
 from scripts.migrate_project import main, migrate
 
 
@@ -34,9 +35,13 @@ def _old_repo(make_repo, tmp_path, monkeypatch, name="repo"):
     (repo / "data-tools" / "scripts" / "run.py").write_text("old\n", encoding="utf-8")
     (repo / "data-tools" / "VERSION").write_text("2.14.0\n", encoding="utf-8")
     (repo / ".claude" / "skills" / "db-access").mkdir(parents=True)
-    (repo / ".claude" / "skills" / "db-access" / "SKILL.md").write_text("old\n", encoding="utf-8")
+    (repo / ".claude" / "skills" / "db-access" / "SKILL.md").write_text(
+        f"---\nname: db-access\n---\n\n{GENERATED}old\n", encoding="utf-8"
+    )
     (repo / ".cursor" / "rules").mkdir(parents=True)
-    (repo / ".cursor" / "rules" / "db-access.mdc").write_text("old\n", encoding="utf-8")
+    (repo / ".cursor" / "rules" / "db-access.mdc").write_text(
+        f"---\ndescription: old\n---\n\n{GENERATED}old\n", encoding="utf-8"
+    )
     (repo / ".gitignore").write_text(
         "node_modules/\n\n# data-tools:begin\n/data-tools/\n/.data-tools/\n# data-tools:end\n",
         encoding="utf-8")
@@ -98,6 +103,93 @@ def test_migrate_embedded_templates_does_not_report_kept_files_as_leftovers(
     assert (templates / "tpl.md").read_text(encoding="utf-8") == "tpl\n"
     assert (templates / "keep.md").read_text(encoding="utf-8") == "keep\n"
     assert not (templates / "oldid").exists()
+
+
+def test_migrate_does_not_treat_other_new_layout_project_as_legacy(
+    make_repo, tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_WORKSPACE", raising=False)
+    repo = make_repo("repo", "https://git.example.com/team/hexincloud.git")
+    other = home / "projects" / "other"
+    other.mkdir(parents=True)
+    (other / "personal.yaml").write_text("USER_TAG: other\n", encoding="utf-8")
+    (other / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    assert (other / "personal.yaml").read_text(encoding="utf-8") == "USER_TAG: other\n"
+    assert (other / ".env").read_text(encoding="utf-8") == "TOKEN=secret\n"
+    key_dir = home / "projects" / "git.example.com" / "team" / "hexincloud"
+    assert not (key_dir / "personal.yaml").exists()
+    assert not (key_dir / ".env").exists()
+
+
+def test_migrate_single_segment_key_same_as_legacy_global_dir(
+    make_repo, tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_WORKSPACE", raising=False)
+    repo = make_repo("repo", "https://git.example.com/team/hexincloud.git")
+    legacy = home / "projects" / "hexincloud"
+    (legacy / "scripts").mkdir(parents=True)
+    (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "personal.yaml").write_text("USER_TAG: lsh\n", encoding="utf-8")
+    (legacy / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
+    (legacy / "scripts" / "hook.py").write_text("def go(ctx, resp): pass\n", encoding="utf-8")
+    (legacy / "reports").mkdir()
+    (legacy / "reports" / "daily.md").write_text("# r\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo), "--project-key", "hexincloud"]) == 0
+
+    assets = repo / ".data-tools"
+    assert (assets / "adapter.yaml").exists()
+    assert (assets / "scripts" / "hook.py").exists()
+    assert (legacy / "personal.yaml").read_text(encoding="utf-8") == "USER_TAG: lsh\n"
+    assert (legacy / ".env").read_text(encoding="utf-8") == "TOKEN=secret\n"
+    ws = next((legacy / "workspaces").iterdir())
+    assert (ws / "reports" / "daily.md").exists()
+
+
+def test_migrate_preserves_user_owned_skill_entries(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    user_skill = repo / ".claude" / "skills" / "git-workflow"
+    user_skill.mkdir(parents=True)
+    (user_skill / "SKILL.md").write_text(
+        "---\nname: git-workflow\n---\n\nmine\n", encoding="utf-8"
+    )
+    (user_skill / "notes.md").write_text("mine\n", encoding="utf-8")
+    user_rule = repo / ".cursor" / "rules" / "git-workflow.mdc"
+    user_rule.write_text("---\ndescription: mine\n---\n\nmine\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    assert (user_skill / "SKILL.md").exists()
+    assert (user_skill / "notes.md").exists()
+    assert user_rule.exists()
+    assert not (repo / ".claude" / "skills" / "db-access").exists()
+    assert not (repo / ".cursor" / "rules" / "db-access.mdc").exists()
+
+
+def test_migrate_backs_up_undecodable_legacy_env(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    key_dir.mkdir(parents=True)
+    (key_dir / ".env").write_text("KEEP=1\n", encoding="utf-8")
+    (repo / ".data-tools" / "projects" / "oldid" / ".env").write_bytes(b"TOKEN=\xff\n")
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    assert (key_dir / ".env").read_text(encoding="utf-8") == "KEEP=1\n"
+    ws = next((key_dir / "workspaces").iterdir())
+    assert (ws / ".migrated" / ".env").exists()
+    assert "无法读取或解码" in capsys.readouterr().out
 
 
 def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):

@@ -58,10 +58,6 @@ def validate_key(key: str) -> str:
     return text.lower()
 
 
-def _redact_url(url: str) -> str:
-    return re.sub(r"//[^/]*@", "//", url)
-
-
 def normalize_remote(url: str) -> str:
     raw = (url or "").strip()
     if not raw:
@@ -76,13 +72,13 @@ def normalize_remote(url: str) -> str:
             raise ProjectError("不支持的 remote 协议：仅支持 http、https、ssh、git")
         authority, sep, path = rest.partition("/")
         if not sep:
-            raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")
+            raise ProjectError("remote 缺少仓库路径：请检查 remote 地址")
         hostport = authority.rsplit("@", 1)[-1]
         host, colon, port = hostport.partition(":")
         if colon and not port.isdigit():
             raise ProjectError("remote 端口必须是数字：请检查 remote 地址")
         if not host:
-            raise ProjectError(f"remote 缺少主机名：{_redact_url(url)}")
+            raise ProjectError("remote 缺少主机名：请检查 remote 地址")
         if "@" in path.split("/", 1)[0]:
             raise ProjectError("remote 地址格式不正确：请检查是否误把凭据写进了地址")
     else:
@@ -97,8 +93,11 @@ def normalize_remote(url: str) -> str:
         path = path[:-4]
     path = path.strip("/")
     if not path:
-        raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")
-    return validate_key(f"{host}/{path}".lower())
+        raise ProjectError("remote 缺少仓库路径：请检查 remote 地址")
+    try:
+        return validate_key(f"{host}/{path}".lower())
+    except ProjectError as exc:
+        raise ProjectError("remote 地址格式不正确：请检查 remote 地址") from exc
 
 
 def workspace_id(root: Path) -> str:

@@ -293,7 +293,10 @@ def _validate_source(source: str) -> str:
     if "://" not in candidate:
         # 本地路径和 scp 风格 git@host:path 不含密码，原样返回。
         return candidate
-    parts = urlsplit(candidate)
+    try:
+        parts = urlsplit(candidate)
+    except ValueError as exc:
+        raise UpdateError("更新源地址格式不正确，请检查地址") from exc
     if not parts.netloc:
         return candidate
     userinfo, separator, _host = parts.netloc.rpartition("@")

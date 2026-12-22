@@ -84,6 +84,20 @@ def test_install_prunes_stale_generated_skills_only(tmp_path, tools):
     assert (user / "SKILL.md").read_text(encoding="utf-8") == "---\nname: my-skill\n---\n\nmine\n"
 
 
+def test_install_skips_undecodable_stale_skill_files(tmp_path, tools):
+    broken = tmp_path / ".claude/skills/broken"
+    broken.mkdir(parents=True)
+    (broken / "SKILL.md").write_bytes(b"\xff\xfe\x00not-utf8")
+
+    install(["claude"], tools, home=tmp_path)
+
+    assert (tmp_path / ".claude/skills/data-gen-core/SKILL.md").exists()
+    assert (broken / "SKILL.md").read_bytes() == b"\xff\xfe\x00not-utf8"
+    remove(["claude"], tools, home=tmp_path)
+    assert not (tmp_path / ".claude/skills/data-gen-core").exists()
+    assert (broken / "SKILL.md").exists()
+
+
 def test_remove_prunes_stale_generated_skills(tmp_path, tools):
     install(["dsh"], tools, home=tmp_path)
     stale = tmp_path / ".dsh/skills/old-skill"

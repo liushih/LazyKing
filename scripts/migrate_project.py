@@ -30,7 +30,7 @@ from runtime.project import (  # noqa: E402
     workspace_id,
 )
 from scripts import check_secrets  # noqa: E402
-from scripts.install import BEGIN, END, skill_names  # noqa: E402
+from scripts.install import BEGIN, END, GENERATED, skill_names  # noqa: E402
 
 SHARED_FILES = (
     "adapter.yaml",
@@ -46,7 +46,21 @@ SHARED_BROWSER_FILES = ("browser/browser.yaml", "browser/controls.md", "browser/
 GUARD_GITIGNORE = "personal.yaml\n.env\n.token.json\nledger.csv\nreports/\n"
 
 PERSONAL_FILES = ("personal.yaml", ".env", ".token.json")
-LEGACY_SIGNATURE = ("adapter.yaml", "personal.yaml", ".env", "pitfalls.md")
+LEGACY_GLOBAL_MARKERS = (
+    "adapter.yaml",
+    "pitfalls.md",
+    "report.yaml",
+    "git_hosts.yaml",
+    "jenkins.yaml",
+    "personal.example.yaml",
+    ".env.example",
+    "scripts",
+    "templates",
+    "browser",
+    "reports",
+    "ledger.csv",
+    "state.json",
+)
 RUNTIME_BROWSER_DIRS = ("state", "reports", "artifacts", "probes", "traces")
 PUBLIC_BROWSER_DIRS = ("reports", "artifacts", "probes", "traces")
 TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -113,6 +127,16 @@ def _segments(path: Path) -> tuple[str, ...]:
 def _overlaps(a: Path, b: Path) -> bool:
     sa, sb = _segments(a), _segments(b)
     return sa == sb or sa[: len(sb)] == sb or sb[: len(sa)] == sa
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    return _segments(a) == _segments(b)
+
+
+def _looks_like_legacy_global_project(path: Path) -> bool:
+    if not path.is_dir():
+        return False
+    return any((path / name).exists() for name in LEGACY_GLOBAL_MARKERS)
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -258,8 +282,13 @@ def _merge_personal_yaml(src: Path, dest: Path, state: _State, rel: str) -> None
 
 
 def _merge_personal_env(src: Path, dest: Path, state: _State) -> None:
-    src_values = config.load_env(src)
-    dest_values = config.load_env(dest)
+    try:
+        src_values = config.load_env(src)
+        dest_values = config.load_env(dest)
+    except (OSError, UnicodeDecodeError):
+        _add_warning(state, ".env 无法读取或解码，未合并，旧文件已备份")
+        _archive_conflict(src, state.project.workspace, ".env", state)
+        return
     differing = [
         key
         for key in sorted(src_values)
@@ -541,6 +570,7 @@ def _migrate_legacy_project(
     state: _State,
     *,
     origin: str,
+    same_dir: bool = False,
 ) -> None:
     if not src.is_dir():
         return
@@ -566,16 +596,17 @@ def _migrate_legacy_project(
         if path.is_file():
             _move_into_assets(path, rel, state)
 
-    for name in PERSONAL_FILES:
-        path = src / name
-        if path.is_file():
-            _move_file(
-                path,
-                state.project.local / name,
-                rel=name,
-                state=state,
-                personal=name in {"personal.yaml", ".env"},
-            )
+    if not same_dir:
+        for name in PERSONAL_FILES:
+            path = src / name
+            if path.is_file():
+                _move_file(
+                    path,
+                    state.project.local / name,
+                    rel=name,
+                    state=state,
+                    personal=name in {"personal.yaml", ".env"},
+                )
 
     workspace = state.project.workspace
     for name in ("ledger.csv", "state.json"):
@@ -600,7 +631,8 @@ def _migrate_legacy_project(
             skip_pycache=True,
         )
     _move_browser_runtime(src / "browser", state, embedded=True)
-    _finish_old_dir(src, state, label=origin)
+    if not same_dir:
+        _finish_old_dir(src, state, label=origin)
 
 
 def _discover_candidates(root: Path, home: Path, project: Project) -> list[str]:
@@ -614,9 +646,11 @@ def _discover_candidates(root: Path, home: Path, project: Project) -> list[str]:
     global_projects = home / "projects"
     if global_projects.is_dir():
         for child in global_projects.iterdir():
-            if not child.is_dir() or _overlaps(child, project.local):
+            if not child.is_dir():
                 continue
-            if any((child / name).exists() for name in LEGACY_SIGNATURE):
+            if _overlaps(child, project.local) and not _same_path(child, project.local):
+                continue
+            if _looks_like_legacy_global_project(child):
                 candidates.add(child.name)
     return sorted(candidates)
 
@@ -626,14 +660,18 @@ def _has_legacy_paths(root: Path, home: Path, project: Project, legacy_id: str) 
     embedded = root / ".data-tools" / "projects" / legacy_id
     if embedded.is_dir():
         return True
+    global_project = home / "projects" / legacy_id
+    if global_project.is_dir() and _looks_like_legacy_global_project(global_project):
+        if _same_path(global_project, project.local) or not _overlaps(global_project, project.local):
+            return True
+    for legacy_dir in ("reports", "templates"):
+        if (home / legacy_dir / legacy_id).is_dir():
+            return True
     for base in (
-        home / "projects" / legacy_id,
-        home / "reports" / legacy_id,
-        home / "templates" / legacy_id,
         home / "browser" / "profiles" / legacy_id,
         home / "browser" / "state" / legacy_id,
     ):
-        if base.is_dir() and not (base == home / "projects" / legacy_id and _overlaps(base, project.local)):
+        if base.is_dir():
             return True
     for base in (
         root / ".data-tools" / "reports" / legacy_id,
@@ -671,13 +709,18 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
     # 旧布局检测：定位内嵌与旧全局布局的旧项目目录。
     embedded_old = root / ".data-tools" / "projects" / oldid
     global_old = home / "projects" / oldid
-    if _overlaps(global_old, project.local):
+    same_dir = _same_path(global_old, project.local)
+    if _overlaps(global_old, project.local) and not same_dir:
+        global_old = None  # type: ignore[assignment]
+    if global_old is not None and not _looks_like_legacy_global_project(global_old):
         global_old = None  # type: ignore[assignment]
 
     _migrate_legacy_project(embedded_old, state, origin="内嵌旧布局")
     if global_old is not None:
-        _migrate_legacy_project(global_old, state, origin="全局旧布局")
-        if not state.dry_run:
+        _migrate_legacy_project(
+            global_old, state, origin="全局旧布局", same_dir=same_dir
+        )
+        if not same_dir and not state.dry_run:
             _prune_empty(global_old.parent)
 
     assets = project.assets
@@ -883,6 +926,32 @@ def _looks_like_old_tool_copy(path: Path) -> bool:
     return (path / "runtime").is_dir() and (path / "requirements.txt").is_file()
 
 
+def _has_generated_marker(path: Path) -> bool:
+    try:
+        return GENERATED in path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _remove_generated_skill(path: Path, state: _State, *, is_dir: bool) -> None:
+    if is_dir:
+        skill = path / "SKILL.md"
+        if not path.is_dir() or not skill.is_file() or not _has_generated_marker(skill):
+            return
+        if state.dry_run:
+            _log(f"将删除 {skill}", state)
+            state.mark_changed()
+            return
+        skill.unlink()
+        _log(f"删除 {skill}", state)
+        if not any(path.iterdir()):
+            path.rmdir()
+        state.mark_changed()
+        return
+    if path.is_file() and _has_generated_marker(path):
+        _remove_path(path, state)
+
+
 def _cleanup_repo(root: Path, state: _State) -> None:
     tool_copy = root / "data-tools"
     if tool_copy.exists():
@@ -896,9 +965,11 @@ def _cleanup_repo(root: Path, state: _State) -> None:
 
     names = skill_names(TOOLS_DIR)
     for name in names:
-        _remove_path(root / ".claude" / "skills" / name, state)
-        _remove_path(root / ".dsh" / "skills" / name, state)
-        _remove_path(root / ".cursor" / "rules" / f"{name}.mdc", state)
+        _remove_generated_skill(root / ".claude" / "skills" / name, state, is_dir=True)
+        _remove_generated_skill(root / ".dsh" / "skills" / name, state, is_dir=True)
+        _remove_generated_skill(
+            root / ".cursor" / "rules" / f"{name}.mdc", state, is_dir=False
+        )
 
     agents = root / "AGENTS.md"
     if agents.is_file():

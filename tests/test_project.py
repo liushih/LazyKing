@@ -59,6 +59,20 @@ def test_normalize_remote_rejects_credential_shapes_without_echo(url, forbidden)
         assert fragment not in message
 
 
+def test_normalize_remote_errors_do_not_echo_query_or_path_credentials():
+    cases = [
+        ("https://github.com/owner/repo?token=s3cr3t", ("s3cr3t",)),
+        ("https://github.com?token=s3cr3t", ("s3cr3t",)),
+        ("https://host/owner/alice:secret@github.com/repo", ("alice", "secret")),
+    ]
+    for url, secrets in cases:
+        with pytest.raises(ProjectError) as exc_info:
+            normalize_remote(url)
+        message = str(exc_info.value)
+        for secret in secrets:
+            assert secret not in message
+
+
 def test_normalize_remote_unsupported_scheme_does_not_echo_credentials():
     with pytest.raises(ProjectError) as exc_info:
         normalize_remote("alice:s3cr3t@https://host/x")

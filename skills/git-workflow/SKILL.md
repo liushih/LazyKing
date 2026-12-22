@@ -24,44 +24,50 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 定位 <TOOLS_DIR>：从当前目录向上查找 data-tools/；找不到读 DATA_TOOLS_DIR；再找不到读 ~/.data-tools/config.yaml 的 tools_dir；仍找不到就问用户业务仓库根目录，不猜。
-2. 定位 <DATA_HOME>：先读 DATA_TOOLS_HOME；没有再从当前目录向上查找 .data-tools/；仍找不到用 ~/.data-tools。
-3. 解释器优先 <TOOLS_DIR>/.venv/Scripts/python.exe（Windows）或 <TOOLS_DIR>/.venv/bin/python（POSIX）。
-4. 没有 venv 时检查 py -3.11 --version / py -3 --version / python --version / python3 --version，要求 Python 3.11+。
-5. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
-6. 有 Python 但没 venv：运行 <TOOLS_DIR>/bootstrap.ps1。
-7. 运行 <TOOLS_DIR>/update.ps1 -CheckOnly -Quiet。若提示有新版本：问用户「发现新版本，是否现在更新？」；用户确认后运行 <TOOLS_DIR>/update.ps1。data-tools/、.data-tools/ 和生成的技能入口只在本机使用，按策略不提交进业务仓库；不要提醒用户提交这些改动。用户拒绝则继续，本次会话不再追问。脚本不存在、无新版本、检查失败或 update_check 关闭时继续。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
+3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
+4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
+5. 有 Python 但没 venv：运行 `<TOOLS_DIR>/bootstrap.ps1`（不再创建项目目录）。
+6. 运行 `<TOOLS_DIR>/update.ps1 -CheckOnly -Quiet`；有新版本按现有话术询问是否更新；更新只刷新全局工具，不提交任何业务仓库文件。
+7. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" show --json` 取得 `key`、`assets`、`local`、`workspace`；失败按报错引导（不在 git 仓库/缺 remote 用 `--project <key>` 或补 remote）。
 
 ## 前置检查
 
-0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" --project <项目ID> check --capability git`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
+0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check --capability git`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
 
-1. 读 `<数据目录>/projects/<项目ID>/git_hosts.yaml`
-2. 若共享 `git_hosts.yaml` 的 `user_tag` 用 `${USER_TAG}` 且 `personal.yaml` 缺值：走 `project-setup` 补齐。`set-user-tag` 只写 `personal.yaml`，不再修改共享文件；共享文件仍是字面值时保持旧行为并提示迁移。
-3. 确认项目 ID；无法确定就问，不猜
+1. 读 `<assets>/git_hosts.yaml`
+2. 若共享 `git_hosts.yaml` 的 `user_tag` 用 `${USER_TAG}` 且 `<local>/personal.yaml` 缺值：走 `project-setup` 补齐。`set-user-tag` 只写 `<local>/personal.yaml`，不再修改共享文件；共享文件仍是字面值时保持旧行为并提示迁移。
+3. 确认项目：由当前仓库 git remote 自动识别（第 0 步 `project.py show --json` 的 `key`）；不在 git 仓库或没有可用 remote 时用 `--project <key>` 显式指定或补 remote，不猜
 4. 确认目标：dev、test、uat 还是 prod
 
 任一项缺失就停止，说明缺什么。
 
 ## 路径
 
-命令里的 `<TOOLS_DIR>` 是业务仓库根目录下的 `data-tools/`：从当前目录向上查找；找不到再读 `DATA_TOOLS_DIR`，再找不到读 `~/.data-tools/config.yaml` 的 `tools_dir`；仍找不到就问用户业务仓库根目录，不要猜。`<DATA_HOME>` 是业务仓库根目录下的 `.data-tools/`：先读 `DATA_TOOLS_HOME`，没有再从当前目录向上查找，最后回退 `~/.data-tools`。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前业务仓库根的 `.data-tools/`（`git_hosts.yaml` 等共享配置）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
 
-解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `.venv/bin/python`（POSIX）；没有 venv 时用 `py -3.11` / `py -3` / `python` / `python3`，要求 3.11+；有 Python 但没 venv 时运行 `<TOOLS_DIR>/bootstrap.ps1`。
+`git_hosts.yaml` 的 `repo_path` 可省略，缺省或为空时用当前仓库根；运行时不再支持 `${REPO_PATH}` 占位符。
+
+## 提交范围
+
+- 业务仓库 `<assets>/`（`.data-tools/`）下的共享资产正常提交：`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`scripts/`、`templates/`、`browser/` 配置与流程等。
+- `<local>/` 下的 `personal.yaml`、`.env`、`.token.json` 以及 `<workspace>/` 下的台账、报告、`state.json`、浏览器 profile/诊断包不进业务仓库 git，也不会出现在工作区。
+- `.data-tools/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。
 
 ## 执行
 
-所有操作通过命令行入口 `git_host.py`：
+所有操作通过命令行入口 `git_host.py`（默认自动识别当前仓库项目，需要覆盖时加 `--project <key>`）：
 
 ```bash
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> commit -m "feat-<任务号>: <描述>\n\n<正文>"
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> push --branch <分支>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> sync [--from <test|dev|uat|prod>]
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> mr create --from <源分支> --to <目标> --title "<标题>"
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> branch create --name <分支名> --target <dev|test|uat|prod>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> merge --from <源分支> --to dev [--confirm-bring-in]
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> verify-flow --prod-branch prod --test-branch <test衍生分支> --target dev
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" --project <项目ID> hotfix sync --fix-branch <热修分支> --task <任务号>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" commit -m "feat-<任务号>: <描述>\n\n<正文>"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" push --branch <分支>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" sync [--from <test|dev|uat|prod>]
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" mr create --from <源分支> --to <目标> --title "<标题>"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" branch create --name <分支名> --target <dev|test|uat|prod>"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" merge --from <源分支> --to dev [--confirm-bring-in]
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" verify-flow --prod-branch prod --test-branch <test衍生分支> --target dev
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" hotfix sync --fix-branch <热修分支> --task <任务号>
 ```
 
 ### 提交：归纳工作项，让用户多选
@@ -82,7 +88,7 @@ description: >-
 6. 工作区只有一项改动时不列菜单，直接提交并报告用了什么信息
 7. 工作区干净时直接说明没有可提交的改动
 
-未跟踪文件与已跟踪文件同等对待。像构建产物、日志、临时脚本这类文件单独归为一项并在列表中标注，不默认勾选。
+未跟踪文件与已跟踪文件同等对待。像构建产物、日志、临时脚本这类文件单独归为一项并在列表中标注，不默认勾选。`<assets>/` 下的共享资产属于正常业务改动；不要把 `<local>/` 私密文件或 `<workspace>/` 运行产物加入提交。
 
 ### 推送与合并直接执行
 
@@ -147,8 +153,8 @@ description: >-
 
 ## 令牌
 
-- 令牌只从项目 `.env` 读取，`git_hosts.yaml` 的 `token_key` 指定键名
-- 令牌缺失时只报键名（如 `GITLAB_TOKEN_XXX`），由用户自己去 `.env` 里填
+- 令牌只从 `<local>/.env` 读取，`git_hosts.yaml` 的 `token_key` 指定键名
+- 令牌缺失时只报键名（如 `GITLAB_TOKEN_XXX`），由用户自己去 `<local>/.env` 里填
 - 不要让用户把令牌贴进对话。如果用户已经贴进来，提醒他去吊销并换一个
 - 不要在任何命令行参数、日志、报告中输出令牌
 
@@ -156,8 +162,8 @@ description: >-
 
 | 情况 | 动作 |
 |---|---|
-| 缺 `git_hosts.yaml` | 报路径，引导补配置，不现场猜仓库与平台 |
-| 缺令牌 | 报键名，引导用户在项目 `.env` 中填写，不要求粘贴 |
+| 缺 `git_hosts.yaml` | 报 `<assets>/git_hosts.yaml`，引导补配置，不现场猜仓库与平台 |
+| 缺令牌 | 报键名，引导用户在 `<local>/.env` 中填写，不要求粘贴 |
 | 令牌无效（401/403） | 报「令牌无效或权限不足」，不重试 |
 | 平台返回 409 或 422（MR 已存在） | 报告已有编号和链接，**不重复创建** |
 | 网络不通 | 报错并提示检查代理，不静默重试写请求 |

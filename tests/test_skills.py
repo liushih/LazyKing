@@ -13,6 +13,7 @@ SKILL_NAMES = [
     "browser-test",
     "jenkins-deploy",
     "project-setup",
+    "erp-migration",
 ]
 
 
@@ -138,13 +139,14 @@ def test_skill_has_environment_preflight(name):
     assert "Python 3.11+" in text
     assert "bootstrap.ps1" in text
     assert "update.ps1 -CheckOnly -Quiet" in text
-    assert "是否现在更新" in text
+    assert "询问是否更新" in text
     assert "data-tools/" in text
     assert (SKILLS / "_references" / "project-layout.md").exists()
 
-    # 与 runtime/config.py 的 data_home() 一致：环境变量优先于向上查找。
-    step2 = next(line for line in text.splitlines() if line.startswith("2. 定位 <DATA_HOME>"))
-    assert step2.index("DATA_TOOLS_HOME") < step2.index(".data-tools/")
+    # <TOOLS_DIR> 解析：DATA_TOOLS_DIR 优先于 config.yaml 的 tools_dir，不向上查找。
+    step1 = next(line for line in text.splitlines() if line.startswith("1. 解析 `<TOOLS_DIR>`"))
+    assert step1.index("DATA_TOOLS_DIR") < step1.index("tools_dir")
+    assert "从当前目录向上查找" not in step1
 
 
 def test_browser_skill_memory_and_safety_rules():
@@ -222,3 +224,30 @@ def test_usage_docs_match_configurable_branch_baseline():
     )
     assert "**默认从 `origin/test` 切**" not in text
     assert "rules.default_branch_target" in text
+
+
+ALL_SKILL_DOCS = [*(SKILLS / n / "SKILL.md" for n in SKILL_NAMES)]
+
+
+def test_no_legacy_paths_or_commands_in_skills():
+    files = list(SKILLS.rglob("*.md")) + list(SKILLS.rglob("*.yaml"))
+    for path in files:
+        if path.name == "trigger-routing.md":
+            continue
+        text = path.read_text(encoding="utf-8")
+        for banned in [
+            "projects/<项目ID>",
+            "--project <项目ID>",
+            "sync_project",
+            "<数据目录>/projects/<项目ID>",
+            "从当前目录向上查找 .data-tools",
+            "从当前目录向上查找 data-tools",
+        ]:
+            assert banned not in text, f"{path} 仍含旧写法：{banned}"
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_skill_step_zero_uses_project_show(name):
+    text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+    assert "project.py" in text and "show" in text
+    assert "DATA_TOOLS_DIR" in text and "tools_dir" in text

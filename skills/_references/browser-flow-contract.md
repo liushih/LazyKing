@@ -1,12 +1,12 @@
 # 浏览器流程契约
 
-`browser-test` 读取两个文件：项目级 `browser/browser.yaml` 和流程级 `browser/flows/<名称>.yaml`。本文件是两者的完整写法。
+`browser-test` 读取两个共享文件：`<assets>/browser/browser.yaml` 和 `<assets>/browser/flows/<名称>.yaml`（`<assets>` 是当前业务仓库根的 `.data-tools/`）。本文件是两者的完整写法。
 
 ## 1. browser.yaml
 
 ```yaml
 version: 1
-project: <项目ID>
+# project: 可选展示标签，不参与项目身份识别；项目 key 由当前 git remote 自动识别
 
 envs:
   dev:
@@ -19,7 +19,7 @@ defaults:
   timeout_ms: 15000
   headless: false   # 仅 resident: false 时生效；常驻浏览器固定无头
   # resident: 可选；默认 true，后台常驻无头 Chrome 不弹窗；false 回到每次启动、跑完关闭
-  # profile: 可选；默认 <DATA_HOME>/browser/profiles/<项目ID>/<env>
+  # profile: 可选；默认 <workspace>/browser/profiles/<env>，同项目不同 clone 各自独立
   # api_watch: 可选；接口异常快速失败，见第 5.1 节
 
 login:
@@ -42,15 +42,15 @@ login:
 
 规则：
 
-- `project` 必须与目录名一致。
+- `project` 是可选的展示标签，不参与项目身份识别；不校验它是否等于项目 key，未填也可以。
 - `envs.<env>.base_url` 指**前端页面根地址**，不是接口网关。
-- 所有值先与系统环境变量、项目 `.env` 合并（`.env` 覆盖同名系统变量），再替换 `${VAR}`。
+- 所有值先与系统环境变量、`<local>/.env` 合并（`.env` 覆盖同名系统变量），再替换 `${VAR}`。
 - `login` 可省略，表示无需登录。
 - `login.steps` 与 `login.impl` 二选一；`login.success` 至少提供 `url_path` 或 `localStorage`。
 - 配置了 `localStorage` 时以 token 为准；只有未配置 `localStorage` 时才比较 `url_path` 的 pathname。
 - `login.url` 可以写 `${BASE_URL}/login`，运行时按环境解析。
 - `login.steps` 里的 `${username}`、`${password}` 来自 `login.username` / `login.password`。
-- `defaults.profile` 可写固定路径；否则按项目 + 环境隔离。
+- `defaults.profile` 可写固定路径；否则默认 `<workspace>/browser/profiles/<env>`，按工作副本 + 环境隔离。
 
 ## 2. 流程文件
 
@@ -107,7 +107,7 @@ steps:
 | `check` | `check: {testid: agree}` | 勾选 |
 | `hover` | `hover: {text: 更多}` | 悬停 |
 | `use_row` | `use_row: {text: "${order_no}", checkbox: "input.standard-checkbox"}` | 按文本定位表格行 |
-| `impl` | `impl: scripts/xxx.py:func` | 调用项目内 Python |
+| `impl` | `impl: scripts/xxx.py:func` | 调用 `<assets>/` 内的 Python |
 
 `use_row` 可选 `row_css`（默认 `table tbody tr`）和 `checkbox`；`as` 把定位结果存为别名，后续用 `{in: 别名, ...}` 限定范围。
 
@@ -225,7 +225,7 @@ defaults:
 ```
 
 - 函数签名 `func(ctx) -> dict | None`。
-- `ctx` 提供 `page`、`vars`、`project_dir`、`data_home`、`logger`、`step`、`watch`。
+- `ctx` 提供 `page`、`vars`、`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`（`<assets>`）、`local_dir`（`<local>`）、`workspace_dir`（`<workspace>`）、`data_home`（= `<local>`）、`logger`、`step`、`watch`。
 - 观看模式下用 `ctx.watch` 做页面动作，才会像 YAML 步骤一样先高亮目标、再按档速停顿：
 
 ```python
@@ -244,7 +244,7 @@ def run(ctx):
 - 直接调 `ctx.page.click(...)` / `locator.click()` 的动作不会被高亮，也没有档速停顿。
 - 返回 dict 合并进后续变量。
 - 抛异常即本步失败，诊断包照常生成。
-- `impl` 路径相对项目目录解析。
+- `impl` 路径相对 `<assets>/` 解析，例如 `impl: scripts/browser_step.py:run`。
 
 ## 9. 登录
 
@@ -260,12 +260,14 @@ def run(ctx):
 ## 10. 命令与退出码
 
 ```bash
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" doctor --project <项目ID>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" list --project <项目ID>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" run --project <项目ID> --flow <名称> --env dev --var order_no=WO001
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" probe --project <项目ID> --url ${BASE_URL}/index
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" diagnose --project <项目ID>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" doctor
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" list
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" run --flow <名称> --env dev --var order_no=WO001
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" probe --url ${BASE_URL}/index
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" diagnose
 ```
+
+命令默认从当前仓库自动识别项目；需要覆盖时加 `--project <key>`。运行产物落在 `<workspace>/browser/`（profile、reports、artifacts、probes、traces、state）。
 
 ### 选项
 

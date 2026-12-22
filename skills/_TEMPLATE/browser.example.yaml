@@ -1,10 +1,12 @@
-# 浏览器测试配置模板
-# 复制到 <数据目录>/projects/<项目ID>/browser/browser.yaml。
-# 团队地址写字面值；个人非敏感值写 ${变量} 并在 personal.yaml 填，密码令牌在 .env 填。
+# 浏览器测试配置模板（共享资产）
+# 复制到 <仓库>/.data-tools/browser/browser.yaml，随业务仓库提交。
+# 团队地址写字面值；个人非敏感值写 ${变量} 并在 ~/.data-tools/projects/<项目key>/personal.yaml 填，
+# 密码令牌写 ~/.data-tools/projects/<项目key>/.env；不要在共享文件里写个人值、密钥或本机绝对路径。
 # base_url 是前端页面根地址，不是接口网关。
 
 version: 1
-project: <项目ID>
+# project 是可选的展示标签，不参与项目身份识别；项目 key 由当前 git remote 自动识别。
+# project: 示例项目
 
 envs:
   dev:
@@ -21,6 +23,7 @@ defaults:
   # 设为 false 则回到每次启动、跑完关闭，此时才用下面的 headless。
   # resident: true
   headless: false
+  # profile: 可选；默认 <workspace>/browser/profiles/<env>（同项目不同 clone 各自独立）
   # 接口异常快速失败：步骤等待期间接口报错（HTTP>=400、业务码非成功、网络失败）就提前判失败。默认开启。
   # api_watch:
   #   ignore: [/api/heartbeat]

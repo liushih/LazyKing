@@ -11,9 +11,25 @@ description: >-
 
 **一个业务域 = 一条完整单据链**（采购：请购→采购单→到货→质检→入库→结算）。产出是方案与清单，不是代码。
 
-## 第 0 步：确认环境（不猜）
+## 适用场景
 
-本技能不绑定具体仓库。开始前确认下面这些值；用户没说清就问，不猜。
+- 梳理旧 ERP 业务域，产出重构迁移方案、覆盖矩阵与废弃清单
+- 判断旧功能能否复用、核对业务流程闭环
+- 只出方案与清单，不写业务代码
+
+## 第 0 步：环境检查
+
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
+3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
+4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
+5. 有 Python 但没 venv：运行 `<TOOLS_DIR>/bootstrap.ps1`（不再创建项目目录）。
+6. 运行 `<TOOLS_DIR>/update.ps1 -CheckOnly -Quiet`；有新版本按现有话术询问是否更新；更新只刷新全局工具，不提交任何业务仓库文件。
+7. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" show --json` 取得 `key`、`assets`、`local`、`workspace`；失败按报错引导（不在 git 仓库/缺 remote 用 `--project <key>` 或补 remote）。
+
+### 项目路径与业务上下文（不猜）
+
+本技能不绑定具体仓库。第 0 步先拿到 `key`、`<assets>`、`<local>`、`<workspace>`（`<assets>` 是当前业务仓库根的 `.data-tools/`，`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`，`<workspace>` 是本机工作副本目录），再确认下面这些值；用户没说清就问，不猜。
 
 | 项 | 占位符 | 用途 |
 |---|---|---|
@@ -27,20 +43,20 @@ description: >-
 | 新模块清单 | `<新模块清单>` | 目标系统各业务模块 |
 | 业务主库 | `<业务主库>` | 按域分库时记库名与实例 |
 
-`<TOOLS_DIR>` 是业务仓库根目录下的 `data-tools/`：从当前目录向上查找，找不到读 `DATA_TOOLS_DIR`，再找不到读 `~/.data-tools/config.yaml` 的 `tools_dir`；仍找不到就问用户。
-
-模块索引写到 `<TOOLS_DIR>/skills/erp-migration/references/old-erp-map.md`：现在是模板，先按模板填本项目；格式示例见同目录 `old-erp-map.example.md`，示例里的模块名不属于本项目，不得当候选。
+模块索引写到 `<assets>/erp-migration/old-erp-map.md`：模板见 `<TOOLS_DIR>/skills/erp-migration/references/old-erp-map.md`，先按模板填本项目；格式示例见 `<TOOLS_DIR>/skills/erp-migration/references/old-erp-map.example.md`，示例里的模块名不属于本项目，不得当候选。模块索引属于项目共享资产，写完后按 `git-workflow` 提交进业务仓库。
 
 ## 第一步：先定模块
 
 旧仓不是单应用，是**每模块一个独立应用**。所有取证路径都要带模块前缀，否则找不到文件。
 
-1. 候选模块查 `<TOOLS_DIR>/skills/erp-migration/references/old-erp-map.md`（本项目已填的清单）；还是模板就先填，不要用示例文件里的模块名当候选
+1. 候选模块查 `<assets>/erp-migration/old-erp-map.md`（本项目已填的清单）；还是模板就先填，不要用示例文件里的模块名当候选
 2. 一个业务域常横跨多个后端模块（例：库存同步会同时落在库存、商品、订单三个模块），**必须列全**；只读一个必然漏功能
 3. 业务页面不在后端模块里：主要在 `<旧前端模块根>/<域>/`，其他前端模块各自 `src/`
 4. 模块清单写进说明书 §1，之后每条证据都带模块前缀
 
 ## 前置检查（没说清就问，不猜）
+
+0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check` 检查个人配置；有缺失时用 `project-setup` 补齐，不现场猜个人值，密钥只提示用户在自己的终端运行 `set-secret`。
 
 1. **域与单据范围**——包含哪些单据，边界在哪
 2. **站点**——主站 / 分站（如美国站）。默认主站；分站差异另出「分叉清单」，不混进主说明书
@@ -182,7 +198,7 @@ D 档在用户确认前一律按「必须实现」处理。
 
 | 情况 | 动作 |
 |---|---|
-| 域名对不上模块 | 查 `<TOOLS_DIR>/skills/erp-migration/references/old-erp-map.md` 列候选让用户选；索引还是模板就先填，不硬猜 |
+| 域名对不上模块 | 查 `<assets>/erp-migration/old-erp-map.md` 列候选让用户选；索引还是模板就先填，不硬猜 |
 | 域跨多个模块 | 全列进 §1 逐个读；没读完的标「待确认」 |
 | 新旧找不到对应 | 进第 8 节，不中断 |
 | 功能点无法判断是否在用 | 标「待确认」，进废弃清单让用户定 |

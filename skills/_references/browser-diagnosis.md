@@ -1,10 +1,10 @@
 # 浏览器诊断与自愈
 
-流程失败时，`browser.py run` 会生成诊断包，路径打印在输出里；也可以运行 `browser.py diagnose --project <项目ID>` 重看最近一份。
+流程失败时，`browser.py run` 会生成诊断包，路径打印在输出里；也可以运行 `browser.py diagnose` 重看最近一份。命令默认自动识别当前仓库项目，需要覆盖时加 `--project <key>`。
 
 ## 诊断包内容
 
-位于 `.data-tools/browser/artifacts/<流程名>-<时间戳>/`：
+诊断包、报告、探索快照、trace 与断点状态都在 `<workspace>/browser/` 下（`<workspace>` 由 `project.py show --json` 得到，按工作副本隔离，同项目不同 clone 各自独立，不进任何 git）。诊断包位于 `<workspace>/browser/artifacts/<流程名>-<时间戳>/`，报告在 `<workspace>/browser/reports/`，探索快照在 `<workspace>/browser/probes/`，trace 在 `<workspace>/browser/traces/`，断点状态在 `<workspace>/browser/state/`：
 
 | 文件 | 内容 |
 |---|---|
@@ -17,7 +17,7 @@
 | `run.log` | 每步状态与耗时 |
 | `trace.zip` | 加 `--trace` 且流程失败时生成 |
 
-诊断包最多保留 10 份、7 天；探索快照同样按 10 份 / 7 天清理，报告保留最近 20 份。每次 `run` / `probe` 开始时会自动清理；同一流程再次通过时，它之前的失败诊断包会立即删除。测试任务收尾不想留任何诊断时，运行 `browser.py clean --project <项目ID>`，会清空全部诊断包、探索快照和 trace，并清空 profile 缓存（登录态保留）。
+诊断包最多保留 10 份、7 天；探索快照同样按 10 份 / 7 天清理，报告保留最近 20 份。每次 `run` / `probe` 开始时会自动清理；同一流程再次通过时，它之前的失败诊断包会立即删除。测试任务收尾不想留任何诊断时，运行 `browser.py clean`，会清空全部诊断包、探索快照和 trace，并清空 profile 缓存（登录态保留）。
 
 ## 自愈顺序
 
@@ -28,8 +28,8 @@ run 失败
    选择器变化 / 等待信号不对 / 接口路径变化 / 前置条件缺失 / 登录失效
 → 修改 flow YAML；复杂交互抽到 impl
 → 重跑，直到退出码 0
-→ 控件操作失败时追加或累加 browser/controls.md
-→ 出现新坑追加到 browser/pitfalls.md
+→ 控件操作失败时追加或累加 <assets>/browser/controls.md
+→ 出现新坑追加到 <assets>/browser/pitfalls.md
 → 只以退出码 0 报通过
 ```
 
@@ -45,7 +45,7 @@ run 失败
 
 ## 坑库格式
 
-`browser/pitfalls.md` 沿用四段式：
+`<assets>/browser/pitfalls.md` 沿用四段式：
 
 ```markdown
 ## P1 侧边栏也有「查询」按钮
@@ -60,5 +60,6 @@ run 失败
 
 ## 记忆边界
 
-- 写完的文件只留本机，不暂存、不提交；`data-tools/` 与 `.data-tools/` 按策略整体不进业务仓库 git，需要团队共享时走内网制品库或共享目录。
-- 凭据只放项目 `.env`。
+- 共享文件（`<assets>/browser/browser.yaml`、`<assets>/browser/flows/*.yaml`、`<assets>/browser/controls.md`、`<assets>/browser/pitfalls.md` 与 `<assets>/scripts/`）写完后按 `git-workflow` 提交进业务仓库，不要用 `git add -f` 绕过 `.data-tools/.gitignore`。
+- 运行产物（profile、报告、诊断包、探索快照、trace、断点状态）在 `<workspace>/browser/`，只在本机、不进任何 git；同项目不同 clone 各自独立。
+- 凭据只放 `<local>/.env`，个人非敏感值放 `<local>/personal.yaml`。

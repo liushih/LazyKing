@@ -1,10 +1,12 @@
-# Jenkins 发版配置模板
-# 复制到 <数据目录>/projects/<项目ID>/jenkins.yaml，随业务仓库提交。
-# 不要在这里写 token：token 只放本机项目 .env 的 JENKINS_TOKEN（由 setup 命令写入）。
+# Jenkins 发版配置模板（共享资产）
+# 复制到 <仓库>/.data-tools/jenkins.yaml，随业务仓库提交。
+# 共享文件只写团队事实与 ${KEY} 占位符；不要在这里写 token：
+# token 只放本机 ~/.data-tools/projects/<项目key>/.env 的 JENKINS_TOKEN（由 setup 命令写入），
+# 账号写 personal.yaml 的 JENKINS_USER。
 
 jenkins:
   base_url: http://jenkins.example.com   # Jenkins 根地址
-  user: your-account                     # 账号
+  user: ${JENKINS_USER}                  # 账号
   token_key: JENKINS_TOKEN               # .env 里存 token 的键名
 
 # 推断"本次需求改了哪些模块"时的对比基线

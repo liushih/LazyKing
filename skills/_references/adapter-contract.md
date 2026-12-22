@@ -1,17 +1,17 @@
 # 适配层契约（adapter.yaml）
 
-位置：`<数据目录>/projects/<项目ID>/adapter.yaml`，同目录 `.env` 提供值。
+位置：`<仓库>/.data-tools/adapter.yaml`（`project.py show --json` 的 `<assets>/adapter.yaml`）。个人非敏感值与密钥写 `<local>/personal.yaml` 与 `<local>/.env`（`<local>` = `~/.data-tools/projects/<项目key>/`）。同目录的示例文件 `adapter.example.yaml` 沿用模板说明；共享文件只写团队事实与 `${KEY}` 占位符。
 
 ## 顶层字段
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `version` | 是 | 当前只接受 `1` |
-| `project` | 否 | 项目标识，缺省用目录名 |
+| `project` | 否 | 可选展示标签，不参与项目身份识别；项目 key 由当前仓库 git remote 决定 |
 | `envs` | 是 | 环境 → `{ base_url, db_prefix, database? }` |
 | `auth` | 否 | `{ type: none \| custom, impl? }` |
 | `entities` | 是 | 业务对象 → 定义，不能为空 |
-| `pitfalls` | 否 | 坑列表，也可放同目录 `pitfalls.md` |
+| `pitfalls` | 否 | 坑列表，也可放 `<assets>/pitfalls.md` |
 
 ## entity
 
@@ -35,7 +35,7 @@
 | `until` | **Python 表达式**，可用 `resp`（响应）与 `ctx`（上下文） |
 | `timeout` | 轮询超时秒数，默认 60 |
 | `before` | 先执行的步骤 id 列表 |
-| `impl` | `"scripts/x.py:func"`，调用 `func(ctx, None)` |
+| `impl` | `"scripts/x.py:func"`，相对 `<assets>/` 解析，调用 `func(ctx, None)` |
 | `body` | 请求体，支持 `${ctx.xxx}` 与 `${prev.<step>.<field>}` |
 | `params` | 查询参数，替换规则同 `body` |
 
@@ -44,7 +44,7 @@
 
 ## 四条规则
 
-1. 只写结构，值一律 `${VAR}`；值只来自同目录 `.env`
+1. 只写结构，值一律 `${VAR}`；值只来自 `<local>/personal.yaml` 与 `<local>/.env`（`.env` 覆盖同名键）
 2. `pitfalls.md` 只追加，条目带 `id`
 3. 所有文件带 `version`，便于迁移
 4. 声明式优先，表达不了才写 `impl`

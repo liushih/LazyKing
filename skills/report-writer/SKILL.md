@@ -21,55 +21,59 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 定位 <TOOLS_DIR>：从当前目录向上查找 data-tools/；找不到读 DATA_TOOLS_DIR；再找不到读 ~/.data-tools/config.yaml 的 tools_dir；仍找不到就问用户业务仓库根目录，不猜。
-2. 定位 <DATA_HOME>：先读 DATA_TOOLS_HOME；没有再从当前目录向上查找 .data-tools/；仍找不到用 ~/.data-tools。
-3. 解释器优先 <TOOLS_DIR>/.venv/Scripts/python.exe（Windows）或 <TOOLS_DIR>/.venv/bin/python（POSIX）。
-4. 没有 venv 时检查 py -3.11 --version / py -3 --version / python --version / python3 --version，要求 Python 3.11+。
-5. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
-6. 有 Python 但没 venv：运行 <TOOLS_DIR>/bootstrap.ps1。
-7. 运行 <TOOLS_DIR>/update.ps1 -CheckOnly -Quiet。若提示有新版本：问用户「发现新版本，是否现在更新？」；用户确认后运行 <TOOLS_DIR>/update.ps1。data-tools/、.data-tools/ 和生成的技能入口只在本机使用，按策略不提交进业务仓库；不要提醒用户提交这些改动。用户拒绝则继续，本次会话不再追问。脚本不存在、无新版本、检查失败或 update_check 关闭时继续。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
+3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
+4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
+5. 有 Python 但没 venv：运行 `<TOOLS_DIR>/bootstrap.ps1`（不再创建项目目录）。
+6. 运行 `<TOOLS_DIR>/update.ps1 -CheckOnly -Quiet`；有新版本按现有话术询问是否更新；更新只刷新全局工具，不提交任何业务仓库文件。
+7. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" show --json` 取得 `key`、`assets`、`local`、`workspace`；失败按报错引导（不在 git 仓库/缺 remote 用 `--project <key>` 或补 remote）。
 
 ## 前置检查
 
-0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" --project <项目ID> check --capability report`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
+0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check --capability report`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
 
-1. 读 `<数据目录>/projects/<项目ID>/report.yaml`。共享文件缺失 = 维护人任务；个人账号、作者、仓库列表缺失 = 用 `project-setup` 补齐。
-2. 项目未指定时，用当前工作目录匹配项目；匹配不到或命中多个就**问用户，不猜**
+1. 读 `<assets>/report.yaml`。共享文件缺失 = 维护人任务；个人账号、作者、仓库列表缺失 = 用 `project-setup` 补齐。
+2. 项目由当前 git 仓库自动识别（第 0 步 `project.py show --json` 的 `key`）；用户明确指定了其他项目或需要覆盖时才用 `--project <key>`。无法确定就问用户，不猜
 3. 确认报告类型与时间区间
 4. 询问受众（给谁看），再决定语气
 5. 述职报告额外询问角色（开发 / 测试 / 产品 / 其他），决定重点与措辞
 
-报告配置缺失时，引导用户补 `report.yaml`，不要现场编造仓库或禅道 ID。
+报告配置缺失时，引导用户补 `<assets>/report.yaml`，不要现场编造仓库或禅道 ID。
 
 ## 路径
 
-命令里的 `<TOOLS_DIR>` 是业务仓库根目录下的 `data-tools/`：从当前目录向上查找；找不到再读 `DATA_TOOLS_DIR`，再找不到读 `~/.data-tools/config.yaml` 的 `tools_dir`；仍找不到就问用户业务仓库根目录，不要猜。`<DATA_HOME>` 是业务仓库根目录下的 `.data-tools/`：先读 `DATA_TOOLS_HOME`，没有再从当前目录向上查找，最后回退 `~/.data-tools`。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：
 
-解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `.venv/bin/python`（POSIX）；没有 venv 时用 `py -3.11` / `py -3` / `python` / `python3`，要求 3.11+；有 Python 但没 venv 时运行 `<TOOLS_DIR>/bootstrap.ps1`。
+- `<assets>`：当前业务仓库根的 `.data-tools/`，共享资产：`report.yaml`、报告模板 `<assets>/templates/<类型>.md`；提交进业务仓库 git。
+- `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`。
+- `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`；报告产物、采集缓存 `.collect/` 以及 `.audience`、`.role` 都写 `<workspace>/reports/`。
+
+`report.yaml` 多仓库：`git.repos` 写项目 key（即其他仓库 `project.py show --json` 的 `key`，或等价 remote URL，如 `git.example.com/team/hexincloud`、`git.example.com/team/admin-web`），不写本机绝对路径。运行时通过 `~/.data-tools/repos.yaml` 把 key 解析到本机仓库路径；当前项目优先用当前仓库根，其他仓库取本机登记的第一个仍存在的路径。解析不到时采集结果会告警是哪个 key；先 clone 对应仓库并在其中运行一次任意命令完成登记后重试。
 
 ## 执行
 
-1. **确定项目**：用户明确说了就用它；否则按当前工作目录匹配；不确定就问
+1. **确定项目**：默认取第 0 步 `project.py show --json` 的 `key`；用户明确指定了其他项目时用 `--project <key>`；不确定就问
 2. **确定类型与区间**：日报=当天，周报=本周（周一起），月报=当月，述职按用户给的区间
 3. **询问受众**：直属领导（默认）/ 更高层 / 自己留痕 / 团队共享。默认取
-   `<数据目录>/reports/<项目ID>/.audience`，确认后写回该文件
+   `<workspace>/reports/.audience`，确认后写回该文件
 4. **询问角色**（述职必问，其它类型可跳过）：开发 / 测试 / 产品 / 其他。默认取
-   `<数据目录>/reports/<项目ID>/.role`，确认后写回。用户当次指定优先于记忆值，
+   `<workspace>/reports/.role`，确认后写回。用户当次指定优先于记忆值，
    不改配置文件
 5. **采集**：
 
 ```bash
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/collect.py" --project <项目ID> --type <daily|weekly|monthly|review> [--start <日期> --end <日期>]
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/collect.py" --type <daily|weekly|monthly|review> [--start <日期> --end <日期>]
 ```
 
 6. **摆事实**：先报告采集结果（几个提交、几个任务、几个 Bug、哪些源失败），
    再问「有什么没体现在提交和工单里的」。用户补充优先级最高
-7. **读模板**：`<数据目录>/templates/<项目ID>/<类型>.md`；没有就用默认结构
+7. **读模板**：`<assets>/templates/<类型>.md`；没有就用默认结构
 8. **撰写**，遵循三条规则：
    - 写结果，不写动作。不要出现「提交了 N 次代码」
    - 合并去重：同一件事既有提交又有任务时合并成一条，以任务标题为主线
    - 数字只作佐证。日报 200–400 字，周报 400–800，月报 800–1500
-9. **保存**：`<数据目录>/reports/<项目ID>/<label>.md`（标签由 collect.py 生成，
+9. **保存**：`<workspace>/reports/<label>.md`（标签由 collect.py 生成，
    如 `2026-10-26-daily`、`2026-W44-weekly`、`2026-Q3-review`）
 10. **渲染**（用户要 Word/PPT 时）：
 
@@ -113,10 +117,10 @@ description: >-
 
 | 情况 | 动作 |
 |---|---|
-| 缺 `report.yaml` | 共享文件缺失：报路径，交维护人；个人值缺失：用 `project-setup`。不现场猜仓库与禅道 ID |
+| 缺 `report.yaml` | 共享文件缺失：报 `<assets>/report.yaml`，交维护人；个人值缺失：用 `project-setup`。不现场猜仓库与禅道 ID |
 | 项目无法确定 | 停下来问，列出候选 |
 | 禅道连不上或未授权 | 只用 git 数据，报告开头写明缺失 |
-| 某个仓库不存在 | 跳过该仓库并提示，其余照常 |
+| 某个仓库在本机找不到 | 告警该 key 并跳过，其余照常；提示先 clone 并在该仓库运行一次命令登记后重试 |
 | 完全无数据 | 不编造，输出骨架并注明「本周期无提交与任务记录」 |
 | 时间区间非法 | 报错，不生成 |
 | 渲染缺依赖 | Markdown 照常产出，提示安装 python-docx / python-pptx |

@@ -1,12 +1,14 @@
-# 适配层模板
-# 复制到 <数据目录>/projects/<项目ID>/adapter.yaml，同目录建 personal.yaml 与 .env。
-# 团队共用的地址直接写字面值；个人非敏感值写 ${变量} 并在 personal.yaml 填，密码令牌在 .env 填。
+# 适配层模板（共享资产）
+# 复制到 <仓库>/.data-tools/adapter.yaml；个人值与密钥写 ~/.data-tools/projects/<项目key>/personal.yaml 与 .env。
+# 共享文件只写团队事实与 ${变量}：团队共用的地址直接写字面值；个人非敏感值写 ${变量} 并在 personal.yaml 填，
+# 密码令牌在 .env 填，不要写个人值、密钥或本机绝对路径。
 #
 # 键名要加引号：YAML 会把 no / yes / on / off / true / false 解析成布尔，
 # 写成 no: 实际变成 false:，请求体字段名就对不上了。写成 "no": 才是字符串。
 
 version: 1
-project: <项目ID>
+# project 是可选的展示标签，不参与项目身份识别；项目 key 由当前 git remote 自动识别。
+# project: 示例项目
 
 envs:
   dev:

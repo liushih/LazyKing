@@ -22,51 +22,51 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 定位 <TOOLS_DIR>：从当前目录向上查找 data-tools/；找不到读 DATA_TOOLS_DIR；再找不到读 ~/.data-tools/config.yaml 的 tools_dir；仍找不到就问用户业务仓库根目录，不猜。
-2. 定位 <DATA_HOME>：先读 DATA_TOOLS_HOME；没有再从当前目录向上查找 .data-tools/；仍找不到用 ~/.data-tools。
-3. 解释器优先 <TOOLS_DIR>/.venv/Scripts/python.exe（Windows）或 <TOOLS_DIR>/.venv/bin/python（POSIX）。
-4. 没有 venv 时检查 py -3.11 --version / py -3 --version / python --version / python3 --version，要求 Python 3.11+。
-5. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
-6. 有 Python 但没 venv：运行 <TOOLS_DIR>/bootstrap.ps1。
-7. 运行 <TOOLS_DIR>/update.ps1 -CheckOnly -Quiet。若提示有新版本：问用户「发现新版本，是否现在更新？」；用户确认后运行 <TOOLS_DIR>/update.ps1。data-tools/、.data-tools/ 和生成的技能入口只在本机使用，按策略不提交进业务仓库；不要提醒用户提交这些改动。用户拒绝则继续，本次会话不再追问。脚本不存在、无新版本、检查失败或 update_check 关闭时继续。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
+3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
+4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
+5. 有 Python 但没 venv：运行 `<TOOLS_DIR>/bootstrap.ps1`（不再创建项目目录）。
+6. 运行 `<TOOLS_DIR>/update.ps1 -CheckOnly -Quiet`；有新版本按现有话术询问是否更新；更新只刷新全局工具，不提交任何业务仓库文件。
+7. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" show --json` 取得 `key`、`assets`、`local`、`workspace`；失败按报错引导（不在 git 仓库/缺 remote 用 `--project <key>` 或补 remote）。
 
 ## 前置检查
 
-0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" --project <项目ID> check --capability jenkins`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
+0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check --capability jenkins`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
 
-1. 确认项目 ID；无法确定就问，不猜。
-2. 读共享 `jenkins.yaml`。共享文件缺失 = 维护人任务；`JENKINS_USER` 或 `JENKINS_TOKEN` 缺失 = 用 `project-setup`，token 只让用户在自己的终端运行 `set-secret`。
+1. 确认项目：由当前仓库 git remote 自动识别（第 0 步 `project.py show --json` 的 `key`）；无法确定就问，或用 `--project <key>` 显式指定，不猜。
+2. 读共享 `<assets>/jenkins.yaml`。共享文件缺失 = 维护人任务；`JENKINS_USER` 或 `JENKINS_TOKEN` 缺失 = 用 `project-setup`，token 只让用户在自己的终端运行 `set-secret`。
 3. 确认目标环境（dev、test 等，取自 `jenkins.yaml` 里模块的 `jobs` 键）。用户没说就问，不猜。
 
 ### 首次流程
 
 1. 问 Jenkins 地址。
 2. 账号：用 `git config user.name` 或 `git_hosts.yaml` 的 `user_tag` 作候选，问「账号是 xxx 吗」。
-3. 请用户在自己的终端运行 `set-secret JENKINS_TOKEN`（或直接编辑项目 `.env`），建议使用单独生成、可随时吊销的 API token。不要把 token 贴进对话。
-4. 确认 `.env` 已有 token 后运行 `setup`；`setup` 在 stdin 为空时会复用 `.env` 里的 token。不要把 token 放进命令行参数；之后的回复、总结、日志里都不回显、不复述 token。
-5. `setup` 成功后运行 `discover` 列出任务和参数，与用户核对，按目录 → 模块 → 任务的对应关系写 `jenkins.yaml` 的 `modules`（格式见 `skills/_TEMPLATE/jenkins.example.yaml`）。
-6. 写完 `jenkins.yaml` 后只留本机，不暂存、不提交。`data-tools/` 与 `.data-tools/` 按策略整体不进业务仓库 git；需要团队共享时通过内网制品库或共享目录分发。`.env` 里的 token 不要写进任何会提交的文件。
+3. 请用户在自己的终端运行 `set-secret JENKINS_TOKEN`（或直接编辑 `<local>/.env`），建议使用单独生成、可随时吊销的 API token。不要把 token 贴进对话。
+4. 确认 `<local>/.env` 已有 token 后运行 `setup`；`setup` 在 stdin 为空时会复用 `<local>/.env` 里的 token。不要把 token 放进命令行参数；之后的回复、总结、日志里都不回显、不复述 token。
+5. `setup` 成功后运行 `discover` 列出任务和参数，与用户核对，按目录 → 模块 → 任务的对应关系写 `<assets>/jenkins.yaml` 的 `modules`（格式见 `skills/_TEMPLATE/jenkins.example.yaml`）。
+6. 写完 `<assets>/jenkins.yaml` 后按 `git-workflow` 提交进业务仓库；`<local>/.env` 里的 token 只在本机、不提交进任何 git，也不要写进任何会提交的共享文件。
 
 ## 路径
 
-命令里的 `<TOOLS_DIR>` 是业务仓库根目录下的 `data-tools/`，`<DATA_HOME>` 是业务仓库根目录下的 `.data-tools/`，解析顺序见第 0 步；不要写死本机绝对路径。
-
-解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `.venv/bin/python`（POSIX）。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前业务仓库根的 `.data-tools/`（`jenkins.yaml` 等共享配置）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
 
 ## 执行
 
-所有操作通过命令行入口 `jenkins.py`：
+所有操作通过命令行入口 `jenkins.py`（默认自动识别当前仓库项目，需要覆盖时加 `--project <key>`）：
 
 ```bash
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> setup --base-url <地址> --user <账号>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> discover --filter <关键字>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> modules --repo <业务仓库根目录>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> build --env <环境> --dry-run
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> build --env <环境> --module <模块> --branch <分支>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" --project <项目ID> status --job <任务名> --number <构建号>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" setup --base-url <地址> --user <账号>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" discover --filter <关键字>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" modules
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" build --env <环境> --dry-run
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" build --env <环境> --module <模块> --branch <分支>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" status --job <任务名> --number <构建号>
 ```
 
-PowerShell 里同样直接运行这两条命令；`setup` 会从 `.env` 读取已保存的 token，不再通过命令行参数或对话传递。执行后不要在任何回复里引用 token。
+`modules` 的 `--repo` 可省略，缺省用当前仓库根；需要分析另一个仓库时再传 `--repo <业务仓库根目录>`。
+
+PowerShell 里同样直接运行这些命令；`setup` 会从 `<local>/.env` 读取已保存的 token，不再通过命令行参数或对话传递。执行后不要在任何回复里引用 token。
 
 `build` 的可选参数：
 

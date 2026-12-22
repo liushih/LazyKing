@@ -1,79 +1,129 @@
-# 项目内布局与路径解析
+# 项目布局与路径解析
 
-业务仓库本地安装 data-tools 后的目录约定，以及技能共用的「第 0 步：环境检查」细节。
-**data-tools/、.data-tools/ 和生成的技能入口只在本机使用，不进入业务仓库 git。**
+全局安装的 LazyKing 工具、业务仓库里的共享项目资产、本机私有数据三者的目录约定，以及技能共用的「第 0 步：环境检查」细节。
+
+**工具装在本机一份，不再复制进业务仓库；业务仓库 `<仓库>/.data-tools/` 的共享资产提交进业务仓库 git；个人配置、密钥、台账、报告与浏览器运行产物只在本机 `~/.data-tools/`，不进入任何 git。**
 
 ## 目录布局
 
 ```text
+<TOOLS_DIR>/                          # LazyKing 仓库，本机全局一份，不复制进业务仓库
+├── skills/                           # 规则源（含 _references、_TEMPLATE）
+├── runtime/
+├── scripts/                          # 含 project.py、install.py、update.py 等
+├── requirements.txt
+├── setup.ps1                         # 首次初始化：建 .venv、写 tools_dir
+├── bootstrap.ps1                     # 全局工具目录 venv 检查/引导
+├── update.ps1                        # 全局工具自更新
+├── install.ps1                       # 写入各 AI 工具的用户级全局入口
+└── .venv/                            # 本机生成，不提交
+
 <业务仓库>/
-├── data-tools/                        # 本机安装，不提交
-│   ├── skills/                        # 规则源（含 _references、_TEMPLATE）
-│   ├── runtime/
-│   ├── scripts/
-│   ├── requirements.txt
-│   ├── bootstrap.ps1                  # 首次接入与环境检查
-│   ├── update.ps1                     # 版本检查与一键更新
-│   ├── VERSION                        # 版本 + 源 commit + 同步时间
-│   └── .venv/                         # 本机生成，不提交
-├── .claude/skills/                    # 生成的技能入口，不提交（仅 data-tools 技能目录）
-└── .data-tools/                       # 本机数据根，不提交
-    ├── config.yaml                    # default_project
-    ├── projects/<项目ID>/
-    │   ├── adapter.yaml               # 本机：业务规则
-    │   ├── pitfalls.md                # 本机：坑库
-    │   ├── report.yaml                # 本机（可选）
-    │   ├── git_hosts.yaml             # 本机（可选，只含 token 键名）
-    │   ├── jenkins.yaml               # 本机（可选，只含地址、账号与模块映射）
-    │   ├── scripts/                   # 本机：impl 步骤代码、复杂业务模块
-    │   ├── browser/                   # 本机：浏览器测试记忆
-    │   │   ├── browser.yaml           # 环境、登录、默认参数
-    │   │   ├── flows/*.yaml           # 可复跑流程
-    │   │   ├── controls.md            # 控件操作记录，失败后累积
-    │   │   └── pitfalls.md            # 浏览器坑库
-    │   ├── personal.example.yaml      # 本机：个人键清单
-    │   ├── personal.yaml              # 本机：本人个人值
-    │   ├── .env.example               # 本机：密钥键名模板
-    │   └── .env                       # 本机：各人密钥
-    ├── templates/<项目ID>/            # 本机（可选）
-    ├── reports/                       # 本机：报告产物
-    └── browser/                       # 本机：profile、浏览器报告、诊断包、probe
+└── .data-tools/                      # 项目资产目录：团队共享，提交进业务仓库 git
+    ├── .gitignore                    # 保险：忽略误放的私密文件
+    ├── adapter.yaml                  # 业务规则，${VAR} 占位
+    ├── pitfalls.md                   # 造数/接口坑库
+    ├── report.yaml                   # 报告配置：团队事实 + 项目 key 列表
+    ├── git_hosts.yaml                # 代码托管配置：团队事实 + ${KEY}
+    ├── jenkins.yaml                  # Jenkins 模块映射：团队事实 + ${KEY}
+    ├── personal.example.yaml         # 个人键清单（只写键名/说明/默认值来源）
+    ├── .env.example                  # 密钥键清单（只写键名）
+    ├── scripts/                      # impl 脚本、认证脚本、业务模块
+    ├── templates/                    # 报告模板 *.md
+    └── browser/
+        ├── browser.yaml              # 环境、登录、默认参数（${VAR} 占位）
+        ├── flows/*.yaml              # 可复跑浏览器流程
+        ├── controls.md               # 控件操作记录（失败后累积，团队共享）
+        └── pitfalls.md               # 浏览器坑库（团队共享）
+
+~/.data-tools/                        # 本机私有根，可用 DATA_TOOLS_HOME 覆盖
+├── config.yaml                       # 本机配置：tools_dir、data_tools 更新设置
+├── .update-check.json                # 更新检查缓存
+├── repos.yaml                        # 本机仓库注册表：项目 key → 本机仓库根路径列表
+└── projects/<项目key>/                # 例：projects/git.example.com/team/hexincloud/
+    ├── personal.yaml                 # 个人非敏感值（同项目所有副本共用）
+    ├── .env                          # 账号密码、令牌（同项目所有副本共用）
+    ├── .token.json                   # 禅道等 token 缓存
+    └── workspaces/<工作副本id>/        # 按 checkout 隔离，例：hexincloud-3f9a1c/
+        ├── ledger.csv                # 造数台账
+        ├── state.json                # 造数/探针运行状态
+        ├── reports/                  # 报告产物与采集缓存（含 .collect/、.audience、.role）
+        └── browser/                  # 浏览器运行产物
+            ├── profiles/<env>/       # Chrome 登录态/profile
+            ├── reports/              # 运行结果 JSON
+            ├── artifacts/            # 失败诊断包
+            ├── probes/               # 探索快照
+            ├── traces/               # trace 文件
+            └── state/                # 断点续跑状态
 ```
 
-同步工具会把 `/data-tools/`、`/.data-tools/` 和生成出来的技能目录整体写进业务仓库 `.gitignore`。已有业务仓库如果之前提交过这些路径，同步工具会提示用 `git rm -r --cached` 移出版本库；本地文件保留。
+## 项目身份与四个路径
 
-复杂业务的 impl 模块（如登录客户端、链路封装）也放 `projects/<项目ID>/scripts/`，只在本机使用；不要写死 `C:\project\LazyKing`、`hexin-data-gen`、`hexin-db-tools` 等旧路径。凭据读项目 `.env`，token 缓存写 `projects/<项目ID>/.token.json`。
+项目身份由当前 git 仓库的 remote 归一化得到（如 `github.com/owner/repo`），与磁盘位置无关。工作副本 id 默认是 `<仓库目录名>-<哈希>`，同一目录固定，同项目不同 clone 各用各的 workspace；`DATA_TOOLS_PROJECT_KEY`、`DATA_TOOLS_WORKSPACE` 可显式覆盖。
 
-团队共享的 adapter、坑库、脚本和模板通过公司内网制品库或共享目录分发，每人放到自己的 `.data-tools/`；不要用 `git add -f` 绕过忽略规则。
+`scripts/project.py show --json` 打印解析结果，技能和排障都以它为准：
+
+```json
+{
+  "key": "git.example.com/team/hexincloud",
+  "root": "D:/project/hexincloud",
+  "assets": "D:/project/hexincloud/.data-tools",
+  "local": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud",
+  "workspace": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud/workspaces/hexincloud-3f9a1c",
+  "assets_exists": true
+}
+```
+
+| 概念 | 占位符 | 路径 | 用途 |
+|---|---|---|---|
+| 仓库根 | `<root>` | 当前 git checkout 根 | 业务仓库 |
+| 项目资产 | `<assets>` | `<root>/.data-tools/` | 共享规则、脚本、模板；提交进业务仓库 git |
+| 项目私有 | `<local>` | `~/.data-tools/projects/<项目key>/` | 个人值、密钥、token；不进任何 git |
+| 工作副本 | `<workspace>` | `<local>/workspaces/<工作副本id>/` | 台账、报告、浏览器运行产物；不进任何 git |
+
+命令默认自动识别当前仓库的项目；需要覆盖时才传 `--project <key>`。不在 git 仓库、没有可用网络 remote 或 remote 不合法时按 `project.py` 的报错处理（补 remote 或显式传 `--project <key>`）。
+
+`DATA_TOOLS_HOME` 只覆盖本机私有根 `~/.data-tools`，不再用于查找仓库内 `.data-tools/`。私有根不能指向当前仓库的 `.data-tools/` 共享资产目录；沙箱只允许写工作区时可指向仓库外或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`）。
+
+## 共享与私有的边界
+
+- 共享资产（`<assets>/`）：`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置、流程、`controls.md`、`pitfalls.md`。只放团队事实与 `${VAR}` 占位符，不写密码、令牌、个人账号或本机绝对路径；由 AI 按技能写入，用户通过 `git-workflow` 提交并推送。
+- 个人配置（`<local>/`）：`personal.yaml`（非敏感个人值）、`.env`（密钥）、`.token.json`（token 缓存）。同项目所有 clone 共用，只在本机，不提交进任何 git。
+- 运行产物（`<workspace>/`）：`ledger.csv`、`state.json`、`reports/`（含 `.collect/`、`.audience`、`.role`）、`browser/` 下的 profile、reports、artifacts、probes、traces、state。按工作副本隔离，同项目多个 clone 并行互不干扰，不提交进任何 git。
+- `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。
+- 复杂业务的 impl 模块（如登录客户端、链路封装）放 `<assets>/scripts/`，随业务仓库共享；不要写死旧工具路径。凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
+
+## 全局安装与技能入口
+
+工具目录只在本机安装一份，技能入口写到各 AI 工具的用户目录（业务仓库之外）：
+
+| 目标 | 全局入口 |
+|---|---|
+| `claude` | `~/.claude/skills/<技能>/SKILL.md`（也支持 Claude 插件市场安装） |
+| `dsh` | `~/.dsh/skills/<技能>/SKILL.md` |
+| `cursor` | `~/.cursor/skills/<技能>/SKILL.md` |
+| `codex` | `~/.codex/AGENTS.md` 的 `data-tools` 标记块 |
+
+```powershell
+powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/install.ps1 -Target all -Scope global
+```
+
+`install.py` 渲染全局技能时把 `<TOOLS_DIR>` 替换为实际工具目录；插件市场与 Codex 全局块读到的是源 `skills/`，保留字面占位符，按下面的兜底规则解析。业务仓库不再生成 `.claude/skills/`、`.cursor/rules/`、`.dsh/skills/` 或 `AGENTS.md` 块。
 
 ## `<TOOLS_DIR>` 的解析
 
-`<TOOLS_DIR>` 是业务仓库根目录下的 `data-tools/`，按顺序确定：
+`<TOOLS_DIR>` 是本机全局安装的 LazyKing 工具目录，按顺序确定：
 
-1. 从当前目录向上逐级查找 `data-tools/`。
-2. 找不到时读环境变量 `DATA_TOOLS_DIR`。
-3. 仍找不到时读 `~/.data-tools/config.yaml` 的 `tools_dir`（`setup.ps1` 会为全局用户写入）。
-4. 仍找不到就问用户业务仓库根目录，不猜。
+1. 安装脚本渲染的全局入口已替换为实际路径，直接使用。
+2. 仍是字面占位符时（插件市场/Codex 全局块），读环境变量 `DATA_TOOLS_DIR`。
+3. 仍找不到时读 `~/.data-tools/config.yaml` 的 `tools_dir`（`setup.ps1` 会写入）。
+4. 仍找不到就提示用户先运行 LazyKing 的 `setup.ps1` 或设置 `DATA_TOOLS_DIR`，不向上查找 `data-tools/`。
 
 命令里保留 `<TOOLS_DIR>` 占位符，不写死本机绝对路径；换机器或 clone 到别的目录都不会失效。
 
-## `<DATA_HOME>` 的解析
-
-`<DATA_HOME>` 是业务仓库根目录下的 `.data-tools/`，按顺序确定：
-
-1. 先读环境变量 `DATA_TOOLS_HOME`。
-2. 没有时从当前目录向上逐级查找 `.data-tools/`。
-3. 仍找不到回退 `~/.data-tools`。
-
-运行时统一由 `runtime/config.py` 的 `data_home()` 解析，优先级为
-**`DATA_TOOLS_HOME` > 最近祖先 `.data-tools/` > `~/.data-tools`**。技能里的
-解析顺序与它保持一致；不要自行拼绝对路径。
-
-`<数据目录>` 即 `<DATA_HOME>`。
-
 ## Python 检查
 
-解释器优先用项目内虚拟环境：
+解释器优先用全局工具目录的虚拟环境：
 
 - Windows：`<TOOLS_DIR>/.venv/Scripts/python.exe`
 - POSIX：`<TOOLS_DIR>/.venv/bin/python`
@@ -97,8 +147,7 @@
 powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/bootstrap.ps1
 ```
 
-脚本会创建 `.venv`、升级 pip、安装 `requirements.txt`；带 `-ProjectId <ID>` 时
-还会创建 `.data-tools/projects/<ID>/` 骨架。幂等：`.venv` 已存在时只补装依赖。
+脚本只面向全局工具目录：创建 `.venv`、升级 pip、安装 `requirements.txt`；不再接受 `-ProjectId`，也不再创建任何项目目录。幂等：`.venv` 已存在时只补装依赖。
 
 `-CheckOnly` 的退出码：
 
@@ -119,25 +168,21 @@ powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/bootstrap.ps1
 - `-CheckOnly`：只检查，不更新；有新版本时退出码 10。
 - `-Quiet`：无新版本时不输出；有新版本仍打印提示。
 
-有新版本时，技能询问用户「发现新版本，是否现在更新？」。用户确认后运行 `update.ps1`，
-只更新本机副本；不要提醒提交任何 data-tools 变更。用户拒绝则继续，本次会话不再追问。
-脚本不存在、无新版本、检查失败或 `update_check` 关闭时继续。
+有新版本时，技能询问用户「发现新版本，是否现在更新？」。用户确认后运行 `update.ps1`，只更新全局工具目录（`git pull --ff-only`、补装依赖、刷新全局技能入口），不触碰任何业务仓库，也不提交任何业务仓库文件。用户拒绝则继续，本次会话不再追问。脚本不存在、无新版本、检查失败或 `update_check` 关闭时继续。
 
-更新检查成功按 `check_interval_hours`（默认 24 小时）缓存；失败按
-`failure_cooldown_minutes`（默认 15 分钟）冷却，避免离线时每次技能启动都等网络。
-在 `.data-tools/config.yaml` 的 `data_tools` 段可以设置 `update_check: false` 彻底关闭检查。
+更新设置读 `~/.data-tools/config.yaml` 的 `data_tools` 段（`source`、`update_check`、`check_interval_hours`、`failure_cooldown_minutes`），缓存写 `~/.data-tools/.update-check.json`。更新检查成功按 `check_interval_hours`（默认 24 小时）缓存；失败按 `failure_cooldown_minutes`（默认 15 分钟）冷却，避免离线时每次技能启动都等网络。设置 `update_check: false` 可彻底关闭检查。
 
 ## 个人配置
 
-共享 yaml、`personal.yaml`、`.env` 都只在本机。团队共享 yaml 只写团队事实与 `${KEY}`；个人非敏感值写 `personal.yaml`，密钥写 `.env`。`personal.example.yaml` 与 `.env.example` 也只在本机。新增变量时按是否密钥更新对应 example；`config.py check` 会校验共享配置与 example 的覆盖关系。首次使用或提示缺个人配置时运行 `project-setup`，不要让用户修改共享 yaml。
+共享 yaml 与示例文件在 `<assets>/`；个人值在 `<local>/personal.yaml`，密钥在 `<local>/.env`。共享 yaml 只写团队事实与 `${KEY}`；`personal.example.yaml` 与 `.env.example` 是共享资产，由维护人通过 `config.py example --write` 或迁移工具维护，只写键名与说明。新增变量时按是否密钥更新对应 example；`config.py check` 会校验共享配置与 example 的覆盖关系。首次使用或提示缺个人配置时运行 `project-setup`：缺 `<local>/.env` 时从 `<assets>/.env.example` 复制，不覆盖已有 `.env`；不要让用户修改共享 yaml。
 
 ## 浏览器测试的数据边界
 
-- 全部在本机：`.data-tools/projects/<项目ID>/browser/browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及项目 `scripts/` 下的 impl。
-- 运行产物 `.data-tools/browser/`（profile、reports、artifacts、probes）也在本机，不提交。
-- `browser.yaml` 只写团队地址和 `${VAR}`；新增键时按是否密钥更新 `.env.example` 或 `personal.example.yaml`。
-- 团队共享走内网制品库或共享目录，不走业务仓库 git。
+- 共享在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl；提交进业务仓库 git。
+- 本机运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`state/`；不提交进任何 git。
+- profile 默认路径 `<workspace>/browser/profiles/<env>`，同项目不同 clone 各自独立；`browser.yaml` 的 `defaults.profile` 可覆盖。
+- `browser.yaml` 只写团队地址和 `${VAR}`；新增键时按是否密钥更新 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`。
 
 ## adapter-bootstrap 的额外约定
 
-接入完成后，按变量是否密钥维护 `.env.example` 或 `personal.example.yaml`；只写键名与说明，不写值。两者都只在本机。新增或改名变量时先更新对应 example，再让用户运行 `project-setup` 或填 `.env`。
+接入完成后，按变量是否密钥维护 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`；只写键名与说明，不写值。写好的共享文件按 `git-workflow` 提交进业务仓库；`personal.yaml`、`.env` 只留在 `<local>`，不提交。新增或改名变量时先更新对应 example，再让用户运行 `project-setup` 或填 `<local>/.env`。

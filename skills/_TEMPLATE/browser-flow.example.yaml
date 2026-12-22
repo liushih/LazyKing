@@ -1,5 +1,7 @@
-# 浏览器流程模板
-# 复制到 <数据目录>/projects/<项目ID>/browser/flows/<名称>.yaml。
+# 浏览器流程模板（共享资产）
+# 复制到 <仓库>/.data-tools/browser/flows/<名称>.yaml，随业务仓库提交。
+# 流程文件不含 project 字段；项目身份由当前仓库 git remote 自动识别。
+# impl 路径相对 <仓库>/.data-tools/ 解析，例如 scripts/login.py:login。
 # 每个步骤写清「做什么 + 等什么信号 + 断言什么」。
 
 version: 1

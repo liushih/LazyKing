@@ -18,8 +18,11 @@ from runtime.project import (
 
 @pytest.mark.parametrize("url,key", [
     ("https://github.com/Foo/Bar.git", "github.com/foo/bar"),
+    ("https://host/owner/repo.git", "host/owner/repo"),
+    ("https://user@host/owner/repo.git", "host/owner/repo"),
     ("git@github.com:Foo/Bar.git", "github.com/foo/bar"),
     ("ssh://git@git.example.com:2222/team/hexincloud.git", "git.example.com/team/hexincloud"),
+    ("ssh://git@host/owner/repo.git", "host/owner/repo"),
     ("http://user:pw@host/a/b/", "host/a/b"),
     ("git://host/group/sub/repo.git", "host/group/sub/repo"),
 ])
@@ -41,6 +44,19 @@ def test_normalize_remote_errors_do_not_echo_credentials(url, secret):
     with pytest.raises(ProjectError) as exc_info:
         normalize_remote(url)
     assert secret not in str(exc_info.value)
+
+
+@pytest.mark.parametrize("url,forbidden", [
+    ("https://alice:pa/ss@host/x", ("alice", "pa/ss", "ss@host")),
+    ("alice:s3cr3t@host:repo", ("alice", "s3cr3t", "host:repo")),
+    ("alice:s3cr3t@host/repo", ("alice", "s3cr3t")),
+])
+def test_normalize_remote_rejects_credential_shapes_without_echo(url, forbidden):
+    with pytest.raises(ProjectError) as exc_info:
+        normalize_remote(url)
+    message = str(exc_info.value)
+    for fragment in forbidden:
+        assert fragment not in message
 
 
 def test_validate_key_rejects_unsafe():

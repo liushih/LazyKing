@@ -77,14 +77,21 @@ def normalize_remote(url: str) -> str:
         authority, sep, path = rest.partition("/")
         if not sep:
             raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")
-        host = authority.rsplit("@", 1)[-1].split(":", 1)[0]
+        hostport = authority.rsplit("@", 1)[-1]
+        host, colon, port = hostport.partition(":")
+        if colon and not port.isdigit():
+            raise ProjectError("remote 端口必须是数字：请检查 remote 地址")
         if not host:
             raise ProjectError(f"remote 缺少主机名：{_redact_url(url)}")
+        if "@" in path.split("/", 1)[0]:
+            raise ProjectError("remote 地址格式不正确：请检查是否误把凭据写进了地址")
     else:
         match = _SCP.fullmatch(raw)
         if not match:
             raise ProjectError("git remote 不是可识别的网络地址：请添加网络 remote，或用 --project 指定项目")
         host, path = match.group(1), match.group(2)
+        if "@" in path.split("/", 1)[0]:
+            raise ProjectError("remote 地址格式不正确：请检查是否误把凭据写进了地址")
     path = path.strip("/")
     if path.lower().endswith(".git"):
         path = path[:-4]

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.migrate_project import main, migrate
@@ -354,18 +355,35 @@ def test_migrate_tolerates_non_utf8_cleanup_files(make_repo, tmp_path, monkeypat
     assert b"personal.yaml" in guard_bytes and b".token.json" in guard_bytes
 
 
-def test_migrate_redacts_credentials_in_unconvertible_repo_warning(
-    make_repo, tmp_path, monkeypatch, capsys
+@pytest.mark.parametrize(
+    "repos_yaml,forbidden",
+    [
+        (
+            "  repos:\n    - 'https://alice:s3cr3t@'\n",
+            ("alice", "s3cr3t"),
+        ),
+        (
+            "  repos:\n    - 'alice:s3cr3t@host:repo'\n",
+            ("alice", "s3cr3t", "host:repo"),
+        ),
+        (
+            "  repos: 'https://alice:pa/ss@host/x:y'\n",
+            ("alice", "pa/ss", "ss@host", "x:y"),
+        ),
+    ],
+)
+def test_migrate_unconvertible_repo_warning_hides_entry(
+    make_repo, tmp_path, monkeypatch, capsys, repos_yaml, forbidden
 ):
     repo = _old_repo(make_repo, tmp_path, monkeypatch)
     legacy = repo / ".data-tools" / "projects" / "oldid"
-    (legacy / "report.yaml").write_text(
-        "git:\n  repos:\n    - https://alice:s3cr3t@\n", encoding="utf-8"
-    )
+    (legacy / "report.yaml").write_text("git:\n" + repos_yaml, encoding="utf-8")
     assert main(["--project-dir", str(repo)]) == 0
     out = capsys.readouterr().out
     assert "无法转换为项目 key" in out
-    assert "alice" not in out and "s3cr3t" not in out
+    assert "请人工检查 report.yaml" in out
+    for fragment in forbidden:
+        assert fragment not in out
 
 
 def test_migrate_converts_scalar_report_repo_path(make_repo, tmp_path, monkeypatch):

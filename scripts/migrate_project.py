@@ -1054,7 +1054,7 @@ def _convert_repo_entry(entry: Any) -> tuple[str | None, str | None]:
         key = _local_git_key(text)
         if key is not None:
             return key, None
-    return None, f"report.yaml 的仓库路径无法转换为项目 key，已保留原值：{_redact_url(text)}"
+    return None, "report.yaml 的仓库路径无法转换为项目 key，已保留原值，请人工检查 report.yaml"
 
 
 def _add_warning(state: _State, message: str) -> None:
@@ -1112,18 +1112,23 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
         return
 
     converted: list[str] = []
+    display: list[str] = []
     seen: set[str] = set()
     for item in items:
         key, warning = _convert_repo_entry(item)
         if warning:
             warnings.append(warning)
-        final = key if key is not None else (
-            item.strip() if isinstance(item, str) else str(item)
-        )
+        if key is not None:
+            final = key
+            shown = key
+        else:
+            final = item.strip() if isinstance(item, str) else str(item)
+            shown = "（未转换项已隐藏）"
         if final in seen:
             continue
         seen.add(final)
         converted.append(final)
+        display.append(shown)
 
     if (
         isinstance(raw, str)
@@ -1136,14 +1141,15 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
 
     if new_value != raw:
         git["repos"] = new_value
+        shown_value = _redact_url(new_value) if isinstance(new_value, str) else display
         if state.dry_run:
-            _log(f"将转换 {dest} 的 git.repos：{_redact_url(str(new_value))}", state)
+            _log(f"将转换 {dest} 的 git.repos：{shown_value}", state)
         else:
             dest.write_text(
                 yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
                 encoding="utf-8",
             )
-            _log(f"转换 {dest} 的 git.repos：{_redact_url(str(new_value))}", state)
+            _log(f"转换 {dest} 的 git.repos：{shown_value}", state)
             state.mark_changed()
     for warning in warnings:
         _add_warning(state, warning)

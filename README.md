@@ -133,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 
 迁移工具会按新布局搬运共享/个人/运行三类文件，保留已有目标不覆盖，清理旧 `data-tools/` 副本、技能入口和 `.gitignore` 块；发现共享文件里仍有风险项时退出码 3 并提示先处理干净。需要时用 `--project-key <key>`、`--legacy-project-id <旧ID>`、`--workspace <id>` 指定。详见 [使用说明 §12](docs/usage.md#十二项目资产本机私有数据与迁移)。
 
-## 八个技能
+## 九个技能
 
 | 技能 | 触发词 |
 | --- | --- |
@@ -145,6 +145,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 | `git-workflow` 代码托管 | 提交、推送、建 MR、开分支、同步热修 |
 | `jenkins-deploy` Jenkins 发版 | 发版、构建、部署、Jenkins |
 | `project-setup` 个人配置 | 初始化个人配置、新同事接入、配置我的账号 |
+| `erp-migration` 旧 ERP 迁移 | 梳理、旧 ERP、迁移、搬到重构、业务闭环检查 |
 
 ## 配置
 

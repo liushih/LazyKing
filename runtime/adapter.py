@@ -1,4 +1,4 @@
-"""加载并校验本地 adapter.yaml。"""
+"""加载并校验共享 <assets>/adapter.yaml。"""
 
 from __future__ import annotations
 

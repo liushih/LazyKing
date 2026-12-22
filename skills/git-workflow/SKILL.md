@@ -37,7 +37,7 @@ description: >-
 0. 运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check --capability git`。有缺失时用 `project-setup` 补齐；不现场猜个人值，不修改共享 yaml；密钥只提示用户在自己的终端运行 `set-secret`。
 
 1. 读 `<assets>/git_hosts.yaml`
-2. 若共享 `git_hosts.yaml` 的 `user_tag` 用 `${USER_TAG}` 且 `<local>/personal.yaml` 缺值：走 `project-setup` 补齐。`set-user-tag` 只写 `<local>/personal.yaml`，不再修改共享文件；共享文件仍是字面值时保持旧行为并提示迁移。
+2. 若共享 `git_hosts.yaml` 的 `user_tag` 用 `${USER_TAG}` 且 `<local>/personal.yaml` 缺值：走 `project-setup` 补齐。`set-user-tag` 只写 `<local>/personal.yaml`，不再修改共享文件；共享文件仍是字面值时 `set-user-tag` 会拒绝（退出码 2），提示用户手工编辑 `git_hosts.yaml`。
 3. 确认项目：由当前仓库 git remote 自动识别（第 0 步 `project.py show --json` 的 `key`）；不在 git 仓库或没有可用 remote 时用 `--project <key>` 显式指定或补 remote，不猜
 4. 确认目标：dev、test、uat 还是 prod
 

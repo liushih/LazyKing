@@ -26,8 +26,6 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    if args.cmd != "show":
-        return 2
     try:
         project = resolve_project(args.project)
     except ProjectError as exc:

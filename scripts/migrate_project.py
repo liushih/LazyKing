@@ -886,33 +886,45 @@ def _cleanup_repo(root: Path, state: _State) -> None:
 
     agents = root / "AGENTS.md"
     if agents.is_file():
-        text = agents.read_text(encoding="utf-8")
-        pattern = re.compile(rf"{re.escape(BEGIN)}.*?{re.escape(END)}\n?", re.S)
-        if pattern.search(text):
-            updated = pattern.sub("", text)
-            if state.dry_run:
-                _log(f"将从 {agents} 移除 data-tools 块", state)
-            elif updated.strip():
-                agents.write_text(updated.rstrip() + "\n", encoding="utf-8")
-            else:
-                agents.unlink()
-            state.mark_changed()
+        try:
+            text = agents.read_text(encoding="utf-8", errors="surrogateescape")
+            pattern = re.compile(rf"{re.escape(BEGIN)}.*?{re.escape(END)}\n?", re.S)
+            if pattern.search(text):
+                updated = pattern.sub("", text)
+                if state.dry_run:
+                    _log(f"将从 {agents} 移除 data-tools 块", state)
+                elif updated.strip():
+                    agents.write_text(
+                        updated.rstrip() + "\n",
+                        encoding="utf-8",
+                        errors="surrogateescape",
+                    )
+                else:
+                    agents.unlink()
+                state.mark_changed()
+        except OSError as exc:
+            _add_warning(state, f"无法清理 {agents}，已跳过：{exc}")
 
     gitignore = root / ".gitignore"
     if gitignore.is_file():
-        text = gitignore.read_text(encoding="utf-8")
-        block = re.compile(
-            r"(?ms)^[ \t]*#[ \t]*data-tools:begin[^\n]*(?:\n|$).*?"
-            r"^[ \t]*#[ \t]*data-tools:end[^\n]*(?:\n|$)"
-        )
-        if block.search(text):
-            updated = block.sub("", text)
-            updated = updated.rstrip("\n") + "\n" if updated.strip() else ""
-            if state.dry_run:
-                _log(f"将从 {gitignore} 移除 data-tools 块", state)
-            else:
-                gitignore.write_text(updated, encoding="utf-8")
-            state.mark_changed()
+        try:
+            text = gitignore.read_text(encoding="utf-8", errors="surrogateescape")
+            block = re.compile(
+                r"(?ms)^[ \t]*#[ \t]*data-tools:begin[^\n]*(?:\n|$).*?"
+                r"^[ \t]*#[ \t]*data-tools:end[^\n]*(?:\n|$)"
+            )
+            if block.search(text):
+                updated = block.sub("", text)
+                updated = updated.rstrip("\n") + "\n" if updated.strip() else ""
+                if state.dry_run:
+                    _log(f"将从 {gitignore} 移除 data-tools 块", state)
+                else:
+                    gitignore.write_text(
+                        updated, encoding="utf-8", errors="surrogateescape"
+                    )
+                state.mark_changed()
+        except OSError as exc:
+            _add_warning(state, f"无法清理 {gitignore}，已跳过：{exc}")
 
     _remove_path(root / ".data-tools" / ".update-check.json", state)
 
@@ -932,7 +944,11 @@ def _ensure_guard_gitignore(state: _State) -> None:
             _log(f"写入 {path}", state)
         state.mark_changed()
         return
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
+    except OSError as exc:
+        _add_warning(state, f"无法读取 {path}，已跳过补充忽略项：{exc}")
+        return
     present = {line.strip() for line in text.splitlines()}
     missing = [line for line in desired if line not in present]
     if not missing:
@@ -941,7 +957,15 @@ def _ensure_guard_gitignore(state: _State) -> None:
         _log(f"将补充 {path}：{', '.join(missing)}", state)
     else:
         prefix = text if not text or text.endswith("\n") else text + "\n"
-        path.write_text(prefix + "\n".join(missing) + "\n", encoding="utf-8")
+        try:
+            path.write_text(
+                prefix + "\n".join(missing) + "\n",
+                encoding="utf-8",
+                errors="surrogateescape",
+            )
+        except OSError as exc:
+            _add_warning(state, f"无法写入 {path}，已跳过补充忽略项：{exc}")
+            return
         _log(f"补充 {path}：{', '.join(missing)}", state)
     state.mark_changed()
 
@@ -1010,6 +1034,10 @@ def _local_git_key(path_text: str) -> str | None:
         return None
 
 
+def _redact_url(url: str) -> str:
+    return re.sub(r"//[^/]*@", "//", url)
+
+
 def _convert_repo_entry(entry: Any) -> tuple[str | None, str | None]:
     text = entry.strip() if isinstance(entry, str) else str(entry).strip()
     if PLACEHOLDER_ONLY.fullmatch(text):
@@ -1026,7 +1054,7 @@ def _convert_repo_entry(entry: Any) -> tuple[str | None, str | None]:
         key = _local_git_key(text)
         if key is not None:
             return key, None
-    return None, f"report.yaml 的仓库路径无法转换为项目 key，已保留原值：{text}"
+    return None, f"report.yaml 的仓库路径无法转换为项目 key，已保留原值：{_redact_url(text)}"
 
 
 def _add_warning(state: _State, message: str) -> None:
@@ -1097,7 +1125,11 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
         seen.add(final)
         converted.append(final)
 
-    if isinstance(raw, str) and items == baseline:
+    if (
+        isinstance(raw, str)
+        and PLACEHOLDER_ONLY.fullmatch(raw.strip())
+        and items == baseline
+    ):
         new_value: Any = raw
     else:
         new_value = converted
@@ -1105,13 +1137,13 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
     if new_value != raw:
         git["repos"] = new_value
         if state.dry_run:
-            _log(f"将转换 {dest} 的 git.repos：{new_value}", state)
+            _log(f"将转换 {dest} 的 git.repos：{_redact_url(str(new_value))}", state)
         else:
             dest.write_text(
                 yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
                 encoding="utf-8",
             )
-            _log(f"转换 {dest} 的 git.repos：{new_value}", state)
+            _log(f"转换 {dest} 的 git.repos：{_redact_url(str(new_value))}", state)
             state.mark_changed()
     for warning in warnings:
         _add_warning(state, warning)

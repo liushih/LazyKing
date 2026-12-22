@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from runtime.gitlog import RepoCommits
 from scripts.collect import main
 
 
@@ -40,7 +41,7 @@ def test_writes_json_with_sources(project, tmp_path):
 
     rc = main(
         ["--type", "weekly", "--anchor", "2026-10-26", "--out", str(out)],
-        git_fn=_no_git,
+        git_fn=lambda *a: [RepoCommits("repo", "ok")],
         zentao_fn=zentao_fn,
     )
     assert rc == 0
@@ -85,6 +86,19 @@ zentao:
     assert rc == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert "report.yaml 引用的仓库未在本机找到：github.com/demo/nope" in data["warnings"]
+    assert data["sources"]["git"] == "partial"
+
+
+def test_empty_git_results_reports_partial(project, tmp_path):
+    out = tmp_path / "out.json"
+    rc = main(
+        ["--type", "daily", "--anchor", "2026-10-26", "--out", str(out)],
+        git_fn=_no_git,
+        zentao_fn=_no_zentao,
+    )
+    assert rc == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["sources"]["git"] == "partial"
 
 
 def test_partial_failure_is_recorded(project, tmp_path):

@@ -328,3 +328,55 @@ def test_migrate_clean_repo_prints_next_step(make_repo, tmp_path, monkeypatch, c
     (repo / ".data-tools" / "projects" / "oldid" / ".env.example").write_text("TOKEN=\n", encoding="utf-8")
     assert main(["--project-dir", str(repo)]) == 0
     assert ".data-tools/" in capsys.readouterr().out
+
+
+def test_migrate_tolerates_non_utf8_cleanup_files(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".gitignore").write_bytes(
+        "旧注释\n".encode("gbk")
+        + b"# data-tools:begin\n/data-tools/\n/.data-tools/\n# data-tools:end\n"
+    )
+    (repo / "AGENTS.md").write_bytes(
+        "团队说明\n".encode("gbk")
+        + b"<!-- data-tools:begin -->\n## data\n<!-- data-tools:end -->\n"
+    )
+    guard = repo / ".data-tools" / ".gitignore"
+    guard.write_bytes("自定义\n".encode("gbk") + b".env\n")
+    assert main(["--project-dir", str(repo)]) == 0
+    ig = (repo / ".gitignore").read_bytes()
+    assert b"data-tools:begin" not in ig
+    assert "旧注释".encode("gbk") in ig
+    agents = (repo / "AGENTS.md").read_bytes()
+    assert b"data-tools:begin" not in agents
+    assert "团队说明".encode("gbk") in agents
+    guard_bytes = guard.read_bytes()
+    assert "自定义".encode("gbk") in guard_bytes
+    assert b"personal.yaml" in guard_bytes and b".token.json" in guard_bytes
+
+
+def test_migrate_redacts_credentials_in_unconvertible_repo_warning(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "report.yaml").write_text(
+        "git:\n  repos:\n    - https://alice:s3cr3t@\n", encoding="utf-8"
+    )
+    assert main(["--project-dir", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "无法转换为项目 key" in out
+    assert "alice" not in out and "s3cr3t" not in out
+
+
+def test_migrate_converts_scalar_report_repo_path(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    other = make_repo("other", "git@git.example.com:team/other.git")
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "report.yaml").write_text(
+        f"git:\n  repos: '{other.as_posix()}'\n", encoding="utf-8"
+    )
+    assert main(["--project-dir", str(repo)]) == 0
+    report = yaml.safe_load(
+        (repo / ".data-tools" / "report.yaml").read_text(encoding="utf-8")
+    )
+    assert report["git"]["repos"] == ["git.example.com/team/other"]

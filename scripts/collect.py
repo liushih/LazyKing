@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None, git_fn=None, zentao_fn=None) -> int:
         "project": project.key,
         "period": {"type": args.type, "start": start.isoformat(), "end": end.isoformat()},
         "sources": {
-            "git": "ok" if all(repo.status == "ok" for repo in repos) else "partial",
+            "git": "ok" if repos and all(repo.status == "ok" for repo in repos) else "partial",
             "zentao": "ok" if not fatal else f"failed: {fatal[0]}",
         },
         "git": [asdict(repo) for repo in repos],

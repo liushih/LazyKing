@@ -139,6 +139,36 @@ def test_check_warns_absolute_path(tmp_path):
     )
 
 
+def test_check_flags_windows_unc_and_parent_relative_paths(tmp_path):
+    project = _project(
+        tmp_path,
+        personal_example="version: 1\nkeys: {}\n",
+        env_example="",
+    )
+    (project.assets / "report.yaml").write_text(
+        "git:\n  repos:\n"
+        "    - '\\\\fileserver\\share\\repo'\n"
+        "    - 'ordinary text'\n",
+        encoding="utf-8",
+    )
+    (project.assets / "git_hosts.yaml").write_text(
+        "user_tag: ${USER_TAG}\nrepo_path: '..\\sibling\\repo'\n", encoding="utf-8"
+    )
+    report = personal.check(project, "report")
+    git = personal.check(project, "git")
+    report_msgs = [
+        d.message
+        for d in report.capabilities["report"].drift
+        if d.kind == "absolute_path"
+    ]
+    git_msgs = [
+        d.message for d in git.capabilities["git"].drift if d.kind == "absolute_path"
+    ]
+    assert any("fileserver" in m for m in report_msgs)
+    assert not any("ordinary" in m for m in report_msgs)
+    assert any("sibling" in m for m in git_msgs)
+
+
 def test_check_skips_browser_builtins_and_flow_vars(tmp_path):
     project = _project(
         tmp_path,

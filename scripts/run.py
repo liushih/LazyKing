@@ -15,14 +15,15 @@ if hasattr(sys.stdout, "reconfigure"):
 from runtime import db  # noqa: E402
 from runtime.adapter import AdapterError, load_adapter  # noqa: E402
 from runtime.auth import build_auth  # noqa: E402
-from runtime.config import ConfigError, load_env, project_dir  # noqa: E402
+from runtime.config import ConfigError, load_env  # noqa: E402
 from runtime.http_client import HttpClient  # noqa: E402
 from runtime.ledger import Ledger  # noqa: E402
+from runtime.project import resolve_project  # noqa: E402
 from runtime.runner import run_batch  # noqa: E402
 from runtime.verify import run_verify  # noqa: E402
 
 
-def _build_verify(entity, env: dict, base: Path):
+def _build_verify(entity, env: dict, local: Path):
     spec = entity.verify
     if not spec:
         return None
@@ -30,7 +31,7 @@ def _build_verify(entity, env: dict, base: Path):
     database = env.get("database")
     if not prefix or not database:
         return None
-    db_env = load_env(base / ".env")
+    db_env = load_env(local / ".env")
     db_type = env.get("db_type", "postgres")
 
     def verify(ctx):
@@ -45,7 +46,7 @@ def _build_verify(entity, env: dict, base: Path):
 
 def main(argv: list[str] | None = None, client_factory=None) -> int:
     parser = argparse.ArgumentParser(description="按适配层批量造数")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     parser.add_argument("--entity", required=True)
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--workers", type=int, default=1)
@@ -55,7 +56,8 @@ def main(argv: list[str] | None = None, client_factory=None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        adapter = load_adapter(args.project)
+        project = resolve_project(args.project)
+        adapter = load_adapter(project)
     except (AdapterError, ConfigError) as exc:
         print(f"[配置] {exc}")
         return 2
@@ -70,16 +72,16 @@ def main(argv: list[str] | None = None, client_factory=None) -> int:
         parser.error(f"未知环境 {args.env}")
     env = {**env, "name": args.env}
 
-    base = project_dir(args.project)
     if client_factory is None:
-        auth = build_auth(adapter.auth, base)
+        auth = build_auth(adapter.auth, project.assets)
         client_factory = lambda: HttpClient(env["base_url"], auth=auth)  # noqa: E731
 
     run_id = args.run_id or datetime.now().strftime("%m%d%H%M%S")
-    ledger = Ledger(base / "ledger.csv")
+    project.workspace.mkdir(parents=True, exist_ok=True)
+    ledger = Ledger(project.workspace / "ledger.csv")
     result = run_batch(
         entity, client_factory, args.count, args.workers, run_id, ledger,
-        impl_root=base, verify=_build_verify(entity, env, base), env=env,
+        impl_root=project.assets, verify=_build_verify(entity, env, project.local), env=env,
     )
 
     print(f"run_id={run_id} done={result['done']} failed={result['failed']}")

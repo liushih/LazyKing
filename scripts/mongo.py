@@ -15,13 +15,14 @@ if hasattr(sys.stdout, "reconfigure"):
 from runtime.adapter import AdapterError, load_adapter  # noqa: E402
 from runtime.config import ConfigError  # noqa: E402
 from runtime.mongo_client import WRITE_OPS, connect  # noqa: E402
+from runtime.project import resolve_project  # noqa: E402
 
 OPERATIONS = ("find", "aggregate", "count", "insert", "update", "delete")
 
 
 def main(argv: list[str] | None = None, connect_fn=None) -> int:
     parser = argparse.ArgumentParser(description="按项目配置执行一次 MongoDB 查询")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     parser.add_argument("--env", default="dev")
     parser.add_argument("--collection", required=True)
     for op in OPERATIONS:
@@ -40,7 +41,8 @@ def main(argv: list[str] | None = None, connect_fn=None) -> int:
         parser.error(f"{op} 参数不是合法 JSON：{exc}")
 
     try:
-        adapter = load_adapter(args.project)
+        project = resolve_project(args.project)
+        adapter = load_adapter(project)
     except (AdapterError, ConfigError) as exc:
         print(f"[配置] {exc}")
         return 2

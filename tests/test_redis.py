@@ -57,12 +57,9 @@ def test_hgetall_returns_mapping():
 
 
 @pytest.fixture
-def project(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    proj = tmp_path / "projects" / "demo"
-    proj.mkdir(parents=True)
-    (proj / ".env").write_text("BASE=http://x\n", encoding="utf-8")
-    (proj / "adapter.yaml").write_text(
+def project(project_env):
+    (project_env.local / ".env").write_text("BASE=http://x\n", encoding="utf-8")
+    (project_env.assets / "adapter.yaml").write_text(
         """version: 1
 project: demo
 envs:
@@ -79,12 +76,12 @@ entities:
 """,
         encoding="utf-8",
     )
-    return tmp_path
+    return project_env
 
 
 def test_cli_echoes_write_before_executing(project, capsys):
     fake = FakeRedis()
-    rc = main(["--project", "demo", "--env", "dev", "--cmd", "SET k v"],
+    rc = main(["--env", "dev", "--cmd", "SET k v"],
               connect_fn=lambda env, prefix: RedisClient("h", 6379, client=fake))
     out = capsys.readouterr().out
     assert rc == 0
@@ -94,7 +91,7 @@ def test_cli_echoes_write_before_executing(project, capsys):
 
 def test_cli_read_does_not_echo_command(project, capsys):
     fake = FakeRedis()
-    main(["--project", "demo", "--env", "dev", "--cmd", "GET k"],
+    main(["--env", "dev", "--cmd", "GET k"],
          connect_fn=lambda env, prefix: RedisClient("h", 6379, client=fake))
     out = capsys.readouterr().out
     assert out.strip() == "v"
@@ -102,6 +99,6 @@ def test_cli_read_does_not_echo_command(project, capsys):
 
 def test_cli_warns_on_flushall(project, capsys):
     fake = FakeRedis()
-    main(["--project", "demo", "--env", "dev", "--cmd", "FLUSHALL"],
+    main(["--env", "dev", "--cmd", "FLUSHALL"],
          connect_fn=lambda env, prefix: RedisClient("h", 6379, client=fake))
     assert "警示" in capsys.readouterr().out

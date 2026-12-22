@@ -7,8 +7,6 @@ from scripts import mongo, query, redis, run
 def missing_personal(project_env):
     adapter = "version: 1\nproject: demo\nenvs:\n  dev:\n    base_url: ${BASE}\n"
     (project_env.assets / "adapter.yaml").write_text(adapter, encoding="utf-8")
-    # 过渡：Task 3 迁移脚本前，旧 load_adapter 仍按 config.project_dir(project.key) 读 local
-    (project_env.local / "adapter.yaml").write_text(adapter, encoding="utf-8")
     return project_env
 
 

@@ -13,12 +13,13 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from runtime import db  # noqa: E402
 from runtime.adapter import AdapterError, load_adapter  # noqa: E402
-from runtime.config import ConfigError, load_env, project_dir  # noqa: E402
+from runtime.config import ConfigError, load_env  # noqa: E402
+from runtime.project import resolve_project  # noqa: E402
 
 
 def main(argv: list[str] | None = None, connect_fn=None) -> int:
     parser = argparse.ArgumentParser(description="按项目配置执行一条 SQL")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     parser.add_argument("--env", default="dev")
     parser.add_argument("--db", help="覆盖适配层 database，连同一环境下的其他库")
     source = parser.add_mutually_exclusive_group(required=True)
@@ -38,7 +39,8 @@ def main(argv: list[str] | None = None, connect_fn=None) -> int:
     sql = args.file.read_text(encoding="utf-8") if args.file else args.sql
 
     try:
-        adapter = load_adapter(args.project)
+        project = resolve_project(args.project)
+        adapter = load_adapter(project)
     except (AdapterError, ConfigError) as exc:
         print(f"[配置] {exc}")
         return 2
@@ -58,7 +60,7 @@ def main(argv: list[str] | None = None, connect_fn=None) -> int:
 
     connect = connect_fn or db.connect
     conn = connect(
-        load_env(project_dir(args.project) / ".env"),
+        load_env(project.local / ".env"),
         prefix,
         database,
         read_only=not args.commit,

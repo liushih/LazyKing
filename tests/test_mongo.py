@@ -82,12 +82,9 @@ def test_unknown_op_raises():
 
 
 @pytest.fixture
-def project(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    proj = tmp_path / "projects" / "demo"
-    proj.mkdir(parents=True)
-    (proj / ".env").write_text("BASE=http://x\n", encoding="utf-8")
-    (proj / "adapter.yaml").write_text(
+def project(project_env):
+    (project_env.local / ".env").write_text("BASE=http://x\n", encoding="utf-8")
+    (project_env.assets / "adapter.yaml").write_text(
         """version: 1
 project: demo
 envs:
@@ -105,12 +102,12 @@ entities:
 """,
         encoding="utf-8",
     )
-    return tmp_path
+    return project_env
 
 
 def test_cli_prints_documents(project, capsys):
     coll = FakeCollection(docs=[{"a": 1}])
-    rc = main(["--project", "demo", "--env", "dev", "--collection", "logs",
+    rc = main(["--env", "dev", "--collection", "logs",
                "--find", '{"a": 1}'],
               connect_fn=lambda env, prefix, db: MongoClient("u", db, client=FakeMongo(coll)))
     out = capsys.readouterr().out
@@ -120,7 +117,7 @@ def test_cli_prints_documents(project, capsys):
 
 def test_cli_echoes_write_before_executing(project, capsys):
     coll = FakeCollection()
-    rc = main(["--project", "demo", "--env", "dev", "--collection", "logs",
+    rc = main(["--env", "dev", "--collection", "logs",
                "--update", '{"filter": {"a": 1}, "update": {"$set": {"b": 2}}}'],
               connect_fn=lambda env, prefix, db: MongoClient("u", db, client=FakeMongo(coll)))
     out = capsys.readouterr().out

@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 
 from . import config
+from .project import Project
 
 
 class AdapterError(Exception):
@@ -68,9 +69,8 @@ def _substitute(value: Any, env: dict[str, Any]) -> Any:
         raise AdapterError(f"{exc}；缺少个人配置时先运行 project-setup") from exc
 
 
-def load_adapter(project_id: str) -> Adapter:
-    base = config.project_dir(project_id)
-    path = base / "adapter.yaml"
+def load_adapter(project: Project) -> Adapter:
+    path = project.assets / "adapter.yaml"
     if not path.exists():
         raise AdapterError(f"未找到适配层：{path}")
 
@@ -80,7 +80,7 @@ def load_adapter(project_id: str) -> Adapter:
         raise AdapterError(f"不支持的适配层版本：{version}")
 
     try:
-        values = config.load_values(base)
+        values = config.load_values(project.local)
     except config.ConfigError as exc:
         raise AdapterError(f"{exc}；缺少个人配置时先运行 project-setup") from exc
     data = _substitute(raw, values)
@@ -130,7 +130,7 @@ def load_adapter(project_id: str) -> Adapter:
 
     return Adapter(
         version=1,
-        project=data.get("project", project_id),
+        project=data.get("project", project.key),
         envs=data.get("envs") or {},
         auth=data.get("auth") or {},
         entities=entities,

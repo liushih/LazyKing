@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from . import config
+from .project import Project
 
 
 class PersonalConfigError(config.ConfigError):
@@ -90,20 +91,12 @@ ABSOLUTE_PATH = re.compile(
 )
 KEY_DEFAULTS = {
     "USER_TAG": KeySpec("Git 分支与提交使用的个人标识", "string", "git_user_name"),
-    "REPO_PATH": KeySpec("本机业务仓库根目录", "string", "repo_root"),
-    "REPORT_REPOS": KeySpec("报告要统计的仓库路径，可多个", "list", "repo_root"),
     "JENKINS_USER": KeySpec("Jenkins 登录账号", "string", "user_tag"),
     "GIT_AUTHORS": KeySpec("Git 提交里可能出现的作者名或账号", "list", "git_user_name"),
     "ZENTAO_ACCOUNT": KeySpec("禅道登录账号", "string", "none"),
     "ZENTAO_AUTHORS": KeySpec("禅道任务或 Bug 里可能出现的完成人", "list", "git_user_name"),
 }
 SECRET_HINTS = ("PASSWORD", "TOKEN", "SECRET", "PRIVATE")
-
-
-def _base(project_id: str, home: Path | None) -> Path:
-    if home is not None:
-        return Path(home) / "projects" / project_id
-    return config.project_dir(project_id)
 
 
 def _read_yaml(path: Path, label: str) -> dict | None:
@@ -186,14 +179,14 @@ def _iter_strings(value: Any):
             yield from _iter_strings(item)
 
 
-def _scan(capability: str, base: Path) -> tuple[str, set[str], list[Drift], set[str]]:
+def _scan(capability: str, assets: Path) -> tuple[str, set[str], list[Drift], set[str]]:
     placeholders: set[str] = set()
     drift: list[Drift] = []
     token_keys: set[str] = set()
     found = False
 
     for rel in SHARED_FILES[capability]:
-        data = _read_yaml(base / rel, rel)
+        data = _read_yaml(assets / rel, rel)
         if data is None:
             continue
         found = True
@@ -244,31 +237,30 @@ def _scan(capability: str, base: Path) -> tuple[str, set[str], list[Drift], set[
     return "ok", placeholders, deduped, token_keys
 
 
-def check(
-    project_id: str, capability: str | None = None, home: Path | None = None
-) -> CheckReport:
+def check(project: Project, capability: str | None = None) -> CheckReport:
     if capability is not None and capability not in CAPABILITIES:
         raise PersonalConfigError(f"未知能力：{capability}")
 
-    base = _base(project_id, home)
+    assets = project.assets
+    local = project.local
     caps = (capability,) if capability else CAPABILITIES
     global_drift: list[Drift] = []
     invalid_message: str | None = None
 
     try:
-        personal_values = config.load_values(base)
+        personal_values = config.load_values(local)
     except config.ConfigError as exc:
         personal_values = {}
         invalid_message = str(exc)
 
     try:
-        specs = _read_specs(base / "personal.example.yaml")
+        specs = _read_specs(assets / "personal.example.yaml")
     except PersonalConfigError as exc:
         specs = {}
         if invalid_message is None:
             invalid_message = str(exc)
 
-    if not (base / "personal.example.yaml").exists():
+    if not (assets / "personal.example.yaml").exists():
         global_drift.append(
             Drift(
                 "personal.example.yaml",
@@ -278,8 +270,8 @@ def check(
             )
         )
 
-    secret_keys = _read_secret_keys(base / ".env.example")
-    env_values = config.load_env(base / ".env")
+    secret_keys = _read_secret_keys(assets / ".env.example")
+    env_values = config.load_env(local / ".env")
     capabilities: dict[str, CapabilityReport] = {}
     all_placeholders: set[str] = set()
 
@@ -293,7 +285,7 @@ def check(
             continue
 
         try:
-            status, placeholders, drift, token_keys = _scan(cap, base)
+            status, placeholders, drift, token_keys = _scan(cap, assets)
         except PersonalConfigError as exc:
             capabilities[cap] = CapabilityReport(
                 "invalid",
@@ -377,7 +369,7 @@ def check(
                 )
             )
 
-    return CheckReport(project_id, capabilities, tuple(global_drift))
+    return CheckReport(project.key, capabilities, tuple(global_drift))
 
 
 def report_json(report: CheckReport) -> dict[str, Any]:
@@ -411,12 +403,12 @@ def report_json(report: CheckReport) -> dict[str, Any]:
     }
 
 
-def _personal_path(base: Path) -> Path:
-    return base / "personal.yaml"
+def _personal_path(local: Path) -> Path:
+    return local / "personal.yaml"
 
 
-def _read_personal(base: Path) -> dict[str, Any]:
-    path = _personal_path(base)
+def _read_personal(local: Path) -> dict[str, Any]:
+    path = _personal_path(local)
     if not path.exists():
         return {}
     try:
@@ -437,9 +429,9 @@ def _atomic_write_text(path: Path, text: str, *, private: bool = False) -> None:
         path.chmod(0o600)
 
 
-def _write_personal(base: Path, data: dict[str, Any]) -> None:
+def _write_personal(local: Path, data: dict[str, Any]) -> None:
     text = yaml.safe_dump(data, sort_keys=True, allow_unicode=True)
-    _atomic_write_text(_personal_path(base), text, private=True)
+    _atomic_write_text(_personal_path(local), text, private=True)
 
 
 def _coerce(raw: str, kind: str) -> Any:
@@ -449,20 +441,20 @@ def _coerce(raw: str, kind: str) -> Any:
 
 
 def set_value(
-    project_id: str,
+    project: Project,
     values: dict[str, str],
     *,
     allow_unknown: bool = False,
-    home: Path | None = None,
 ) -> list[str]:
-    base = _base(project_id, home)
-    example = base / "personal.example.yaml"
+    assets = project.assets
+    local = project.local
+    example = assets / "personal.example.yaml"
     if not example.exists():
         raise PersonalConfigError(
             "缺少 personal.example.yaml，先运行 config example --write"
         )
     specs = _read_specs(example)
-    secret_keys = _read_secret_keys(base / ".env.example")
+    secret_keys = _read_secret_keys(assets / ".env.example")
 
     converted: dict[str, Any] = {}
     for key, raw in values.items():
@@ -475,42 +467,39 @@ def set_value(
             raise PersonalConfigError(f"{key} 的值不能为空")
         converted[key] = _coerce(raw, spec.type)
 
-    data = _read_personal(base)
+    data = _read_personal(local)
     data.update(converted)
-    _write_personal(base, data)
+    local.mkdir(parents=True, exist_ok=True)
+    _write_personal(local, data)
     return list(converted)
 
 
-def set_secret(
-    project_id: str, key: str, value: str, *, home: Path | None = None
-) -> None:
-    base = _base(project_id, home)
-    secret_keys = _read_secret_keys(base / ".env.example")
+def set_secret(project: Project, key: str, value: str) -> None:
+    assets = project.assets
+    local = project.local
+    secret_keys = _read_secret_keys(assets / ".env.example")
     if key not in secret_keys:
         raise PersonalConfigError(f"{key} 未在 .env.example 声明")
     value = value.strip()
     if not value:
         raise PersonalConfigError("密钥值不能为空")
-    base.mkdir(parents=True, exist_ok=True)
-    config.write_env_key(base / ".env", key, value)
+    local.mkdir(parents=True, exist_ok=True)
+    config.write_env_key(local / ".env", key, value)
 
 
-def write_known_value(
-    project_id: str, key: str, value: Any, *, home: Path | None = None
-) -> None:
-    base = _base(project_id, home)
-    data = _read_personal(base)
+def write_known_value(project: Project, key: str, value: Any) -> None:
+    data = _read_personal(project.local)
     data[key] = value
-    _write_personal(base, data)
+    _write_personal(project.local, data)
 
 
-def build_example(project_id: str, home: Path | None = None) -> dict[str, KeySpec]:
-    base = _base(project_id, home)
-    secret_keys = _read_secret_keys(base / ".env.example")
+def build_example(project: Project) -> dict[str, KeySpec]:
+    assets = project.assets
+    secret_keys = _read_secret_keys(assets / ".env.example")
     placeholders: set[str] = set()
     for capability in CAPABILITIES:
         try:
-            status, found, _, _ = _scan(capability, base)
+            status, found, _, _ = _scan(capability, assets)
         except PersonalConfigError:
             continue
         if status == "ok":
@@ -522,14 +511,11 @@ def build_example(project_id: str, home: Path | None = None) -> dict[str, KeySpe
     }
 
 
-def write_example(
-    project_id: str, *, force: bool = False, home: Path | None = None
-) -> Path | None:
-    base = _base(project_id, home)
-    path = base / "personal.example.yaml"
+def write_example(project: Project, *, force: bool = False) -> Path | None:
+    path = project.assets / "personal.example.yaml"
     if path.exists() and not force:
         return None
-    specs = build_example(project_id, home=home)
+    specs = build_example(project)
     data = {
         "version": 1,
         "keys": {
@@ -546,13 +532,13 @@ def write_example(
     return path
 
 
-def secret_candidates(project_id: str, home: Path | None = None) -> set[str]:
-    base = _base(project_id, home)
-    declared = _read_secret_keys(base / ".env.example")
+def secret_candidates(project: Project) -> set[str]:
+    assets = project.assets
+    declared = _read_secret_keys(assets / ".env.example")
     candidates: set[str] = set()
     for capability in CAPABILITIES:
         try:
-            status, placeholders, _, token_keys = _scan(capability, base)
+            status, placeholders, _, token_keys = _scan(capability, assets)
         except PersonalConfigError:
             continue
         if status != "ok":

@@ -16,6 +16,7 @@ if hasattr(sys.stdout, "reconfigure"):
 import yaml  # noqa: E402
 
 from runtime import personal  # noqa: E402
+from runtime.project import Project, ProjectError, resolve_project  # noqa: E402
 
 EXIT_OK, EXIT_CONFIG, EXIT_INVALID = 0, 2, 3
 ERROR_DRIFT = {"undeclared_variable", "duplicate_declaration", "missing_example"}
@@ -23,7 +24,7 @@ ERROR_DRIFT = {"undeclared_variable", "duplicate_declaration", "missing_example"
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="个人配置检查与写入")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     check = sub.add_parser("check")
@@ -75,9 +76,9 @@ def _print_report(report: personal.CheckReport) -> None:
         print(f"{item.file}: {item.message}")
 
 
-def _cmd_check(args) -> int:
+def _cmd_check(args, project: Project) -> int:
     try:
-        report = personal.check(args.project, args.capability)
+        report = personal.check(project, args.capability)
     except personal.PersonalConfigError as exc:
         print(f"[配置] {exc}")
         return EXIT_CONFIG
@@ -88,7 +89,7 @@ def _cmd_check(args) -> int:
     return _check_exit(report, args.capability)
 
 
-def _cmd_set(args) -> int:
+def _cmd_set(args, project: Project) -> int:
     values: dict[str, str] = {}
     for pair in args.pairs:
         if "=" not in pair:
@@ -102,7 +103,7 @@ def _cmd_set(args) -> int:
         values[key] = value
     try:
         written = personal.set_value(
-            args.project, values, allow_unknown=args.allow_unknown
+            project, values, allow_unknown=args.allow_unknown
         )
     except personal.PersonalConfigError as exc:
         print(f"[配置] {exc}")
@@ -111,13 +112,13 @@ def _cmd_set(args) -> int:
     return EXIT_OK
 
 
-def _cmd_secret(args) -> int:
+def _cmd_secret(args, project: Project) -> int:
     if sys.stdin.isatty():
         value = getpass.getpass(f"{args.key}: ")
     else:
         value = sys.stdin.readline().strip()
     try:
-        personal.set_secret(args.project, args.key, value)
+        personal.set_secret(project, args.key, value)
     except personal.PersonalConfigError as exc:
         print(f"[配置] {exc}")
         return EXIT_CONFIG
@@ -125,8 +126,8 @@ def _cmd_secret(args) -> int:
     return EXIT_OK
 
 
-def _example_payload(project_id: str) -> dict:
-    specs = personal.build_example(project_id)
+def _example_payload(project: Project) -> dict:
+    specs = personal.build_example(project)
     return {
         "version": 1,
         "keys": {
@@ -140,15 +141,15 @@ def _example_payload(project_id: str) -> dict:
     }
 
 
-def _print_secret_candidates(project_id: str) -> None:
-    for key in sorted(personal.secret_candidates(project_id)):
+def _print_secret_candidates(project: Project) -> None:
+    for key in sorted(personal.secret_candidates(project)):
         print(f"需要补进 .env.example：{key}")
 
 
-def _cmd_example(args) -> int:
+def _cmd_example(args, project: Project) -> int:
     try:
         if args.write:
-            path = personal.write_example(args.project)
+            path = personal.write_example(project)
             if path is None:
                 print("personal.example.yaml 已存在，未覆盖")
             else:
@@ -156,12 +157,12 @@ def _cmd_example(args) -> int:
         else:
             print(
                 yaml.safe_dump(
-                    _example_payload(args.project),
+                    _example_payload(project),
                     sort_keys=False,
                     allow_unicode=True,
                 )
             )
-        _print_secret_candidates(args.project)
+        _print_secret_candidates(project)
     except personal.PersonalConfigError as exc:
         print(f"[配置] {exc}")
         return EXIT_CONFIG
@@ -170,14 +171,19 @@ def _cmd_example(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    try:
+        project = resolve_project(args.project)
+    except ProjectError as exc:
+        print(f"[配置] {exc}")
+        return EXIT_CONFIG
     if args.cmd == "check":
-        return _cmd_check(args)
+        return _cmd_check(args, project)
     if args.cmd == "set":
-        return _cmd_set(args)
+        return _cmd_set(args, project)
     if args.cmd == "set-secret":
-        return _cmd_secret(args)
+        return _cmd_secret(args, project)
     if args.cmd == "example":
-        return _cmd_example(args)
+        return _cmd_example(args, project)
     return EXIT_CONFIG
 
 

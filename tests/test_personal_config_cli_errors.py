@@ -4,27 +4,24 @@ from scripts import mongo, query, redis, run
 
 
 @pytest.fixture
-def missing_personal(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    proj = tmp_path / "projects" / "demo"
-    proj.mkdir(parents=True)
-    (proj / "adapter.yaml").write_text(
-        "version: 1\nproject: demo\nenvs:\n  dev:\n    base_url: ${BASE}\n",
-        encoding="utf-8",
-    )
-    return proj
+def missing_personal(project_env):
+    adapter = "version: 1\nproject: demo\nenvs:\n  dev:\n    base_url: ${BASE}\n"
+    (project_env.assets / "adapter.yaml").write_text(adapter, encoding="utf-8")
+    # 过渡：Task 3 迁移脚本前，旧 load_adapter 仍按 config.project_dir(project.key) 读 local
+    (project_env.local / "adapter.yaml").write_text(adapter, encoding="utf-8")
+    return project_env
 
 
 @pytest.mark.parametrize(
     "runner,args",
     [
-        (run.main, ["--project", "demo", "--entity", "x"]),
-        (query.main, ["--project", "demo", "--sql", "select 1"]),
-        (mongo.main, ["--project", "demo", "--collection", "c", "--find", "{}"]),
-        (redis.main, ["--project", "demo", "--cmd", "GET x"]),
+        (run.main, ["--entity", "x"]),
+        (query.main, ["--sql", "select 1"]),
+        (mongo.main, ["--collection", "c", "--find", "{}"]),
+        (redis.main, ["--cmd", "GET x"]),
     ],
 )
 def test_cli_reports_missing_personal_config(runner, args, missing_personal, capsys):
-    assert runner(args) == 2
+    assert runner(["--project", missing_personal.key, *args]) == 2
     out = capsys.readouterr().out
     assert "[配置]" in out and "project-setup" in out

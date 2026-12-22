@@ -66,6 +66,16 @@ def test_report_repos_resolve_keys_and_report_missing(make_repo, project_env, tm
     assert cfg.git.missing == ["github.com/demo/nope"]
 
 
+def test_scalar_git_repos_is_treated_as_one_entry(project_env):
+    (project_env.assets / "report.yaml").write_text(
+        "git:\n  repos: github.com/demo/app\n  authors: [tester]\n",
+        encoding="utf-8",
+    )
+    cfg = load_report_config(project_env)
+    assert cfg.git.repos == [project_env.root]
+    assert cfg.git.missing == []
+
+
 def test_missing_label_does_not_echo_credential_entries(project_env):
     (project_env.assets / "report.yaml").write_text(
         "git:\n  repos:\n    - https://alice:s3cr3t@host\n"

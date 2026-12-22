@@ -219,6 +219,8 @@ def _run_ls_remote(args: list[str]) -> str:
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT_SECONDS,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            stdin=subprocess.DEVNULL,
         )
     except OSError as exc:
         raise UpdateError(str(exc)) from exc

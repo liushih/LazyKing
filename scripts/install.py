@@ -65,6 +65,31 @@ def _skill_base(tool: str, home: Path) -> Path:
     return Path(home) / f".{tool}" / "skills"
 
 
+def _remove_skill_entry(path: Path) -> None:
+    if path.exists():
+        path.unlink()
+    if path.parent.exists() and not any(path.parent.iterdir()):
+        path.parent.rmdir()
+
+
+def _is_generated_skill(path: Path) -> bool:
+    try:
+        return GENERATED in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def _prune_stale_skills(base: Path, keep: set[str]) -> None:
+    if not base.is_dir():
+        return
+    for child in sorted(base.iterdir()):
+        if not child.is_dir() or child.name in keep:
+            continue
+        skill = child / "SKILL.md"
+        if skill.is_file() and _is_generated_skill(skill):
+            _remove_skill_entry(skill)
+
+
 def _codex_block(tools_dir: Path) -> str:
     lines = [BEGIN, "## 数据工具", ""]
     for name in skill_names(tools_dir):
@@ -95,6 +120,7 @@ def install(targets: list[str], tools_dir: Path, home: Path = Path.home()) -> li
     for tool in targets:
         if tool in _SKILL_TARGETS:
             base = _skill_base(tool, home)
+            _prune_stale_skills(base, set(names))
             for name in names:
                 meta, body = _parse_skill(tools_dir / "skills" / name / "SKILL.md")
                 out = base / name / "SKILL.md"
@@ -126,10 +152,8 @@ def remove(targets: list[str], tools_dir: Path, home: Path = Path.home()) -> Non
             base = _skill_base(tool, home)
             for name in names:
                 out = base / name / "SKILL.md"
-                if out.exists():
-                    out.unlink()
-                if out.parent.exists() and not any(out.parent.iterdir()):
-                    out.parent.rmdir()
+                _remove_skill_entry(out)
+            _prune_stale_skills(base, set(names))
         elif tool == "codex":
             out = home / ".codex" / "AGENTS.md"
             if out.exists():

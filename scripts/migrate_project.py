@@ -726,8 +726,8 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
                 state=state,
                 skip_pycache=True,
             )
-        if not state.dry_run:
-            _finish_old_dir(embedded_templates, state, label="内嵌旧布局")
+            if not state.dry_run:
+                _finish_old_dir(id_templates, state, label="内嵌旧布局")
 
     embedded_browser = assets / "browser"
     if embedded_browser.is_dir():

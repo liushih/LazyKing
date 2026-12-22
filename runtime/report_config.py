@@ -67,7 +67,14 @@ def load_report_config(project: Project) -> ReportConfig:
 
     repos: list[Path] = []
     missing: list[str] = []
-    for item in (git_raw.get("repos") or []):
+    raw_repos = git_raw.get("repos")
+    if isinstance(raw_repos, str):
+        raw_repos = [raw_repos.strip()] if raw_repos.strip() else []
+    elif raw_repos is None:
+        raw_repos = []
+    elif not isinstance(raw_repos, list):
+        raw_repos = [raw_repos]
+    for item in raw_repos:
         resolved = resolve_repo_ref(str(item), current=project)
         if resolved is not None:
             repos.append(resolved)

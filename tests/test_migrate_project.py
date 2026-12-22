@@ -84,6 +84,22 @@ def test_migrate_preserves_unrelated_data_tools_dir(make_repo, tmp_path, monkeyp
     assert "保留" in capsys.readouterr().out
 
 
+def test_migrate_embedded_templates_does_not_report_kept_files_as_leftovers(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    templates = repo / ".data-tools" / "templates"
+    (templates / "oldid").mkdir(parents=True)
+    (templates / "oldid" / "tpl.md").write_text("tpl\n", encoding="utf-8")
+    (templates / "keep.md").write_text("keep\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "未识别文件" not in out
+    assert (templates / "tpl.md").read_text(encoding="utf-8") == "tpl\n"
+    assert (templates / "keep.md").read_text(encoding="utf-8") == "keep\n"
+    assert not (templates / "oldid").exists()
+
+
 def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):
     first = _old_repo(make_repo, tmp_path, monkeypatch, name="hexincloud")
     assert main(["--project-dir", str(first)]) == 0

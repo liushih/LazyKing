@@ -253,6 +253,19 @@ def test_remote_versions_parses_tags(monkeypatch):
     assert timeouts[0] == 5
 
 
+def test_ls_remote_disables_interactive_prompt(monkeypatch):
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs)
+        return _completed(command, "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    update.remote_versions("https://example.com/repo.git")
+    assert seen["env"]["GIT_TERMINAL_PROMPT"] == "0"
+    assert seen["stdin"] is subprocess.DEVNULL
+
+
 def test_remote_head_returns_short_sha(monkeypatch):
     output = "abcdef1234567890abcdef1234567890abcdef12\trefs/heads/main\n"
 

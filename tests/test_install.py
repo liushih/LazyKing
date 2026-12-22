@@ -2,7 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from scripts.install import TARGETS, detect_targets, install, main, remove, render, skill_names
+from scripts.install import (
+    GENERATED,
+    TARGETS,
+    detect_targets,
+    install,
+    main,
+    remove,
+    render,
+    skill_names,
+)
 
 NAMES = ("data-gen-core", "db-access", "adapter-bootstrap", "report-writer", "git-workflow")
 
@@ -56,6 +65,38 @@ def test_remove_cleans_global_entries(tmp_path, tools):
     remove(["claude", "codex"], tools, home=tmp_path)
     assert not (tmp_path / ".claude/skills/data-gen-core").exists()
     assert "data-tools:begin" not in (tmp_path / ".codex/AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_install_prunes_stale_generated_skills_only(tmp_path, tools):
+    install(["claude", "dsh", "cursor"], tools, home=tmp_path)
+    for tool in ("claude", "dsh", "cursor"):
+        stale = tmp_path / f".{tool}/skills/old-skill"
+        stale.mkdir(parents=True)
+        (stale / "SKILL.md").write_text(f"---\nname: old-skill\n---\n\n{GENERATED}old\n", encoding="utf-8")
+    user = tmp_path / ".claude/skills/my-skill"
+    user.mkdir(parents=True)
+    (user / "SKILL.md").write_text("---\nname: my-skill\n---\n\nmine\n", encoding="utf-8")
+
+    install(["claude", "dsh", "cursor"], tools, home=tmp_path)
+
+    for tool in ("claude", "dsh", "cursor"):
+        assert not (tmp_path / f".{tool}/skills/old-skill/SKILL.md").exists()
+    assert (user / "SKILL.md").read_text(encoding="utf-8") == "---\nname: my-skill\n---\n\nmine\n"
+
+
+def test_remove_prunes_stale_generated_skills(tmp_path, tools):
+    install(["dsh"], tools, home=tmp_path)
+    stale = tmp_path / ".dsh/skills/old-skill"
+    stale.mkdir(parents=True)
+    (stale / "SKILL.md").write_text(f"---\nname: old-skill\n---\n\n{GENERATED}old\n", encoding="utf-8")
+    user = tmp_path / ".dsh/skills/my-skill"
+    user.mkdir(parents=True)
+    (user / "SKILL.md").write_text("---\nname: my-skill\n---\n\nmine\n", encoding="utf-8")
+
+    remove(["dsh"], tools, home=tmp_path)
+
+    assert not (tmp_path / ".dsh/skills/old-skill").exists()
+    assert (user / "SKILL.md").exists()
 
 
 def test_detect_targets_returns_all_existing_in_target_order(tmp_path):

@@ -148,12 +148,12 @@ def _remote_key(root: Path) -> str:
     return normalize_remote(url)
 
 
-def _validate_workspace(value: str) -> str:
+def _validate_workspace(value: str, *, label: str = "workspace") -> str:
     text = value or ""
     if not text or "/" in text or "\\" in text or text in {".", ".."}:
-        raise MigrationError(f"workspace 必须是单段目录名：{value!r}")
+        raise MigrationError(f"{label} 必须是单段目录名：{value!r}")
     if len(text) > 1 and text[1] == ":":
-        raise MigrationError(f"workspace 必须是单段目录名：{value!r}")
+        raise MigrationError(f"{label} 必须是单段目录名：{value!r}")
     return validate_key(text)
 
 
@@ -967,8 +967,19 @@ def _run(
     if project_key:
         key = validate_key(project_key)
     else:
-        key = _remote_key(root)
-    ws_name = _validate_workspace(workspace) if workspace is not None else workspace_id(root)
+        env_key = os.getenv("DATA_TOOLS_PROJECT_KEY")
+        if env_key:
+            key = validate_key(env_key)
+        else:
+            key = _remote_key(root)
+    if workspace is not None:
+        ws_name = _validate_workspace(workspace)
+    else:
+        env_workspace = os.getenv("DATA_TOOLS_WORKSPACE")
+        if env_workspace:
+            ws_name = _validate_workspace(env_workspace, label="DATA_TOOLS_WORKSPACE")
+        else:
+            ws_name = workspace_id(root)
     home = config.data_home().resolve()
     assets = root / ".data-tools"
     local = home.joinpath("projects", *key.split("/"))

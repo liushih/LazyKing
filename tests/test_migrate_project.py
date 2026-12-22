@@ -112,6 +112,61 @@ def test_migrate_dry_run_writes_nothing(make_repo, tmp_path, monkeypatch):
     assert (repo / "data-tools").exists() and (repo / ".data-tools" / "projects" / "oldid").exists()
 
 
+def test_migrate_env_project_key_without_remote(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.setenv("DATA_TOOLS_PROJECT_KEY", "team/demo")
+    repo = make_repo("local", remote=None)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    legacy.mkdir(parents=True)
+    (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "personal.yaml").write_text("USER_TAG: lsh\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    key_dir = home / "projects" / "team" / "demo"
+    assert (key_dir / "personal.yaml").exists()
+    assert (repo / ".data-tools" / "adapter.yaml").exists()
+
+
+def test_migrate_env_workspace_used(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    monkeypatch.setenv("DATA_TOOLS_WORKSPACE", "custom-ws")
+    assert main(["--project-dir", str(repo)]) == 0
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    assert (key_dir / "workspaces" / "custom-ws" / "ledger.csv").exists()
+
+
+def test_migrate_rejects_invalid_env_workspace(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    monkeypatch.setenv("DATA_TOOLS_WORKSPACE", "a/b")
+    assert main(["--project-dir", str(repo)]) == 2
+    monkeypatch.setenv("DATA_TOOLS_WORKSPACE", "..")
+    assert main(["--project-dir", str(repo)]) == 2
+
+
+def test_migrate_cli_overrides_env_key_and_workspace(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.setenv("DATA_TOOLS_PROJECT_KEY", "env/key")
+    monkeypatch.setenv("DATA_TOOLS_WORKSPACE", "env-ws")
+    repo = make_repo("local", remote=None)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    legacy.mkdir(parents=True)
+    (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "ledger.csv").write_text("run_id,status\n", encoding="utf-8")
+    assert (
+        main([
+            "--project-dir", str(repo),
+            "--project-key", "cli/key",
+            "--workspace", "cli-ws",
+        ])
+        == 0
+    )
+    assert (home / "projects" / "cli" / "key" / "workspaces" / "cli-ws" / "ledger.csv").exists()
+    assert not (home / "projects" / "env").exists()
+
+
 def test_migrate_requires_remote_or_key(make_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
     repo = make_repo("local", remote=None)

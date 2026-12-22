@@ -28,6 +28,9 @@ GIT_CLONE_TIMEOUT_SECONDS = 120
 GIT_PULL_FAILURE_MESSAGE = (
     "更新工具失败：请确认工具目录是 git clone 且能正常拉取，或手动 git pull"
 )
+REFRESH_FAILURE_MESSAGE = (
+    "更新完成，但安装依赖或刷新全局技能入口失败；请查看上方输出后重试。"
+)
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
@@ -427,7 +430,7 @@ def apply_update(tools_dir: Path, source: str | None = None) -> int:
     parsed = parse_version(raw_version)
     remote_version = _version_text(parsed) if parsed is not None else raw_version.strip()
 
-    subprocess.run(
+    pip_result = subprocess.run(
         [
             sys.executable,
             "-m",
@@ -439,7 +442,9 @@ def apply_update(tools_dir: Path, source: str | None = None) -> int:
         ],
         check=False,
     )
-    subprocess.run(
+    if pip_result.returncode != 0:
+        raise UpdateError(REFRESH_FAILURE_MESSAGE)
+    refresh_result = subprocess.run(
         [
             sys.executable,
             str(tools_dir / "scripts" / "install.py"),
@@ -450,6 +455,8 @@ def apply_update(tools_dir: Path, source: str | None = None) -> int:
         ],
         check=False,
     )
+    if refresh_result.returncode != 0:
+        raise UpdateError(REFRESH_FAILURE_MESSAGE)
 
     try:
         cache_path().unlink()

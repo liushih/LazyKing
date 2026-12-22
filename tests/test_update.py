@@ -479,18 +479,41 @@ def test_apply_update_same_version_still_refreshes_and_returns_0(tools, monkeypa
     assert "已更新到 v1.4.0；全局技能入口已刷新。" in capsys.readouterr().out
 
 
-def test_apply_update_continues_when_pip_or_install_returns_nonzero(tools, monkeypatch):
+REFRESH_FAILURE_MESSAGE = "更新完成，但安装依赖或刷新全局技能入口失败；请查看上方输出后重试。"
+
+
+@pytest.mark.parametrize("failing_stage", ["pip", "install"])
+def test_apply_update_raises_when_dependency_install_or_refresh_fails(
+    tools, monkeypatch, capsys, failing_stage
+):
+    write_cache("1.5.0", None, datetime.now(timezone.utc))
     calls = []
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
         if cmd[:2] == ["git", "-C"]:
             return _completed(cmd)
-        return _completed(cmd, returncode=1, stderr="boom")
+        if failing_stage == "pip" and "-m" in cmd:
+            return _completed(
+                cmd, returncode=1, stderr="pip boom https://user:token@example.com/x"
+            )
+        if failing_stage == "install" and any("install.py" in part for part in cmd):
+            return _completed(cmd, returncode=1, stderr="install boom")
+        return _completed(cmd)
 
     monkeypatch.setattr(update.subprocess, "run", fake_run)
-    assert update.apply_update(tools, source="https://example.com/repo.git") == 0
-    assert len(calls) == 3
+    with pytest.raises(update.UpdateError) as exc:
+        update.apply_update(tools, source="https://example.com/repo.git")
+    message = str(exc.value)
+    assert message == REFRESH_FAILURE_MESSAGE
+    assert "token" not in message
+    assert "example.com" not in message
+    out = capsys.readouterr().out
+    assert "已更新到" not in out
+    assert "全局技能入口已刷新" not in out
+    assert cache_path().exists()
+    assert read_cache()["latest_version"] == "1.5.0"
+    assert len(calls) == (2 if failing_stage == "pip" else 3)
 
 
 def test_apply_update_rejects_invalid_manifest_after_pull(tools, monkeypatch):

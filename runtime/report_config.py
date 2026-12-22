@@ -75,7 +75,10 @@ def load_report_config(project: Project) -> ReportConfig:
     elif not isinstance(raw_repos, list):
         raw_repos = [raw_repos]
     for item in raw_repos:
-        resolved = resolve_repo_ref(str(item), current=project)
+        if not isinstance(item, str):
+            missing.append(_missing_label(item))
+            continue
+        resolved = resolve_repo_ref(item, current=project)
         if resolved is not None:
             repos.append(resolved)
         else:
@@ -104,7 +107,9 @@ def load_report_config(project: Project) -> ReportConfig:
 
 def _missing_label(entry: object) -> str:
     """缺失仓库的提示标签：能归一化成项目 key 就用 key，否则用固定占位，不回显原始条目。"""
-    text = str(entry).strip()
+    if not isinstance(entry, str):
+        return "无法识别的仓库条目（请检查 report.yaml）"
+    text = entry.strip()
     for normalize in (validate_key, normalize_remote):
         try:
             return normalize(text)

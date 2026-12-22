@@ -6,6 +6,9 @@ import hashlib
 import os
 import re
 import subprocess
+import tempfile
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,7 +48,9 @@ def _validate_segment(segment: str) -> None:
         raise ProjectError(f"项目 key 含非法路径段：{segment!r}")
     if any(ch in _INVALID_CHARS or ord(ch) < 32 or ord(ch) == 127 for ch in segment):
         raise ProjectError(f"项目 key 含非法字符：{segment!r}")
-    if segment.split(".", 1)[0].upper() in _RESERVED:
+    if segment.endswith((".", " ")):
+        raise ProjectError(f"项目 key 含非法路径段：{segment!r}")
+    if segment.split(".", 1)[0].rstrip(" ").upper() in _RESERVED:
         raise ProjectError(f"项目 key 使用了 Windows 保留名：{segment!r}")
 
 
@@ -226,20 +231,57 @@ def _load_registry() -> dict[str, list[str]]:
     return repos
 
 
+@contextmanager
+def _registry_lock(path: Path):
+    lock = path.with_name(f"{path.name}.lock")
+    deadline = time.monotonic() + 5.0
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 30:
+                    lock.rmdir()
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise OSError(f"等待仓库注册表锁超时：{lock}")
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        try:
+            lock.rmdir()
+        except OSError:
+            pass
+
+
 def register_repo(key: str, root: Path) -> None:
     key = validate_key(key)
     path = _registry_path()
-    repos = _load_registry()
     root_str = str(Path(root).resolve())
-    others = [entry for entry in repos.get(key, []) if os.path.normcase(entry) != os.path.normcase(root_str)]
-    repos[key] = [root_str, *others]
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp")
-    tmp.write_text(
-        yaml.safe_dump({"repos": repos}, allow_unicode=True, sort_keys=False),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
+    with _registry_lock(path):
+        repos = _load_registry()
+        others = [entry for entry in repos.get(key, []) if os.path.normcase(entry) != os.path.normcase(root_str)]
+        repos[key] = [root_str, *others]
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f"{path.name}.", suffix=".tmp", dir=str(path.parent)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                yaml.safe_dump(
+                    {"repos": repos}, handle, allow_unicode=True, sort_keys=False
+                )
+            os.replace(tmp_name, path)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
 
 
 def lookup_repo_path(key: str) -> Path | None:

@@ -276,6 +276,46 @@ def test_check_invalid_personal_yaml_reports_invalid(tmp_path):
     assert report.capabilities["git"].status == "invalid"
 
 
+def test_check_invalid_personal_yaml_still_reports_shared_drift(tmp_path):
+    project = _project(
+        tmp_path,
+        personal_example="version: 1\nkeys:\n  USER_TAG: {}\n",
+        env_example="",
+    )
+    (project.assets / "git_hosts.yaml").write_text(
+        "user_tag: lsh\n", encoding="utf-8"
+    )
+    (project.local / "personal.yaml").write_bytes(b"USER_TAG: \xff\n")
+    report = personal.check(project, "git")
+    kinds = {d.kind for d in report.capabilities["git"].drift}
+    assert report.capabilities["git"].status == "invalid"
+    assert "invalid_personal_yaml" in kinds
+    assert "literal_personal_value" in kinds
+
+
+@pytest.mark.parametrize(
+    "bad_file",
+    [".env", ".env.example"],
+)
+def test_check_non_utf8_env_files_report_invalid(tmp_path, bad_file):
+    project = _project(
+        tmp_path,
+        personal_example="version: 1\nkeys:\n  USER_TAG: {}\n",
+        env_example="TOKEN=\n",
+    )
+    (project.assets / "git_hosts.yaml").write_text(
+        "user_tag: ${USER_TAG}\n", encoding="utf-8"
+    )
+    path = project.assets / bad_file if bad_file == ".env.example" else project.local / bad_file
+    path.write_bytes(b"TOKEN=\xff\n")
+    report = personal.check(project, "git")
+    assert report.capabilities["git"].status == "invalid"
+    assert any(
+        d.kind == "invalid_personal_yaml"
+        for d in report.capabilities["git"].drift
+    )
+
+
 def test_report_json_has_no_values(tmp_path):
     project = _project(
         tmp_path,

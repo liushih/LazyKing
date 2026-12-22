@@ -1,6 +1,8 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+import yaml
 
 from runtime.project import (
     Project,
@@ -9,6 +11,7 @@ from runtime.project import (
     iter_workspaces,
     lookup_repo_path,
     normalize_remote,
+    register_repo,
     resolve_project,
     resolve_repo_ref,
     validate_key,
@@ -94,7 +97,17 @@ def test_normalize_remote_unsupported_scheme_does_not_echo_credentials():
 
 
 def test_validate_key_rejects_unsafe():
-    for bad in ["", "a//b", "../x", "host/CON", "host/a:b", "host/a*b"]:
+    for bad in [
+        "",
+        "a//b",
+        "../x",
+        "host/CON",
+        "host/CON .txt",
+        "host/foo.",
+        "host/foo ",
+        "host/a:b",
+        "host/a*b",
+    ]:
         with pytest.raises(ProjectError):
             validate_key(bad)
     assert validate_key("GitHub.com/Foo/Bar") == "github.com/foo/bar"
@@ -170,6 +183,22 @@ def test_registry_roundtrip(make_repo, tmp_path, monkeypatch):
     assert lookup_repo_path(p.key) == repo.resolve()
     assert resolve_repo_ref(p.key, current=p) == repo.resolve()
     assert resolve_repo_ref("github.com/demo/missing") is None
+
+
+def test_register_repo_concurrent_updates_keep_all_entries(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repos = []
+    for index in range(8):
+        repo = tmp_path / f"repo{index}"
+        repo.mkdir()
+        repos.append((f"github.com/demo/repo{index}", repo))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda item: register_repo(*item), repos))
+
+    data = yaml.safe_load((home / "repos.yaml").read_text(encoding="utf-8"))
+    assert set(data["repos"]) == {key for key, _ in repos}
+    assert not list(home.glob("repos.yaml.*"))
 
 
 def test_cli_show_json(project_env, capsys):

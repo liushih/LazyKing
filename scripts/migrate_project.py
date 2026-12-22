@@ -71,6 +71,8 @@ RISK_DRIFT_KINDS = {
     "absolute_path",
     "undeclared_variable",
     "duplicate_declaration",
+    "invalid_yaml",
+    "invalid_personal_yaml",
 }
 ENV_EXAMPLE_TEMPLATE = "# 密钥键名清单，复制到 ~/.data-tools/projects/<项目key>/.env 后填写\n"
 PLACEHOLDER_ONLY = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
@@ -285,7 +287,7 @@ def _merge_personal_env(src: Path, dest: Path, state: _State) -> None:
     try:
         src_values = config.load_env(src)
         dest_values = config.load_env(dest)
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, config.ConfigError):
         _add_warning(state, ".env 无法读取或解码，未合并，旧文件已备份")
         _archive_conflict(src, state.project.workspace, ".env", state)
         return
@@ -832,6 +834,24 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
         _prune_empty(assets / "templates")
 
 
+def _archive_invalid_old_config(old_path: Path, state: _State) -> None:
+    archive = _archive_path(state.project.workspace, "config.yaml", old_path)
+    if state.dry_run:
+        _log(f"旧配置无法解析，将备份到 {archive}", state)
+    else:
+        if archive.exists() and archive.is_file() and _same_file(old_path, archive):
+            old_path.unlink()
+        else:
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(old_path), str(archive))
+        _log(f"旧配置无法解析，已从共享目录移出并备份到 {archive}", state)
+    _add_warning(
+        state,
+        f"旧配置无法解析，已从共享目录移出并备份到 {archive}，未合并到全局配置",
+    )
+    state.mark_changed()
+
+
 def _merge_configs(root: Path, home: Path, state: _State) -> None:
     old_path = root / ".data-tools" / "config.yaml"
     target = home / "config.yaml"
@@ -858,15 +878,17 @@ def _merge_configs(root: Path, home: Path, state: _State) -> None:
         state.mark_changed()
 
     old_exists = old_path.is_file()
+    old_to_delete = False
     if old_exists:
         try:
             old_data = yaml.safe_load(old_path.read_text(encoding="utf-8")) or {}
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
-            state.result.warnings.append(f"旧配置无法解析，保留原文件：{_rel(old_path, state)}")
+            _archive_invalid_old_config(old_path, state)
             old_data = None
-        if old_data is not None and not isinstance(old_data, dict):
-            state.result.warnings.append(f"旧配置顶层不是映射，保留原文件：{_rel(old_path, state)}")
-            old_data = None
+        else:
+            if not isinstance(old_data, dict):
+                _archive_invalid_old_config(old_path, state)
+                old_data = None
         if isinstance(old_data, dict):
             old_dt = old_data.get("data_tools")
             if isinstance(old_dt, dict):
@@ -884,22 +906,30 @@ def _merge_configs(root: Path, home: Path, state: _State) -> None:
                 elif "data_tools" not in target_data and target_dt:
                     target_data["data_tools"] = target_dt
                     write_changed = True
-            if state.dry_run:
-                _log(f"将删除旧配置 {old_path}", state)
-            else:
-                old_path.unlink()
-                _log(f"删除旧配置 {old_path}", state)
-            state.mark_changed()
+            old_to_delete = True
 
     if write_changed and (target_exists or target_data):
         if state.dry_run:
             _log(f"将更新全局配置 {target}", state)
         else:
-            home.mkdir(parents=True, exist_ok=True)
-            target.write_text(
-                yaml.safe_dump(target_data, allow_unicode=True, sort_keys=False),
-                encoding="utf-8",
-            )
+            try:
+                home.mkdir(parents=True, exist_ok=True)
+                target.write_text(
+                    yaml.safe_dump(target_data, allow_unicode=True, sort_keys=False),
+                    encoding="utf-8",
+                )
+            except OSError as exc:
+                _add_warning(state, f"无法写入全局配置 {target}，旧配置未删除：{exc}")
+                state.mark_changed()
+                return
+        state.mark_changed()
+
+    if old_to_delete:
+        if state.dry_run:
+            _log(f"将删除旧配置 {old_path}", state)
+        else:
+            old_path.unlink()
+            _log(f"删除旧配置 {old_path}", state)
         state.mark_changed()
 
 
@@ -1126,7 +1156,12 @@ def _redact_url(url: str) -> str:
 
 
 def _convert_repo_entry(entry: Any) -> tuple[str | None, str | None]:
-    text = entry.strip() if isinstance(entry, str) else str(entry).strip()
+    if not isinstance(entry, str):
+        return (
+            None,
+            "report.yaml 的仓库条目无法转换为项目 key，已保留原值，请人工检查 report.yaml",
+        )
+    text = entry.strip()
     if PLACEHOLDER_ONLY.fullmatch(text):
         return None, f"report.yaml 的 git.repos 占位符无法解析，已保留原值：{text}"
     try:
@@ -1198,7 +1233,7 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
         _add_warning(state, "report.yaml 的 git.repos 不是列表或占位符，未转换")
         return
 
-    converted: list[str] = []
+    converted: list[Any] = []
     display: list[str] = []
     seen: set[str] = set()
     for item in items:
@@ -1206,14 +1241,15 @@ def _convert_report_yaml(assets: Path, state: _State) -> None:
         if warning:
             warnings.append(warning)
         if key is not None:
-            final = key
+            final: Any = key
             shown = key
         else:
-            final = item.strip() if isinstance(item, str) else str(item)
+            final = item.strip() if isinstance(item, str) else item
             shown = "（未转换项已隐藏）"
-        if final in seen:
-            continue
-        seen.add(final)
+        if isinstance(final, str):
+            if final in seen:
+                continue
+            seen.add(final)
         converted.append(final)
         display.append(shown)
 
@@ -1338,11 +1374,14 @@ def _ensure_examples(assets: Path, state: _State) -> None:
             _add_warning(state, "personal.example.yaml 无法解析，未自动重建")
         elif deprecated & keys:
             needs_rebuild = True
-            example.unlink()
     if needs_rebuild:
-        personal.write_example(state.project, force=True)
-        _log(f"重建 {example}", state)
-        state.mark_changed()
+        try:
+            personal.write_example(state.project, force=True)
+        except (personal.PersonalConfigError, OSError) as exc:
+            _add_warning(state, f"无法重建 {example}：{exc}")
+        else:
+            _log(f"重建 {example}", state)
+            state.mark_changed()
 
     if not env_example.exists():
         assets.mkdir(parents=True, exist_ok=True)

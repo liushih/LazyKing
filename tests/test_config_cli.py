@@ -72,3 +72,9 @@ def test_example_write_creates_file(project, capsys):
 def test_invalid_yaml_exit_3(project, capsys):
     (project.assets / "jenkins.yaml").write_text("jenkins: [unclosed\n", encoding="utf-8")
     assert config_cli.main(["check", "--capability", "jenkins"]) == 3
+
+
+def test_non_utf8_env_exit_3(project, capsys):
+    (project.local / ".env").write_bytes(b"TOKEN=\xff\n")
+    assert config_cli.main(["check", "--capability", "jenkins"]) == 3
+    assert "无法读取或不是 UTF-8" in capsys.readouterr().out

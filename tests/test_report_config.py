@@ -87,6 +87,24 @@ def test_missing_label_does_not_echo_credential_entries(project_env):
     assert "alice" not in str(cfg.git.missing)
 
 
+def test_non_string_repo_entries_are_not_coerced_to_keys(project_env, tmp_path):
+    from runtime.project import register_repo
+
+    other = tmp_path / "other"
+    other.mkdir()
+    register_repo("none", other)
+    (project_env.assets / "report.yaml").write_text(
+        "git:\n  repos:\n    - null\n    - true\n  authors: [tester]\n",
+        encoding="utf-8",
+    )
+    cfg = load_report_config(project_env)
+    assert cfg.git.repos == []
+    assert cfg.git.missing == [
+        "无法识别的仓库条目（请检查 report.yaml）",
+        "无法识别的仓库条目（请检查 report.yaml）",
+    ]
+
+
 def test_loads_personal_authors_and_repos(project):
     (project.local / "personal.yaml").write_text(
         "GIT_AUTHORS: [liushihao, 刘师豪]\n",

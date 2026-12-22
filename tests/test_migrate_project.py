@@ -225,10 +225,12 @@ def test_migrate_tolerates_non_utf8_shared_yaml(make_repo, tmp_path, monkeypatch
     payload = b"version: 1\n# \xff\n"
     (legacy / "adapter.yaml").write_bytes(payload)
 
-    assert main(["--project-dir", str(repo)]) == 0
+    assert main(["--project-dir", str(repo)]) == 3
 
     assert (repo / ".data-tools" / "adapter.yaml").read_bytes() == payload
-    assert "个人配置检查失败" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "个人配置检查失败" in out
+    assert "不要提交" in out
 
 
 def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):
@@ -557,3 +559,100 @@ def test_migrate_converts_scalar_report_repo_path(make_repo, tmp_path, monkeypat
         (repo / ".data-tools" / "report.yaml").read_text(encoding="utf-8")
     )
     assert report["git"]["repos"] == ["git.example.com/team/other"]
+
+
+def test_migrate_does_not_coerce_non_string_report_repo_entries(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    other = make_repo("other", "git@git.example.com:team/other.git")
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "report.yaml").write_text(
+        f"git:\n  repos:\n    - '{other.as_posix()}'\n    - null\n    - true\n",
+        encoding="utf-8",
+    )
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    out = capsys.readouterr().out
+    assert "无法转换为项目 key" in out
+    assert "none" not in out
+    report = yaml.safe_load(
+        (repo / ".data-tools" / "report.yaml").read_text(encoding="utf-8")
+    )
+    assert report["git"]["repos"] == ["git.example.com/team/other", None, True]
+
+
+def test_migrate_invalid_shared_yaml_blocks_commit_hint(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "git_hosts.yaml").write_text("user_tag: [unclosed\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 3
+
+    out = capsys.readouterr().out
+    assert "git_hosts.yaml" in out
+    assert "不要提交" in out
+    assert "提交并推送" not in out
+
+
+def test_migrate_invalid_personal_yaml_still_scans_shared_drift(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    key_dir.mkdir(parents=True)
+    (key_dir / "personal.yaml").write_bytes(b"USER_TAG: \xff\n")
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "git_hosts.yaml").write_text("user_tag: lsh\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 3
+
+    out = capsys.readouterr().out
+    assert "无法读取或不是 UTF-8" in out
+    assert "user_tag" in out
+    assert "不要提交" in out
+
+
+def test_migrate_archives_invalid_old_config_out_of_assets(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    old_config = repo / ".data-tools" / "config.yaml"
+    old_config.write_text("default_project: [\n", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    assert not old_config.exists()
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    ws = next((key_dir / "workspaces").iterdir())
+    archive = ws / ".migrated" / "config.yaml"
+    assert archive.read_text(encoding="utf-8") == "default_project: [\n"
+    out = capsys.readouterr().out
+    assert "已从共享目录移出并备份" in out
+    assert not (repo / ".data-tools" / "config.yaml").exists()
+
+
+def test_migrate_keeps_old_config_when_global_config_write_fails(
+    make_repo, tmp_path, monkeypatch, capsys
+):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    target = tmp_path / "home" / "config.yaml"
+    original_write_text = Path.write_text
+
+    def failing_write_text(self, *args, **kwargs):
+        if self == target:
+            raise OSError("disk full")
+        return original_write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", failing_write_text)
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    old_config = repo / ".data-tools" / "config.yaml"
+    assert old_config.exists()
+    assert "update_check: false" in old_config.read_text(encoding="utf-8")
+    assert not target.exists()
+    assert "无法写入全局配置" in capsys.readouterr().out

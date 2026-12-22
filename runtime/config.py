@@ -55,7 +55,11 @@ def load_env(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if not path.exists():
         return values
-    for line in path.read_text(encoding="utf-8").splitlines():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f".env 无法读取或不是 UTF-8：{path}") from exc
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -71,7 +75,11 @@ def load_values(project_dir: Path) -> dict[str, Any]:
     personal = base / "personal.yaml"
     if personal.exists():
         try:
-            data = yaml.safe_load(personal.read_text(encoding="utf-8")) or {}
+            text = personal.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ConfigError(f"personal.yaml 无法读取或不是 UTF-8：{personal}") from exc
+        try:
+            data = yaml.safe_load(text) or {}
         except yaml.YAMLError as exc:
             raise ConfigError(f"personal.yaml 不是合法 YAML：{personal}") from exc
         if not isinstance(data, dict):

@@ -161,7 +161,10 @@ def _read_specs(path: Path) -> dict[str, KeySpec]:
 
 
 def _read_secret_keys(path: Path) -> set[str]:
-    return set(config.load_env(path))
+    try:
+        return set(config.load_env(path))
+    except config.ConfigError as exc:
+        raise PersonalConfigError(str(exc)) from exc
 
 
 def _has_literal(value: Any) -> bool:
@@ -253,20 +256,24 @@ def check(project: Project, capability: str | None = None) -> CheckReport:
     local = project.local
     caps = (capability,) if capability else CAPABILITIES
     global_drift: list[Drift] = []
-    invalid_message: str | None = None
+    private_invalid: tuple[str, str] | None = None
+    example_invalid: tuple[str, str] | None = None
 
     try:
         personal_values = config.load_values(local)
     except config.ConfigError as exc:
         personal_values = {}
-        invalid_message = str(exc)
+        message = str(exc)
+        private_invalid = (
+            ".env" if message.startswith(".env ") else "personal.yaml",
+            message,
+        )
 
+    specs: dict[str, KeySpec] = {}
     try:
         specs = _read_specs(assets / "personal.example.yaml")
     except PersonalConfigError as exc:
-        specs = {}
-        if invalid_message is None:
-            invalid_message = str(exc)
+        example_invalid = ("personal.example.yaml", str(exc))
 
     if not (assets / "personal.example.yaml").exists():
         global_drift.append(
@@ -278,19 +285,43 @@ def check(project: Project, capability: str | None = None) -> CheckReport:
             )
         )
 
-    secret_keys = _read_secret_keys(assets / ".env.example")
-    env_values = config.load_env(local / ".env")
+    try:
+        secret_keys = _read_secret_keys(assets / ".env.example")
+    except PersonalConfigError as exc:
+        secret_keys = set()
+        if example_invalid is None:
+            example_invalid = (".env.example", str(exc))
+
+    try:
+        env_values = config.load_env(local / ".env")
+    except config.ConfigError as exc:
+        env_values = {}
+        if private_invalid is None:
+            private_invalid = (".env", str(exc))
+
     capabilities: dict[str, CapabilityReport] = {}
     all_placeholders: set[str] = set()
 
     for cap in caps:
-        if invalid_message is not None:
-            capabilities[cap] = CapabilityReport(
-                "invalid",
-                (),
-                (Drift("personal.yaml", "invalid_personal_yaml", None, invalid_message),),
+        invalid_drifts: list[Drift] = []
+        if private_invalid is not None:
+            invalid_drifts.append(
+                Drift(
+                    private_invalid[0],
+                    "invalid_personal_yaml",
+                    None,
+                    private_invalid[1],
+                )
             )
-            continue
+        if example_invalid is not None:
+            invalid_drifts.append(
+                Drift(
+                    example_invalid[0],
+                    "invalid_personal_yaml",
+                    None,
+                    example_invalid[1],
+                )
+            )
 
         try:
             status, placeholders, drift, token_keys = _scan(cap, assets)
@@ -298,7 +329,25 @@ def check(project: Project, capability: str | None = None) -> CheckReport:
             capabilities[cap] = CapabilityReport(
                 "invalid",
                 (),
-                (Drift(SHARED_FILES[cap][0], "invalid_yaml", None, str(exc)),),
+                (
+                    Drift(
+                        SHARED_FILES[cap][0],
+                        "invalid_yaml",
+                        None,
+                        str(exc),
+                    ),
+                    *invalid_drifts,
+                ),
+            )
+            continue
+
+        if invalid_drifts:
+            if status != "absent":
+                all_placeholders |= placeholders
+            capabilities[cap] = CapabilityReport(
+                "invalid",
+                (),
+                tuple(invalid_drifts) + tuple(drift),
             )
             continue
 
@@ -420,7 +469,11 @@ def _read_personal(local: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PersonalConfigError(f"personal.yaml 无法读取或不是 UTF-8：{path}") from exc
+    try:
+        data = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise PersonalConfigError(f"personal.yaml 不是合法 YAML：{path}") from exc
     if not isinstance(data, dict):

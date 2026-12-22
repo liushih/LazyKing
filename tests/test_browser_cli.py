@@ -488,6 +488,15 @@ def test_missing_browser_variables_ignores_login_steps_builtins(project):
     assert cli._missing_browser_variables(project) == []
 
 
+def test_missing_browser_variables_ignores_yaml_comments(project):
+    browser_yaml = project.assets / "browser" / "browser.yaml"
+    browser_yaml.write_text(
+        "# 旧变量 ${OLD_VAR} 已废弃\n" + browser_yaml.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    assert cli._missing_browser_variables(project) == []
+
+
 def test_cli_run_writes_display_problems_to_diagnosis(cli_project, fixture_url, capsys):
     from runtime.browser.driver import find_chrome
 

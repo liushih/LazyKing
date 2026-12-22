@@ -11,6 +11,8 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -60,13 +62,27 @@ ENV_ERROR = 4
 _RUNTIME_VARS = {"BASE_URL", "username", "password"}
 
 
+def _iter_strings(value: object):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _iter_strings(item)
+
+
 def _missing_browser_variables(project: Project) -> list[str]:
     browser_yaml = project.assets / "browser" / "browser.yaml"
     try:
-        text = browser_yaml.read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    referenced = set(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", text)) - _RUNTIME_VARS
+        data = yaml.safe_load(browser_yaml.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        data = None
+    referenced: set[str] = set()
+    for text in _iter_strings(data):
+        referenced.update(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", text))
+    referenced -= _RUNTIME_VARS
     values = {**os.environ, **load_values(project.local)}
     return sorted(name for name in referenced if name not in values)
 _PROBE_JS = """

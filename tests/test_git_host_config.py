@@ -70,10 +70,30 @@ def test_unknown_host_kind_rejected(project):
         load_git_host_config(project)
 
 
-def test_save_user_tag_is_persisted(project):
+def test_save_user_tag_blank_is_refused(project):
     _write_yaml(project, YAML.replace("user_tag: lsh", "user_tag: "))
-    save_user_tag(project, "zhang")
-    assert load_git_host_config(project).user_tag == "zhang"
+    with pytest.raises(GitHostConfigError, match="user_tag"):
+        save_user_tag(project, "zhang")
+    assert "user_tag: zhang" not in (
+        project.assets / "git_hosts.yaml"
+    ).read_text(encoding="utf-8")
+
+
+def test_save_user_tag_missing_line_is_refused(project):
+    _write_yaml(project, YAML.replace("user_tag: lsh\n", ""))
+    with pytest.raises(GitHostConfigError, match="user_tag"):
+        save_user_tag(project, "zhang")
+    assert "user_tag:" not in (
+        project.assets / "git_hosts.yaml"
+    ).read_text(encoding="utf-8")
+
+
+def test_save_user_tag_refuses_literal_shared_value(project):
+    with pytest.raises(GitHostConfigError, match="user_tag"):
+        save_user_tag(project, "zhang")
+    assert "user_tag: lsh" in (
+        project.assets / "git_hosts.yaml"
+    ).read_text(encoding="utf-8")
 
 
 def test_missing_user_tag_is_empty_not_default(project):

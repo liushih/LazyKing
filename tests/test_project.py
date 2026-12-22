@@ -59,6 +59,15 @@ def test_normalize_remote_rejects_credential_shapes_without_echo(url, forbidden)
         assert fragment not in message
 
 
+def test_normalize_remote_unsupported_scheme_does_not_echo_credentials():
+    with pytest.raises(ProjectError) as exc_info:
+        normalize_remote("alice:s3cr3t@https://host/x")
+    message = str(exc_info.value)
+    assert "不支持的 remote 协议" in message
+    assert "s3cr3t" not in message
+    assert "alice" not in message
+
+
 def test_validate_key_rejects_unsafe():
     for bad in ["", "a//b", "../x", "host/CON", "host/a:b", "host/a*b"]:
         with pytest.raises(ProjectError):

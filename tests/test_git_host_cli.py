@@ -226,14 +226,18 @@ def test_hotfix_sync_cherry_picks_all_fix_commits(repo, capsys):
     assert not any(call[0] == "merge" for call in repo.calls)
 
 
-def test_set_user_tag_persists(project_config, capsys):
+def test_set_user_tag_blank_refuses_to_touch_shared(project_config, capsys):
     path = project_config.assets / "git_hosts.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace("user_tag: lsh", "user_tag:"),
         encoding="utf-8",
     )
-    assert main(["set-user-tag", "zhang"]) == 0
-    assert "user_tag: zhang" in path.read_text(encoding="utf-8")
+    assert main(["set-user-tag", "zhang"]) == 2
+    assert "user_tag: zhang" not in path.read_text(encoding="utf-8")
+    personal = project_config.local / "personal.yaml"
+    if personal.exists():
+        assert "zhang" not in personal.read_text(encoding="utf-8")
+    assert "[配置]" in capsys.readouterr().out
 
 
 def test_set_user_tag_refuses_to_overwrite(project_config, capsys):

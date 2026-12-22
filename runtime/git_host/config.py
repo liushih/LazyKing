@@ -98,11 +98,10 @@ def save_user_tag(project: Project, user_tag: str) -> None:
     data = yaml.safe_load(text) or {}
     if not isinstance(data, dict):
         raise GitHostConfigError(f"git_hosts.yaml 顶层必须是映射：{path}")
-    if str(data.get("user_tag") or "").strip() == "${USER_TAG}":
-        personal.write_known_value(project, "USER_TAG", user_tag)
-        return
-
-    updated, count = re.subn(r"^user_tag:.*$", f"user_tag: {user_tag}", text, count=1, flags=re.M)
-    if count == 0:
-        updated = f"user_tag: {user_tag}\n" + text
-    path.write_text(updated, encoding="utf-8")
+    current = str(data.get("user_tag") or "").strip()
+    if current != "${USER_TAG}":
+        raise GitHostConfigError(
+            "git_hosts.yaml 的 user_tag 不是 ${USER_TAG} 占位符（为空或已是字面值），"
+            "请手工编辑 git_hosts.yaml 后再运行 set-user-tag"
+        )
+    personal.write_known_value(project, "USER_TAG", user_tag)

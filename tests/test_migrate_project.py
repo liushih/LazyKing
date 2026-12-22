@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 import pytest
 import yaml
@@ -31,6 +32,7 @@ def _old_repo(make_repo, tmp_path, monkeypatch, name="repo"):
     # 旧工具副本 / 生成入口 / 旧 ignore 块 / 旧 config.yaml
     (repo / "data-tools" / "scripts").mkdir(parents=True)
     (repo / "data-tools" / "scripts" / "run.py").write_text("old\n", encoding="utf-8")
+    (repo / "data-tools" / "VERSION").write_text("2.14.0\n", encoding="utf-8")
     (repo / ".claude" / "skills" / "db-access").mkdir(parents=True)
     (repo / ".claude" / "skills" / "db-access" / "SKILL.md").write_text("old\n", encoding="utf-8")
     (repo / ".cursor" / "rules").mkdir(parents=True)
@@ -70,6 +72,16 @@ def test_migrate_moves_shared_personal_and_workspace(make_repo, tmp_path, monkey
     assert cfg["data_tools"]["update_check"] is False and "default_project" not in cfg
     # repos.yaml 登记
     assert str(repo.resolve()) in (tmp_path / "home" / "repos.yaml").read_text(encoding="utf-8")
+
+
+def test_migrate_preserves_unrelated_data_tools_dir(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    shutil.rmtree(repo / "data-tools")
+    (repo / "data-tools").mkdir()
+    (repo / "data-tools" / "keep.txt").write_text("business\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    assert (repo / "data-tools" / "keep.txt").read_text(encoding="utf-8") == "business\n"
+    assert "保留" in capsys.readouterr().out
 
 
 def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):

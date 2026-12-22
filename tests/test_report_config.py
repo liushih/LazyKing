@@ -66,6 +66,17 @@ def test_report_repos_resolve_keys_and_report_missing(make_repo, project_env, tm
     assert cfg.git.missing == ["github.com/demo/nope"]
 
 
+def test_missing_label_does_not_echo_credential_entries(project_env):
+    (project_env.assets / "report.yaml").write_text(
+        "git:\n  repos:\n    - https://alice:s3cr3t@host\n"
+        "  authors: [tester]\n", encoding="utf-8")
+    cfg = load_report_config(project_env)
+    assert cfg.git.repos == []
+    assert cfg.git.missing == ["无法识别的仓库条目（请检查 report.yaml）"]
+    assert "s3cr3t" not in str(cfg.git.missing)
+    assert "alice" not in str(cfg.git.missing)
+
+
 def test_loads_personal_authors_and_repos(project):
     (project.local / "personal.yaml").write_text(
         "GIT_AUTHORS: [liushihao, 刘师豪]\n",

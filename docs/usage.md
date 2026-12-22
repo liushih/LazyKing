@@ -646,7 +646,7 @@ rules:
 GITLAB_TOKEN_DEMO=
 ```
 
-模板默认 `user_tag: ${USER_TAG}` 时，`set-user-tag` 把个人标识写进 `<local>/personal.yaml`，共享 `git_hosts.yaml` 保持占位符；如果共享文件里已经写了字面值（不是 `${USER_TAG}`），`set-user-tag` 拒绝覆盖并返回退出码 2，提示手工编辑 `git_hosts.yaml`。
+模板默认 `user_tag: ${USER_TAG}` 时，`set-user-tag` 把个人标识写进 `<local>/personal.yaml`，共享 `git_hosts.yaml` 保持占位符；如果共享文件里的 `user_tag` 为空、缺失或已是字面值（不是 `${USER_TAG}`），`set-user-tag` 拒绝写入并返回退出码 2，提示手工编辑 `git_hosts.yaml`。
 
 ### 常用命令
 

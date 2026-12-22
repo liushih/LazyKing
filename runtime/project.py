@@ -73,7 +73,7 @@ def normalize_remote(url: str) -> str:
     if "://" in raw:
         scheme, rest = raw.split("://", 1)
         if scheme.lower() not in _SCHEMES:
-            raise ProjectError(f"不支持的 remote 协议：{scheme}")
+            raise ProjectError("不支持的 remote 协议：仅支持 http、https、ssh、git")
         authority, sep, path = rest.partition("/")
         if not sep:
             raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")

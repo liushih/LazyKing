@@ -875,8 +875,24 @@ def _remove_path(path: Path, state: _State) -> bool:
     return True
 
 
+def _looks_like_old_tool_copy(path: Path) -> bool:
+    if not path.is_dir():
+        return False
+    if (path / "VERSION").is_file() or (path / "scripts" / "sync_project.py").is_file():
+        return True
+    return (path / "runtime").is_dir() and (path / "requirements.txt").is_file()
+
+
 def _cleanup_repo(root: Path, state: _State) -> None:
-    _remove_path(root / "data-tools", state)
+    tool_copy = root / "data-tools"
+    if tool_copy.exists():
+        if _looks_like_old_tool_copy(tool_copy):
+            _remove_path(tool_copy, state)
+        else:
+            _add_warning(
+                state,
+                "data-tools 目录不像是旧工具副本，已保留（请人工确认）：data-tools",
+            )
 
     names = skill_names(TOOLS_DIR)
     for name in names:

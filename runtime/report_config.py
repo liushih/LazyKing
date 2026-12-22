@@ -96,14 +96,14 @@ def load_report_config(project: Project) -> ReportConfig:
 
 
 def _missing_label(entry: object) -> str:
-    """缺失仓库的提示标签：能归一化成项目 key 就用 key，否则保留原始字符串。"""
+    """缺失仓库的提示标签：能归一化成项目 key 就用 key，否则用固定占位，不回显原始条目。"""
     text = str(entry).strip()
     for normalize in (validate_key, normalize_remote):
         try:
             return normalize(text)
         except ProjectError:
             continue
-    return text
+    return "无法识别的仓库条目（请检查 report.yaml）"
 
 
 def _as_int(value) -> int | None:

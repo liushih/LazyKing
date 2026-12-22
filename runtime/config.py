@@ -51,10 +51,6 @@ def data_home() -> Path:
     return Path.home() / ".data-tools"
 
 
-def project_dir(project_id: str) -> Path:
-    return data_home() / "projects" / project_id
-
-
 def load_env(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if not path.exists():
@@ -105,15 +101,3 @@ def write_env_key(path: Path, key: str, value: str) -> None:
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     if os.name == "posix":
         path.chmod(0o600)
-
-
-def resolve_project(explicit: str | None = None) -> str:
-    if explicit:
-        return explicit
-    cfg = data_home() / "config.yaml"
-    if cfg.exists():
-        data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        default = data.get("default_project")
-        if default:
-            return str(default)
-    raise ConfigError("未指定项目：传入 project_id，或在 config.yaml 设置 default_project")

@@ -1,71 +1,74 @@
 # 贡献约定
 
-本仓库是**通用工具**，服务于多个项目。进入 LazyKing 仓库的内容必须与具体项目无关；集成进业务仓库时，所有 data-tools 相关内容一律只留本机，不进入业务仓库 git。
+本仓库是**通用工具**，服务于多个项目。进入 LazyKing 仓库的内容必须与具体项目无关；业务项目的规则、脚本、个人配置与运行数据分开存放：共享项目资产随业务仓库 git，个人与运行数据只留本机。
 
 ## 一、仓库边界
 
 | 内容 | 进 LazyKing git | 进业务仓库 git | 说明 |
 | --- | --- | --- | --- |
 | `runtime/`、`scripts/` 通用代码 | 是 | — | 换项目还能直接用 |
-| `skills/` 规则与模板 | 是 | — | 用 `<项目ID>`、`<业务对象>` 等占位符 |
+| `skills/` 规则与模板 | 是 | — | 用 `<项目key>`、`<业务对象>` 等占位符 |
 | `tests/`、`docs/superpowers/` | 是 | — | 测试、设计与计划 |
 | 插件与市场清单 | 是 | — | `.claude-plugin/`、`.cursor-plugin/`、`.codex-plugin/` |
-| `data-tools/` 本机副本 | 否 | 否 | 由同步工具安装，写进业务仓库 `.gitignore` |
-| `.data-tools/` 适配层、坑库、脚本、模板 | 否 | 否 | 团队共享走内网制品库或共享目录 |
-| 生成的技能入口 | 否 | 否 | `.claude/skills/<技能>/`、`.cursor/rules/<技能>.mdc`、`.dsh/skills/<技能>/` |
-| 凭据、台账、报告、日志、浏览器数据 | 否 | 否 | 任何 git 都不进 |
+| 业务仓库 `.data-tools/` 下非密共享资产 | 否 | 是 | `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程等非运行文件 |
+| 个人与运行数据 | 否 | 否 | `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`state.json`、`reports/`、浏览器运行产物、`~/.data-tools/` |
+| `data-tools/` 工具副本、生成的技能入口 | 否 | 否 | 已废弃：工具全局装在本机一份，迁移工具会清理历史残留 |
 
 判断标准：
 
 - **LazyKing 仓库**：换一个项目，这份代码还能用，不需要改。
-- **业务仓库**：data-tools 相关内容只在本机，不进入业务系统的版本库与审计范围。
+- **业务仓库**：`.data-tools/` 下的非密共享资产随业务仓库 git 共享，团队 pull 即可使用；个人配置、密钥与运行数据只在本机，物理上位于 `~/.data-tools/`，不进任何 git。
 
 ## 二、业务仓库集成的硬规则
 
-团队模式把工具同步到业务仓库的本机副本，但 `data-tools/`、`.data-tools/` 和生成的技能入口一律由同步工具写进业务仓库 `.gitignore`，不得提交。
+1. **共享资产只放团队事实与 `${KEY}` 占位符**：不得把密码、令牌、个人账号、个人标识或个人本机绝对路径写进 `.data-tools/` 下的共享文件。`report.yaml` 的 `git.repos` 写项目 key（如 `git.example.com/team/hexincloud`），不写本机路径；`git_hosts.yaml` 不再写 `repo_path`，缺省用当前仓库根。
+2. **`.data-tools/.gitignore` 作为防误提交保险**：忽略 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`。不得用 `git add -f` 绕过。
+3. **个人与运行数据不进任何 git**：`personal.yaml`、`.env`、`.token.json` 放在 `~/.data-tools/projects/<项目key>/`（或 `DATA_TOOLS_HOME` 指向的独立本地目录）；台账、报告、浏览器 profile 与诊断包放在该项目的 `workspaces/<工作副本id>/` 下。
+4. **不把工具副本或技能入口放进业务仓库**：工具在本机全局安装一份（`setup.ps1` + `install.ps1 -Target all -Scope global`），技能入口写到各 AI 工具的用户目录。业务仓库不再有 `data-tools/`、`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/` 或 `AGENTS.md` 的 data-tools 块。
+5. **共享文件由 AI 按技能写入，用户通过 `git-workflow` 提交并推送**；工具不自动 `git add`/`commit`/`push`。
 
-- `data-tools/`：工具源码、运行时、命令行入口、技能规则。
-- `.data-tools/`：适配层、坑库、项目脚本、模板、个人配置、台账、报告、浏览器数据。
-- 生成的技能入口：`.claude/skills/<data-tools 技能>/`、`.cursor/rules/<data-tools 技能>.mdc`、`.dsh/skills/<data-tools 技能>/`。
-- `AGENTS.md` 中的 `data-tools` 块：同步工具会主动移除；团队模式不再生成 codex 入口。
+历史遗留提示：如果旧布局曾把 `data-tools/` 工具副本、生成的技能入口或旧的 `/.data-tools/` 忽略规则提交进业务仓库，迁移工具 `scripts/migrate_project.py` 会识别并提示；用 `git rm -r --cached -- <路径>` 移出版本库后提交，本地文件保留。不要用 `git add -f` 绕过。
 
-已有业务仓库如果之前提交过上述路径，执行 `git rm -r --cached -- <路径>` 后提交删除；本地文件保留。不得用 `git add -f` 绕过。团队共享的适配层、坑库和脚本通过公司内网制品库或共享目录分发，具体渠道由团队 IT 决定。
-
-这样做的原因是供应链与合规：业务仓库只保留业务代码，第三方工具、AI 规则和本机凭据不进入业务系统的版本库与审计范围。
+`scripts/check_secrets.py` 扫描 LazyKing 仓库，`config.py check`（迁移工具也会调用同套漂移检查）把关共享文件里的个人字面值、绝对路径与未声明变量。
 
 ## 三、团队文件怎么放
 
-业务仓库本地安装 `data-tools/` 后，`data-tools/` 和 `.data-tools/` 下的所有内容都只在本机。同步工具会把整个目录写进 `.gitignore` 的 `# data-tools:begin` 块。
+**共享文件随业务仓库 git**，放在业务仓库根目录的 `.data-tools/`（项目资产目录）：
 
-**团队内部分发（不进 git）**
+| 文件 | 说明 |
+| --- | --- |
+| `.data-tools/adapter.yaml` | 业务规则，`${VAR}` 占位。 |
+| `.data-tools/pitfalls.md` | 造数/接口坑库。 |
+| `.data-tools/report.yaml`、`git_hosts.yaml`、`jenkins.yaml` | 报告、代码托管与发版配置；只写团队事实与 `${KEY}` 占位符，不写个人值。 |
+| `.data-tools/personal.example.yaml` | 个人键清单（键名、说明、默认值来源），不写值。 |
+| `.data-tools/.env.example` | 密钥键名清单，不写值。 |
+| `.data-tools/scripts/` | `impl` 步骤代码，包括 `chain.py`、`hexin_client.py` 等复杂业务模块与认证脚本。 |
+| `.data-tools/templates/` | 报告模板 `*.md`。 |
+| `.data-tools/browser/` | `browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md` 等共享配置与流程。 |
 
-以下文件由团队维护，通过公司内网制品库或共享目录分发，每人放到自己的 `.data-tools/`：
+**个人值与密钥放本机私有目录**：`~/.data-tools/projects/<项目key>/`（项目 key 由 git remote 归一化得到，如 `github.com/owner/repo`；可用 `DATA_TOOLS_HOME` 指向独立本地目录，但不能指向或落在当前仓库的 `.data-tools/` 里）。同项目的所有 clone 共用这里的 `personal.yaml`、`.env`、`.token.json`。
 
-- `projects/<项目ID>/adapter.yaml`：业务规则。
-- `projects/<项目ID>/pitfalls.md`：坑库。
-- `projects/<项目ID>/report.yaml`、`git_hosts.yaml`、`jenkins.yaml`：报告、代码托管与发版配置；只写团队事实与 `${KEY}` 占位符，不写个人值。
-- `projects/<项目ID>/personal.example.yaml`：个人键清单（键名、说明、默认值来源），不写值。
-- `projects/<项目ID>/.env.example`：密钥键名清单，不写值。
-- `projects/<项目ID>/scripts/`：`impl` 步骤代码，包括 `chain.py`、`hexin_client.py` 等复杂业务模块。
-- `templates/<项目ID>/`：报告模板（即 `.data-tools/templates/<项目ID>/`，与 `projects/` 平级）。
+划分规则：身份（`USER_TAG`）、个人账号（`JENKINS_USER`、`ZENTAO_ACCOUNT`）、作者列表（`GIT_AUTHORS`、`ZENTAO_AUTHORS`）、浏览器登录账号进 `<local>/personal.yaml`；服务器地址、项目/产品 ID、模块映射、分支规则、流程步骤、浏览器地址与流程留共享 `.data-tools/`；密码与令牌进 `<local>/.env`。不再有 `REPO_PATH`、`REPORT_REPOS` 这类本机路径键。
 
-划分规则：身份（`USER_TAG`）、本机路径（`REPO_PATH`、`REPORT_REPOS`）、个人账号（`JENKINS_USER`、`ZENTAO_ACCOUNT`）、作者列表进个人；服务器地址、项目/产品 ID、模块映射、分支规则、流程步骤留团队；密码与令牌进 `.env`。
+**同项目多份 clone 的隔离**：运行数据放在 `~/.data-tools/projects/<项目key>/workspaces/<工作副本id>/`（默认 `<仓库目录名>-<哈希>`）。同项目的两份 clone 共用个人配置与密钥，台账、报告、浏览器登录态和运行产物各自独立，互不清理。可用 `DATA_TOOLS_WORKSPACE` 显式指定工作副本 id。
 
-业务脚本不要依赖旧工具（如 `hexin-data-gen`、`hexin-db-tools`）；需要的模块复制到 `projects/<项目ID>/scripts/`，凭据读项目 `.env`，token 缓存写 `projects/<项目ID>/.token.json`。
+业务脚本不要依赖旧工具（如 `hexin-data-gen`、`hexin-db-tools`）；需要的模块放到 `.data-tools/scripts/`，凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
 
-**一律不进业务仓库 git**
+**一律不进任何 git**
 
-- `projects/<项目ID>/personal.yaml`：个人值，每人一份。
-- `projects/<项目ID>/.env`：密钥，每人一份。
-- `projects/<项目ID>/ledger.csv`：运行台账。
-- `projects/<项目ID>/.token.json`：登录 token 缓存。
-- `projects/<项目ID>/scripts/state.json`：探针状态。
+- `<local>/personal.yaml`：个人值，每人一份。
+- `<local>/.env`：密钥，每人一份。
+- `<local>/.token.json`：登录 token 缓存。
+- `<workspace>/ledger.csv`：运行台账。
+- `<workspace>/state.json`：造数/探针运行状态。
+- `<workspace>/reports/`：报告产物与采集缓存（含 `.collect/`、`.audience`、`.role`）。
+- `<workspace>/browser/`：浏览器 profile、运行结果、诊断包、探索快照、trace、断点。
+- `~/.data-tools/` 下的配置、更新缓存与仓库注册表。
 - `scripts/__pycache__/`：Python 缓存。
-- `reports/`：报告产物。
-- `.update-check.json`、`*.log` 等缓存与日志。
-- 上面「团队内部分发」里的全部文件，也不要提交。
+- `*.log` 等日志。
+- 迁移产生的 `.migrated/` 备份也在本机 `workspaces/<工作副本id>/` 下，不提交。
 
-`scripts/sync_project.py` 会把 `/data-tools/`、`/.data-tools/` 和生成的技能入口整体写进业务仓库 `.gitignore`，已跟踪的路径会提示用 `git rm -r --cached` 移出版本库。共享配置里只写变量名或 token 键名，值一律放各自本机的 `.env`。
+共享配置里只写变量名或 token 键名，值一律放各人的 `<local>/.env` 或 `<local>/personal.yaml`；`.data-tools/.gitignore` 只是兜底保险，不能替代码审阅。
 
 ## 四、版本与发布
 
@@ -92,7 +95,8 @@
 1. `git status` 确认只有通用文件。
 2. `.venv/Scripts/python.exe scripts/check_secrets.py` 无输出（未发现敏感信息）。
 3. 新增的脚本，先问自己：换项目还能用吗？不能就不要 `add`。
+4. 改动运行行为时已升版本并跑过 `.venv/Scripts/python.exe -m pytest tests -q`。
 
 ## 六、历史遗留
 
-`hexin-db-tools/`、`hexin-data-gen/`、`hexin-e2e/` 是早期的 hexincloud 专用工具，目前仍在仓库中，是待整理的历史遗留，**不作为新代码的参考**。新增的业务相关内容应放到 `~/.data-tools/projects/<项目ID>/`（个人/全局）或业务仓库的 `.data-tools/projects/<项目ID>/`（团队本机安装，不提交）中。
+`hexin-db-tools/`、`hexin-data-gen/`、`hexin-e2e/` 是早期的 hexincloud 专用工具，目前仍在仓库中，是待整理的历史遗留，**不作为新代码的参考**。新增的业务相关内容应放到业务仓库的 `.data-tools/`（共享，提交进业务仓库 git）或 `~/.data-tools/projects/<项目key>/`（个人，不提交）中。

@@ -7,8 +7,8 @@ GitHub：<https://github.com/liushih/LazyKing>
 ## 边界先说清楚
 
 - **进 LazyKing 仓库**：通用运行时代码、技能规则、模板和测试；判断标准是「换一个项目还能直接用」。
-- **不进任何 git**：业务脚本、适配层、坑库、凭据、台账、报告产物、浏览器登录态。
-- **进业务仓库时**：`data-tools/`、`.data-tools/` 和生成的技能入口只在本机安装，由同步工具写进 `.gitignore`，不进入业务仓库 git。团队共享走公司内网制品库或共享目录。
+- **进业务仓库 git**：业务仓库 `.data-tools/` 下的非密共享资产，例如 `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程。同事 pull 就能用。
+- **不进任何 git**：个人配置与密钥（`personal.yaml`、`.env`、`.token.json`）、台账、报告产物、浏览器登录态与诊断包，以及整个 `~/.data-tools/`。旧的仓库内 `data-tools/` 工具副本和生成的技能入口已废弃。
 
 ## 能做什么
 
@@ -36,76 +36,102 @@ cd C:\project\LazyKing
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-建虚拟环境、装依赖，并记录工具目录。
+建虚拟环境、装依赖，并把工具目录写入 `%USERPROFILE%\.data-tools\config.yaml`。
 
-### 2. 装进 AI 工具
+### 2. 全局安装技能入口
 
-Claude Code（个人/全局）：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
+```
+
+`-Scope` 只支持 `global`；`-Target all` 会自动探测本机已安装的 AI 工具（检查对应用户目录），只给探测到的写入口；一个都没探测到时打印可选项，不报错。也可以用 `-Target claude,dsh,cursor,codex` 显式指定。重复安装幂等，更新工具后重跑即可刷新入口；卸载用 `-Remove`（如 `install.ps1 -Target all -Remove`）。
+
+各工具的全局入口位置见[全局安装支持的四种 AI 工具](#全局安装支持的四种-ai-工具)。Claude Code 也可以改用插件市场安装（二选一）：
 
 ```text
 /plugin marketplace add liushih/LazyKing
 /plugin install data-tools@data-tools
 ```
 
-装完重启一次应用。
+### 3. clone 业务仓库，直接使用
 
-DSH（DeepSeek Harness）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target dsh -Scope global
-```
-
-技能写到 `%USERPROFILE%\.dsh\skills\`，新开会话即生效，输入 `/db-access` 可直接调用，也能按描述自动触发。
-
-Cursor / Codex（项目内）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target cursor,codex -Scope project -ProjectDir C:\你的项目目录
-```
-
-项目内生成的 `.cursor/rules/`、`.dsh/skills/`、`AGENTS.md` 块只在本机使用，不要提交进业务仓库。Codex 只能写 `AGENTS.md`，无法局部忽略，团队模式不支持；团队接入用下面的 `sync_project.py`。
-
-### 3. 接入第一个业务
-
-新开会话，直接说：
+用 git clone 拿到业务仓库（或打开已有仓库），在仓库目录里新开会话，直接说：
 
 ```text
 接入 B2D 提货单业务
 ```
 
-按提示给接口地址、账号即可。接入完成后就能直接说「造 100 张提货单」。
+按提示给接口地址、账号即可。接入完成后就能直接说「造 100 张提货单」。项目身份由当前仓库的 git remote 自动识别，不需要手填项目 ID；已有 `.data-tools/` 的项目拉下来就能直接跑。
 
-> 个人/全局插件方式只分发规则，不带 Python 依赖，所以仓库必须 clone 到本机并跑过 `setup.ps1`。
+> 工具只在本机全局装一份，不再复制进业务仓库。技能入口和插件只分发规则，不带 Python 依赖，所以工具仓库必须 clone 到本机并跑过 `setup.ps1`。
 
-## 安装方式怎么选
+## 全局安装支持的四种 AI 工具
 
-| 方式 | 适合 | 生成位置 | 进业务仓库 git？ |
-| --- | --- | --- | --- |
-| 插件市场 / 全局安装 | 个人、跨项目 | 用户目录或插件缓存 | 不涉及 |
-| `install.ps1 -Scope project` | 单项目临时使用 | 项目内 `.cursor/`、`.dsh/`、`AGENTS.md` | 不提交 |
-| `sync_project.py` | 团队、整包本机安装 | 项目内 `data-tools/`、`.claude/skills/`、`.data-tools/` | 不提交，自动写 `.gitignore` |
+| 工具 | 全局入口 | 说明 |
+| --- | --- | --- |
+| Claude Code | `%USERPROFILE%\.claude\skills\<技能>\SKILL.md` | 与插件市场二选一；插件方式读到源 `skills/`，`<TOOLS_DIR>` 按 `DATA_TOOLS_DIR` > `config.yaml` 的 `tools_dir` 解析 |
+| DSH（DeepSeek Harness） | `%USERPROFILE%\.dsh\skills\<技能>\SKILL.md` | 新开会话即生效，可输入 `/db-access` 或按描述自动触发 |
+| Cursor | `%USERPROFILE%\.cursor\skills\<技能>\SKILL.md` | 若本机 Cursor 只认插件，用仓库自带的 `.cursor-plugin/plugin.json` 安装 |
+| Codex | `%USERPROFILE%\.codex\AGENTS.md` 的 `data-tools` 标记块 | 块内列出技能名与描述；卸载会移除该块 |
 
-## 团队项目接入（本地安装，不进业务仓库 git）
+安装脚本渲染入口时会把 `<TOOLS_DIR>` 替换成实际工具目录。所有入口都写在用户目录，不在业务仓库生成任何文件。
 
-维护者在 LazyKing 仓库执行：
+## 项目资产与本机私有数据
 
-```bash
-python scripts/sync_project.py --project-dir C:\project\<业务仓库> --project-id <项目ID>
+业务仓库根目录的 `.data-tools/` 是**项目资产目录**，随业务仓库 git 共享：
+
+```text
+<业务仓库>/
+└── .data-tools/                       # 共享资产，提交进业务仓库 git
+    ├── .gitignore                     # 兜底忽略误放的私密文件
+    ├── adapter.yaml                   # 业务规则，${VAR} 占位
+    ├── pitfalls.md                    # 造数/接口坑库
+    ├── report.yaml                    # 报告配置：团队事实 + 项目 key 列表
+    ├── git_hosts.yaml                 # 代码托管配置：团队事实 + ${KEY}
+    ├── jenkins.yaml                   # Jenkins 模块映射：团队事实 + ${KEY}
+    ├── personal.example.yaml          # 个人键清单
+    ├── .env.example                   # 密钥键清单
+    ├── scripts/                       # impl 脚本、认证脚本、业务模块
+    ├── templates/                     # 报告模板
+    └── browser/                       # browser.yaml、flows/、controls.md、pitfalls.md
 ```
 
-业务仓库本地会出现 `data-tools/`、`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/`、`.data-tools/`，但同步工具会把它们整体写进 `.gitignore`，**不会进入业务仓库 git**。业务仓库只保留业务代码。默认生成 `claude,cursor,dsh` 三个入口，可用 `--targets` 缩小；codex 只能写 `AGENTS.md`，无法局部忽略，因此团队模式不生成。
+个人与运行数据放在本机 `~/.data-tools/`（可用 `DATA_TOOLS_HOME` 覆盖）：
 
-同事接入时，由团队维护者通过内网制品库或共享盘分发 `data-tools/`（或各自从内网镜像同步），放到业务仓库根目录后：
+```text
+~/.data-tools/
+├── config.yaml                        # tools_dir 与 data_tools 更新设置
+├── repos.yaml                         # 本机仓库注册表：项目 key → 本机仓库根路径
+└── projects/<项目key>/                 # 例：projects/github.com/owner/repo/
+    ├── personal.yaml                  # 个人非敏感值（同项目所有 clone 共用）
+    ├── .env                           # 密码、令牌（同项目所有 clone 共用）
+    ├── .token.json                    # 禅道等 token 缓存
+    └── workspaces/<工作副本id>/        # 例：hexincloud-3f9a1c/
+        ├── ledger.csv                 # 造数台账
+        ├── state.json                 # 运行状态
+        ├── reports/                   # 报告产物与采集缓存
+        └── browser/                   # profile、运行结果、诊断包、探索快照、trace、断点
+```
 
-1. 跑 `data-tools/bootstrap.ps1`（没有 Python 会提示下载）
-2. 打开 AI 工具，说「初始化个人配置」，按 `project-setup` 的提示生成 `personal.yaml` 和 `.env`。没有 `.env` 时先复制 `.env.example` 为 `.env`，团队共用的地址和端口已经写好，只需填自己的账号密码
-3. 直接说「造 100 张提货单」
+- **共享文件只写团队事实与 `${KEY}` 占位符**，不要写密码、令牌、个人账号或本机绝对路径；AI 会按技能直接维护 `.data-tools/`，由你通过 `git-workflow` 提交。
+- **个人配置与密钥只写 `<local>`**：`project-setup` 会生成 `~/.data-tools/projects/<项目key>/personal.yaml` 与 `.env`，并把团队示例里的键清单带过来。
+- **`.data-tools/.gitignore`** 兜底忽略 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。
+- 用 `scripts/project.py show --json` 可查看当前解析出的 `key`、`assets`、`local`、`workspace`。步骤见 [使用说明 §12](docs/usage.md#十二项目资产本机私有数据与迁移)。
 
-复杂业务的 impl 模块（如登录客户端、链路封装）也放 `.data-tools/projects/<项目ID>/scripts/`，只在本机使用；团队共享通过内网渠道分发，不要提交进业务仓库。B2D/B2C 已内置，不再依赖旧 `hexin-data-gen`/`hexin-db-tools`。
+## 同项目多份 clone
 
-更新：`data-tools/update.ps1`，会刷新本机的 `data-tools/`、生成的技能入口和 `.gitignore`；发现新版本时技能会先询问是否更新。个人全局使用仍可用插件市场，互不影响。
+比如同时有 `hexincloud` 和 `hexincloud-dev` 两份 clone：项目 key 相同，所以共用同一份个人配置与密钥；工作副本 id 默认是 `<仓库目录名>-<哈希>`，台账、报告、浏览器 profile 与断点各用各的，互不覆盖、互不清理。需要固定名字时设置 `DATA_TOOLS_WORKSPACE`。`repos.yaml` 会自动登记本机见过的仓库路径，供报告采集等跨仓库场景把项目 key 解析回本机路径。
 
-要用浏览器测试，还需要给项目配前端地址和登录方式，步骤见 [使用说明：浏览器测试](docs/usage.md#十三浏览器测试)。本机需要装 Chrome。
+## 从旧布局迁移
+
+3.0.0 之前的布局（仓库内 `data-tools/` 工具副本、`.data-tools/projects/<旧项目ID>/`、生成的技能入口、`.gitignore` 的 data-tools 块）用迁移工具一次性处理：
+
+```bash
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/migrate_project.py" --project-dir C:\project\<业务仓库> --dry-run
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/migrate_project.py" --project-dir C:\project\<业务仓库>
+```
+
+迁移工具会按新布局搬运共享/个人/运行三类文件，保留已有目标不覆盖，清理旧 `data-tools/` 副本、技能入口和 `.gitignore` 块；发现共享文件里仍有风险项时退出码 3 并提示先处理干净。需要时用 `--project-key <key>`、`--legacy-project-id <旧ID>`、`--workspace <id>` 指定。详见 [使用说明 §12](docs/usage.md#十二项目资产本机私有数据与迁移)。
 
 ## 八个技能
 
@@ -126,14 +152,16 @@ python scripts/sync_project.py --project-dir C:\project\<业务仓库> --project
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DATA_TOOLS_DIR` | `~/.data-tools/config.yaml` 的 `tools_dir` | 工具目录 |
-| `DATA_TOOLS_HOME` | 项目内 `.data-tools/`，没有则 `%USERPROFILE%\.data-tools` | 适配层、台账、坑库、凭据；设置后优先使用 |
+| `DATA_TOOLS_DIR` | `~/.data-tools/config.yaml` 的 `tools_dir` | 工具目录；技能定位执行入口，插件市场/Codex 源技能在未渲染时按它查找工具目录 |
+| `DATA_TOOLS_HOME` | `%USERPROFILE%\.data-tools` | 本机私有根：`config.yaml`、`repos.yaml`、`projects/<项目key>/`。不再用于查找仓库内 `.data-tools/` |
+| `DATA_TOOLS_PROJECT_KEY` | 从当前仓库 git remote 自动识别 | 显式覆盖项目 key（等价于命令的 `--project <key>`） |
+| `DATA_TOOLS_WORKSPACE` | `<仓库目录名>-<哈希>` | 显式覆盖工作副本 id，用作运行数据目录名，必须是合法的单段目录名 |
 
-解析顺序：`DATA_TOOLS_HOME` > 从当前目录向上找到的 `.data-tools/` > `%USERPROFILE%\.data-tools`。所以在业务仓库里默认落在仓库自己的 `.data-tools/`（只在本机，不提交），个人全局使用回退到用户目录。
+项目身份来自当前仓库的 git remote（归一化成 `host/owner/repo`，如 `github.com/owner/repo`，与磁盘位置无关）。命令默认在业务仓库根或其子目录自动识别项目，只有需要覆盖时才传 `--project <key>`。四个路径：仓库根 `<root>`、项目共享资产 `<root>/.data-tools/`、项目私有 `~/.data-tools/projects/<项目key>/`、工作副本运行目录 `<local>/workspaces/<工作副本id>/`。
 
-每个项目一份独立目录：`<DATA_HOME>\projects\<项目ID>\`，里面是 `adapter.yaml`、`.env`、`pitfalls.md`、`scripts/` 等。
+`DATA_TOOLS_HOME` 解析后不能等于或位于当前仓库的 `.data-tools/` 共享资产目录内，否则解析器直接报错。
 
-DSH 的沙箱只允许写工作区和临时目录。个人/全局模式下 `<DATA_HOME>` 是 `~/.data-tools`，造数、接入要写台账和适配层时，把 `DATA_TOOLS_HOME` 指到工作区内（例如 `<仓库>/.data-tools`），或让该会话使用完全访问权限。团队模式的数据目录本来就在业务仓库内（但不进 git），不受影响。只读查库不受影响。
+**DSH 沙箱说明**：DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录，而 `~/.data-tools` 在工作区外。需要写台账、报告或浏览器运行产物时，把 `DATA_TOOLS_HOME` 指到仓库内独立的本地目录（例如 `<仓库>/.data-tools-local`，由你自行忽略、不进 git），或让该会话使用完全访问权限。**不能指向 `<仓库>/.data-tools/`**（那是提交进 git 的共享资产目录，解析器会拒绝）。只读查库不受影响。
 
 ## 文档地图
 
@@ -144,7 +172,7 @@ DSH 的沙箱只允许写工作区和临时目录。个人/全局模式下 `<DAT
 | 造数、校验、数据库 | [§4](docs/usage.md#四批量造数) · [§5](docs/usage.md#五结果校验) · [§6](docs/usage.md#六数据库访问) |
 | 写报告 | [§10](docs/usage.md#十写报告) |
 | 代码托管 | [§11](docs/usage.md#十一代码托管) |
-| 团队接入 | [§12](docs/usage.md#十二团队项目接入本机安装不进业务仓库-git) |
+| 项目资产、多份 clone 与迁移 | [§12](docs/usage.md#十二项目资产本机私有数据与迁移) |
 | 浏览器测试 | [§13](docs/usage.md#十三浏览器测试) |
 | Jenkins 发版 | [§14](docs/usage.md#十四jenkins-发版) |
 | 贡献、版本与边界 | [CONTRIBUTING.md](CONTRIBUTING.md) |
@@ -153,7 +181,7 @@ DSH 的沙箱只允许写工作区和临时目录。个人/全局模式下 `<DAT
 ## 开发
 
 ```powershell
-.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe -m pytest tests -q
 .venv/Scripts/python.exe scripts/check_secrets.py
 ```
 
@@ -164,7 +192,7 @@ DSH 的沙箱只允许写工作区和临时目录。个人/全局模式下 `<DAT
 | `scripts/` | 命令行入口 |
 | `hexin-*` | 旧工具，用法见各自目录 |
 
-提交前先读 [CONTRIBUTING.md](CONTRIBUTING.md)：只有通用能力进 LazyKing 仓库；业务仓库集成时，所有 data-tools 内容只在本机。
+提交前先读 [CONTRIBUTING.md](CONTRIBUTING.md)：只有通用能力进 LazyKing 仓库；业务仓库只提交 `.data-tools/` 共享资产，个人与运行数据不进任何 git。
 
 ## License
 

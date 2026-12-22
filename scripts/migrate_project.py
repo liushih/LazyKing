@@ -604,6 +604,7 @@ def _migrate_legacy_project(
 
 
 def _discover_candidates(root: Path, home: Path, project: Project) -> list[str]:
+    # 旧布局检测：扫描内嵌与旧全局布局下的旧项目 ID 目录。
     candidates: set[str] = set()
     embedded = root / ".data-tools" / "projects"
     if embedded.is_dir():
@@ -621,6 +622,7 @@ def _discover_candidates(root: Path, home: Path, project: Project) -> list[str]:
 
 
 def _has_legacy_paths(root: Path, home: Path, project: Project, legacy_id: str) -> bool:
+    # 旧布局检测：仓库内嵌 .data-tools/projects/<旧ID>/ 及旧全局布局目录。
     embedded = root / ".data-tools" / "projects" / legacy_id
     if embedded.is_dir():
         return True
@@ -666,6 +668,7 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
     oldid = state.legacy_id
     if not oldid:
         return
+    # 旧布局检测：定位内嵌与旧全局布局的旧项目目录。
     embedded_old = root / ".data-tools" / "projects" / oldid
     global_old = home / "projects" / oldid
     if _overlaps(global_old, project.local):
@@ -692,6 +695,7 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
             if child.name == oldid and child.is_dir():
                 continue
             if child.is_dir():
+                # 旧布局检测：跳过 .data-tools/projects/ 下的旧项目容器目录。
                 if child.name in {p.name for p in (root / ".data-tools" / "projects").glob("*") if p.is_dir()}:
                     continue
                 _move_tree_contents(
@@ -804,6 +808,7 @@ def _merge_configs(root: Path, home: Path, state: _State) -> None:
             return
 
     write_changed = False
+    # 旧布局：旧 config.yaml 的 default_project 已废弃，从全局配置中移除。
     if "default_project" in target_data:
         target_data.pop("default_project", None)
         write_changed = True
@@ -952,6 +957,7 @@ def _load_personal_yaml(path: Path) -> dict:
 
 
 def _read_legacy_personal(root: Path, home: Path, state: _State) -> dict[str, Any]:
+    # 旧布局检测/读取：从旧位置读取个人值，供 report.yaml 路径转换使用。
     project = state.project
     sources = [project.local / "personal.yaml"]
     if state.legacy_id:
@@ -971,6 +977,7 @@ def _transform_source(dest: Path, state: _State, name: str) -> Path | None:
         return dest
     if not state.dry_run or not state.legacy_id:
         return None
+    # 旧布局检测：dry-run 时从旧 .data-tools/projects/<旧ID>/ 位置了解待转换文件。
     candidates = (
         state.project.root / ".data-tools" / "projects" / state.legacy_id / name,
         state.home / "projects" / state.legacy_id / name,

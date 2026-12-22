@@ -2,7 +2,9 @@
 
 装好之后，日常用白话触发即可，不需要手写命令。安装步骤见 [README](../README.md)。
 
-> **团队接入的边界**：`data-tools/`、`.data-tools/` 和生成的技能入口只在本机安装，不进入业务仓库 git；团队共享的适配层、坑库和脚本通过公司内网制品库或共享目录分发。详见[第十二节](#十二团队项目接入本机安装不进业务仓库-git)。
+> **项目资产与私有数据的边界**：业务仓库 `.data-tools/` 下的非密共享资产（适配层、坑库、脚本、流程、模板、团队配置）随业务仓库 git 提交；个人配置、密钥与运行产物只在本机 `~/.data-tools/`，不进任何 git。旧的仓库内 `data-tools/` 副本和生成的技能入口已废弃。详见[第十二节](#十二项目资产本机私有数据与迁移)。
+
+下文命令里的 `<TOOLS_DIR>` 指本机全局安装的 LazyKing 工具目录（如 `C:\project\LazyKing`），`<key>` 是项目 key（由当前仓库 git remote 自动识别），`<assets>`、`<local>`、`<workspace>` 是当前项目的三个数据目录，含义见[第八节](#八配置与路径)。命令都在业务仓库根或其子目录运行。
 
 ## 三分钟上手
 
@@ -25,7 +27,7 @@
 - [九、常见问题（安装与接入）](#九常见问题安装与接入)
 - [十、写报告](#十写报告)
 - [十一、代码托管](#十一代码托管)
-- [十二、团队项目接入](#十二团队项目接入本机安装不进业务仓库-git)
+- [十二、项目资产、本机私有数据与迁移](#十二项目资产本机私有数据与迁移)
 - [十三、浏览器测试](#十三浏览器测试)
 - [十四、Jenkins 发版](#十四jenkins-发版)
 
@@ -61,22 +63,22 @@
 
 ### 先准备什么
 
-接入前准备两类个人配置：非敏感值（账号、本机路径、作者）写 `personal.yaml`，密码、令牌和数据库连接键写 `.env`；两者都不进任何 git。团队共享的 `adapter.yaml` 只写团队地址和 `${VAR}`，通过内网制品库或共享目录分发。
+接入前准备两类个人配置：非敏感值（账号、作者）写 `<local>/personal.yaml`，密码、令牌和数据库连接键写 `<local>/.env`；两者都只在本机（`~/.data-tools/projects/<key>/`），不进任何 git。团队共享的 `adapter.yaml` 只写团队地址和 `${VAR}`，放在业务仓库的 `<assets>/adapter.yaml`，随业务仓库 git 提交。
 
 | 配置 | 用途 | 必需 | 权限 |
 | --- | --- | --- | --- |
 | 系统登录账号 | 调接口造数 | 是 | 能执行目标业务操作即可 |
 | 数据库连接 | `verify` 校验结果 | 否 | 只读 |
 
-`adapter.yaml` 里的 `${VAR}` 必须能在 `personal.yaml` 或 `.env` 找到。典型个人文件：
+`adapter.yaml` 里的 `${VAR}` 必须能在 `<local>/personal.yaml` 或 `<local>/.env` 找到。典型个人文件：
 
 ```yaml
-# personal.yaml（不提交）
+# ~/.data-tools/projects/<key>/personal.yaml（不进任何 git）
 ACME_USERNAME: your-account
 ```
 
 ```dotenv
-# .env（不提交）
+# ~/.data-tools/projects/<key>/.env（不进任何 git）
 ACME_PASSWORD=
 # 数据库：DEV 对应 adapter 里 envs.dev.db_prefix
 DEV_HOST=
@@ -86,7 +88,7 @@ DEV_PASSWORD=
 ```
 
 `db_prefix: DEV` 会拼出 `DEV_HOST` / `DEV_PORT` / `DEV_USER` / `DEV_PASSWORD`；
-test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-access` 直接读 `.env`，所以留在 `.env`。
+test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-access` 直接读 `<local>/.env`，所以留在 `.env`。
 
 两点建议：
 
@@ -98,9 +100,9 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 
 ### 接入流程
 
-新业务第一次造数前，必须先有适配层。直接说「接入 XX 业务」即可，技能会：
+新业务第一次造数前，必须先有适配层。在业务仓库里直接说「接入 XX 业务」即可（项目由 git remote 自动识别），技能会：
 
-1. 确认项目 ID 与数据目录
+1. 确认项目（git remote 归一化得到的 `<key>`）与数据目录
 2. 收集接口地址、认证方式、目标状态
 3. 逐项确认字段映射、枚举取值、异步时序
 4. 起草 `adapter.yaml`，先跑 1 条
@@ -108,20 +110,26 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 6. 跑通后补 `verify` 段
 7. 把踩到的坑写进 `pitfalls.md`
 
-产出在 `<DATA_HOME>` 下：
+产出分三处：
 
 ```
-<DATA_HOME>\projects\<项目ID>\
-├── adapter.yaml      业务规则
-├── .env              接口地址与账号（不进 git）
-├── .env.example      键名模板（只留本机，不含值）
-├── pitfalls.md       踩坑记录
-├── scripts\          需要代码才能做的步骤
-└── ledger.csv        运行台账（第一次跑数后生成）
+<仓库>/.data-tools/                  # 共享资产：提交进业务仓库 git
+├── .gitignore                       # 兜底忽略误放的私密文件
+├── adapter.yaml                     # 业务规则
+├── pitfalls.md                      # 踩坑记录
+├── personal.example.yaml            # 个人键清单（只写键名/说明）
+├── .env.example                     # 密钥键名模板（只写键名）
+└── scripts/                         # 需要代码才能做的步骤
+
+~/.data-tools/projects/<key>/        # 本项目私有：不进任何 git
+├── personal.yaml                    # 个人非敏感值
+└── .env                             # 地址、账号与令牌
+
+~/.data-tools/projects/<key>/workspaces/<工作副本id>/   # 运行产物：不进任何 git
+└── ledger.csv                       # 运行台账（第一次跑数后生成）
 ```
 
-`<DATA_HOME>` 在业务仓库里是仓库根目录的 `.data-tools\`；个人全局使用时是
-`%USERPROFILE%\.data-tools\`。解析顺序见[第八节](#八配置与路径)。
+`<assets>` 是业务仓库根目录的 `.data-tools/`；`<local>` 是 `~/.data-tools/projects/<key>/`；`<workspace>` 是按当前 clone 隔离的运行目录。解析规则见[第八节](#八配置与路径)。共享文件由 AI 直接维护，完成后用 `git-workflow` 提交进业务仓库；个人文件只留本机。
 
 接入完成后，之后每次造数都直接复用这份规则。
 
@@ -131,11 +139,11 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 
 ```yaml
 version: 1
-project: hexincloud
+project: hexincloud              # 可选展示标签，不参与项目身份识别
 
 envs:
   dev:
-    base_url: ${HEXIN_BASE_URL}   # 值只写在同目录 .env
+    base_url: ${HEXIN_BASE_URL}   # 值只写在 <local>/.env
     db_prefix: DEV                # 对应 .env 的 DEV_HOST / DEV_PORT / ...
     database: hexin_wms           # 校验时连的库
 
@@ -169,7 +177,7 @@ entities:
 |---|---|---|
 | `call` | 发一次请求，结果存进 `ctx.values[<id>]` | HTTP ≥ 400，或网络重试耗尽 |
 | `poll` | 循环请求直到 `until` 为真 | 超过 `timeout` 秒 |
-| `impl` | 调 `<项目目录>/<文件>:<函数>`，函数签名 `func(ctx, None)` | 文件或函数不存在、函数抛错 |
+| `impl` | 调 `<assets>/<文件>:<函数>`，函数签名 `func(ctx, None)` | 文件或函数不存在、函数抛错 |
 
 `until` 是 Python 表达式，可用 `resp` 和 `ctx`。
 
@@ -188,13 +196,14 @@ entities:
 `before` 列出的步骤必须在同一个 `entities` 下先声明，且只会执行一次。
 
 完整的字段表见 `skills/_references/adapter-contract.md`，模板见
-`skills/_TEMPLATE/adapter.example.yaml`。
+`skills/_TEMPLATE/adapter.example.yaml`。`adapter.yaml` 是共享资产，放 `<assets>/adapter.yaml`，只写团队事实与 `${VAR}` 占位符，随业务仓库 git 提交；`project` 只是可选展示标签，项目 key 由当前 git remote 决定。
 
 ## 四、批量造数
 
+在业务仓库根或其子目录运行（项目自动识别；需要覆盖时才加 `--project <key>`）：
+
 ```bash
-.venv/Scripts/python.exe scripts/run.py --project hexincloud --entity b2d_pickup_order \
-  --count 100 --workers 5 --run-id 1026a
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/run.py" --entity b2d_pickup_order --count 100 --workers 5 --run-id 1026a
 ```
 
 | 参数 | 说明 |
@@ -203,10 +212,13 @@ entities:
 | `--workers` | 并发数，默认 1 |
 | `--run-id` | 批次号；不填按时间生成，例如 `1026114054` |
 | `--env` | 环境，默认 `dev` |
+| `--project` | 可选；显式覆盖项目 key |
+
+`impl` 代码与适配层从 `<assets>/` 读，个人值从 `<local>/` 读。
 
 ### 台账
 
-每次运行往 `<项目目录>\ledger.csv` 追加：
+每次运行往 `<workspace>/ledger.csv` 追加：
 
 ```
 run_id,idx,external_no,stage,status,error,updated_at
@@ -221,8 +233,7 @@ run_id,idx,external_no,stage,status,error,updated_at
 用同一个 `--run-id` 重跑，`status=done` 的单会被跳过，只补失败和没跑到的。
 
 ```bash
-.venv/Scripts/python.exe scripts/run.py --project hexincloud --entity b2d_pickup_order \
-  --count 100 --workers 5 --run-id 1026a
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/run.py" --entity b2d_pickup_order --count 100 --workers 5 --run-id 1026a
 ```
 
 ### 失败处理
@@ -246,32 +257,32 @@ verify:
 - 结果与 `expect` 不一致 → 这单记为 failed
 - 没写 `verify` 就不会校验，只按流程是否走完记 done
 
-数据库连接用 `envs.<环境>` 的 `db_prefix`（找 `.env` 里的 `DEV_HOST` 等）
-和 `database`。校验跑在项目自己的 `.env` 上，与 `hexin-db-tools/.env` 无关。
+数据库连接用 `envs.<环境>` 的 `db_prefix`（找 `<local>/.env` 里的 `DEV_HOST` 等）
+和 `database`。校验跑在本项目自己的 `<local>/.env` 上，与 `hexin-db-tools/.env` 无关。
 
 ## 六、数据库访问
 
 数据库查询支持四种存储：PostgreSQL 和 MySQL 共用 `query.py`，Redis、MongoDB 各有入口。
-配置都在项目 `.env`。
+配置都在 `<local>/.env`。命令默认自动识别当前仓库项目，需要覆盖时才加 `--project <key>`。
 
 **PostgreSQL**
 
 ```bash
-.venv/Scripts/python.exe scripts/query.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/query.py" --env dev \
   --sql "select delivery_no, delivery_status from wms_delivery_order order by id desc limit 3"
 ```
 
 带参数时用 `%(name)s` 配合 `--param`，不要拼字符串：
 
 ```bash
-.venv/Scripts/python.exe scripts/query.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/query.py" --env dev \
   --sql "select status from t where external_order_no = %(no)s" --param no=PB1026114338
 ```
 
 直接执行 SQL 文件（支持多语句）：
 
 ```bash
-.venv/Scripts/python.exe scripts/query.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/query.py" --env dev \
   --db hexin_masterdata --file path/to/script.sql --commit
 ```
 
@@ -298,21 +309,21 @@ prod 不允许 `--commit`。`run.py` 的 `verify` 也按同一个 `db_type` 连�
 **Redis**
 
 ```bash
-.venv/Scripts/python.exe scripts/redis.py --project hexincloud --env dev --cmd "GET user:1"
-.venv/Scripts/python.exe scripts/redis.py --project hexincloud --env dev --cmd "SCAN 0 MATCH order:* COUNT 50"
-.venv/Scripts/python.exe scripts/redis.py --project hexincloud --env dev --cmd "HGETALL cfg:warehouse"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/redis.py" --env dev --cmd "GET user:1"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/redis.py" --env dev --cmd "SCAN 0 MATCH order:* COUNT 50"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/redis.py" --env dev --cmd "HGETALL cfg:warehouse"
 ```
 
 **MongoDB**
 
 ```bash
-.venv/Scripts/python.exe scripts/mongo.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/mongo.py" --env dev \
   --collection logs --find '{"level": "error"}' --limit 20
 
-.venv/Scripts/python.exe scripts/mongo.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/mongo.py" --env dev \
   --collection logs --aggregate '[{"$group": {"_id": "$level", "n": {"$sum": 1}}}]'
 
-.venv/Scripts/python.exe scripts/mongo.py --project hexincloud --env dev \
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/mongo.py" --env dev \
   --collection logs --update '{"filter": {"_id": "x"}, "update": {"$set": {"a": 1}}}'
 ```
 
@@ -340,7 +351,7 @@ DEV_MONGO_URI
 
 ## 七、坑库
 
-`pitfalls.md` 只追加，不删除。每条四段：
+坑库在共享的 `<assets>/pitfalls.md`（即 `<仓库>/.data-tools/pitfalls.md`），随业务仓库 git 提交，只追加，不删除。每条四段：
 
 ```markdown
 ### P1 建单前必须先取 stageToken
@@ -361,17 +372,64 @@ DEV_MONGO_URI
 
 ## 八、配置与路径
 
-**工具包**
+### 项目识别与路径
+
+项目身份由当前业务仓库的 git remote 归一化得到（`host/path`，去协议、账号、端口和末尾 `.git`，转小写），与磁盘位置无关：
+
+| remote | 项目 key |
+| --- | --- |
+| `https://github.com/Foo/Bar.git` | `github.com/foo/bar` |
+| `git@github.com:Foo/Bar.git` | `github.com/foo/bar` |
+| `ssh://git@git.example.com:2222/team/hexincloud.git` | `git.example.com/team/hexincloud` |
+
+优先级：`--project <key>` > 环境变量 `DATA_TOOLS_PROJECT_KEY` > git 自动识别。自动识别优先用 `origin`，没有 `origin` 时只有一个 remote 就用它；多个 remote 且没有 `origin`、不在 git 仓库、remote 是本地路径或 `file://`、remote 地址不合法时都会报错并提示补网络 remote 或显式指定项目。显式值也支持单段 key（如 `demo`），此时共享资产仍是当前仓库根的 `.data-tools/`，私有目录是 `~/.data-tools/projects/<显式值>/`。
+
+工作副本 id 默认是 `<仓库目录名>-<哈希>`：取仓库根目录名（非法字符替换为 `_`）加上解析后的仓库绝对路径 SHA-1 前 8 位。同一目录固定，同项目不同 clone 得到不同 id；`DATA_TOOLS_WORKSPACE` 可显式覆盖（必须是单段目录名）。
+
+所有命令在业务仓库根或其任意子目录运行，解析出四个路径：
+
+| 概念 | 占位符 | 路径 | 用途 |
+|---|---|---|---|
+| 仓库根 | `<root>` | 当前 git checkout 根 | 业务仓库 |
+| 项目资产 | `<assets>` | `<root>/.data-tools/` | 共享规则、脚本、模板；提交进业务仓库 git |
+| 项目私有 | `<local>` | `~/.data-tools/projects/<key>/` | `personal.yaml`、`.env`、`.token.json`；不进任何 git |
+| 工作副本 | `<workspace>` | `<local>/workspaces/<工作副本id>/` | 台账、状态、报告、浏览器运行产物；不进任何 git |
+
+排障时运行：
+
+```bash
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" show --json
+```
+
+输出类似：
+
+```json
+{
+  "key": "git.example.com/team/hexincloud",
+  "root": "D:/project/hexincloud",
+  "assets": "D:/project/hexincloud/.data-tools",
+  "local": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud",
+  "workspace": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud/workspaces/hexincloud-3f9a1c",
+  "assets_exists": true
+}
+```
+
+`assets_exists: false` 表示当前仓库还没有 `.data-tools/`，可以让 `adapter-bootstrap` 创建骨架。每次解析会把 `(项目 key, 仓库根)` 自动登记到 `~/.data-tools/repos.yaml`，供报告采集等跨仓库场景使用。
+
+数据归属原则：读共享配置/脚本用 `<assets>`；读个人值/密钥用 `<local>`；写运行产物用 `<workspace>`；写个人配置用 `<local>`；写共享知识用 `<assets>`，由用户提交进业务仓库 git。`<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`。
+
+**工具包与环境变量**
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DATA_TOOLS_DIR` | `~/.data-tools/config.yaml` 的 `tools_dir` | 技能定位执行入口 |
-| `DATA_TOOLS_HOME` | 项目内 `.data-tools/`，没有则 `%USERPROFILE%\.data-tools` | 适配层、台账、坑库、凭据 |
+| `DATA_TOOLS_DIR` | `~/.data-tools/config.yaml` 的 `tools_dir` | 工具目录；技能定位执行入口 |
+| `DATA_TOOLS_HOME` | `%USERPROFILE%\.data-tools` | 本机私有根，放 `config.yaml`、`repos.yaml`、`projects/<key>/`。只覆盖这个根，不再用于查找仓库内 `.data-tools/`；不能指向或落在当前仓库的 `.data-tools/` 内 |
+| `DATA_TOOLS_PROJECT_KEY` | 无（从当前仓库 git remote 自动识别） | 显式覆盖项目 key，等价于 `--project <key>` |
+| `DATA_TOOLS_WORKSPACE` | `<仓库目录名>-<哈希>` | 显式覆盖工作副本 id，用作运行数据目录名，必须是合法的单段目录名 |
 
-`<DATA_HOME>` 按顺序解析：`DATA_TOOLS_HOME` > 从当前目录向上找到的最近一个
-`.data-tools/` > `%USERPROFILE%\.data-tools`。在业务仓库里默认用仓库自己的
-`.data-tools/`，所以团队规则和坑库默认在本机；按策略不提交业务仓库 git，
-团队共享通过内网制品库或共享目录分发。设置了 `DATA_TOOLS_HOME` 则以它为准。
+`setup.ps1` 会把工具目录写入 `config.yaml` 的 `tools_dir`。仓库换位置后重跑一次 `setup.ps1`，或者设置 `DATA_TOOLS_DIR`。设置了 `DATA_TOOLS_HOME` 时本机私有根和其中的 `config.yaml` 以它为准。
+
+DSH 等沙箱只允许写工作区时，可把 `DATA_TOOLS_HOME` 指到仓库内独立的本地目录（例如 `<仓库>/.data-tools-local`，由你自行忽略、不进 git），目录结构不变；**不能指向 `<仓库>/.data-tools/`**，解析器会直接报错。
 
 **旧工具（`hexin-db-tools/`、`hexin-data-gen/`、`hexin-e2e/`）**
 
@@ -382,9 +440,6 @@ DEV_MONGO_URI
 | `HEXIN_SKILL_SCRIPTS` | `$HEXIN_REPO\dev-overlay\...\scripts` | 飞书台账脚本 |
 | `PW_PROFILE` | `..\pw-profile` | 浏览器登录态 |
 
-`setup.ps1` 会把仓库路径写进 `config.yaml`。仓库换位置后重跑一次 `setup.ps1`，
-或者设置 `DATA_TOOLS_DIR`。
-
 ## 九、常见问题（安装与接入）
 
 **技能装好了但列表里没有**
@@ -393,24 +448,30 @@ Claude Code 的插件内容在启动时加载。装完或更新后重启一次�
 仍然没有时检查 `%USERPROFILE%\.claude\plugins\installed_plugins.json` 里有没有
 `data-tools@data-tools`，以及 `cache\data-tools\data-tools\<版本>\` 目录是否存在。
 
-DSH 没有插件市场，走 `install.ps1 -Target dsh` 直接写 `%USERPROFILE%\.dsh\skills\`，
-装完新开会话就生效。列表里没有时确认文件落在 `<技能名>\SKILL.md`，不要多套一层目录。
+用 `install.ps1` 全局安装的入口写在用户目录：Claude `~/.claude/skills/`、DSH `~/.dsh/skills/`、Cursor `~/.cursor/skills/`，Codex 写 `~/.codex/AGENTS.md` 的 `data-tools` 标记块。重新运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>\install.ps1 -Target all -Scope global
+```
+
+DSH 没有插件市场，`install.ps1 -Target dsh -Scope global` 直接写 `%USERPROFILE%\.dsh\skills\`，装完新开会话就生效。列表里没有时确认文件落在 `<技能名>\SKILL.md`，不要多套一层目录。
 
 **DSH 里造数写台账报「访问被拒绝」**
 
-DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录。个人/全局模式下
-`<DATA_HOME>` 是 `~/.data-tools`，在工作区外；把 `DATA_TOOLS_HOME` 指到工作区内
-（如 `<仓库>/.data-tools`），或让会话用完全访问权限。团队模式的数据目录本来就在
-业务仓库内（但不进 git），不受影响。只读查询不受影响。
+DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录，而本机私有根 `~/.data-tools` 在工作区外。把 `DATA_TOOLS_HOME` 指到仓库内独立的本地目录（如 `<仓库>/.data-tools-local`，自行忽略、不进 git），或让会话用完全访问权限。不能指向 `<仓库>/.data-tools/`——那是提交进 git 的共享资产目录，解析器会拒绝。只读查询不受影响。
+
+**提示不在 git 仓库 / 没有可用 remote / remote 不合法**
+
+项目 key 由当前仓库的 git remote 自动识别。在业务仓库目录里运行命令，或给仓库添加网络 remote（`git remote add origin <url>`）；临时也可用 `--project <key>` 或环境变量 `DATA_TOOLS_PROJECT_KEY` 显式指定。remote 是本地路径、`file://` 或含非法字符时也会报错，不会拿目录名兜底。
 
 **改了技能规则但不生效**
 
-同上，重启后才会读到新内容。
+重启后才会读到新内容。全局入口由 `install.ps1` 渲染，更新工具后重跑一次即可刷新。
 
 **提示 No module named 'xxx'**
 
-先跑一次 `setup.ps1`，或手动 `pip install -r requirements.txt`。
-插件缓存里没有虚拟环境，依赖装在 clone 下来的仓库里。
+先跑一次工具目录的 `setup.ps1`，或手动 `pip install -r requirements.txt`。
+插件缓存里没有虚拟环境，依赖装在 clone 下来的工具仓库里。
 
 **提示找不到工具目录**
 
@@ -418,15 +479,15 @@ DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录。个人/�
 
 **提示缺少个人配置**
 
-运行 `data-tools/scripts/config.py --project <项目ID> check`，按提示运行 `project-setup` 生成 `personal.yaml` 与 `.env`；不要修改共享 yaml。
+运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" check`，按提示运行 `project-setup` 生成 `<local>/personal.yaml` 与 `<local>/.env`；不要修改共享 yaml。
 
 **业务接口报 token 无效**
 
-项目内模式删掉 `.data-tools/projects/<项目ID>/.token.json` 后重跑；旧工具模式删 `hexin-data-gen\.token.json`。会重新登录。
+删掉 `~/.data-tools/projects/<key>/.token.json` 后重跑；旧工具模式删 `hexin-data-gen\.token.json`。会重新登录。
 
 **返回「未定义变量 X」**
 
-适配层里用了 `${X}`，但同目录 `.env` 没有 `X`。补上或改正名字。
+`<assets>/adapter.yaml` 等共享文件里用了 `${X}`，但 `<local>/.env` 或 `<local>/personal.yaml` 没有 `X`。补上或改正名字。
 
 **返回「含非字符串键」**
 
@@ -438,7 +499,7 @@ YAML 把 `no` / `yes` / `on` / `off` 解析成了布尔。给键加引号，写�
 
 **数据库连不上**
 
-`db-access` 用的是项目目录下的 `.env`，需要 `DEV_HOST` / `DEV_PORT` /
+`db-access` 用的是 `<local>/.env`，需要 `DEV_HOST` / `DEV_PORT` /
 `DEV_USER` / `DEV_PASSWORD`（对应环境是 TEST_ / PROD_）。这些跟
 `hexin-db-tools/.env` 是两套文件，不会自动同步。
 
@@ -465,10 +526,10 @@ YAML 把 `no` / `yes` / `on` / `off` 解析成了布尔。给键加引号，写�
 
 ### 生成前会问什么
 
-1. **项目**：你说了就用；没说就按当前工作目录匹配；对不上或命中多个会问，不猜
+1. **项目**：默认由当前仓库 git remote 自动识别；你明确指定了其他项目时用 `--project <key>`；不在仓库内或无法确定时会问，不猜
 2. **受众**：直属领导（默认）/ 更高层 / 自己留痕 / 团队共享。选择记在
-   `reports/<项目ID>/.audience`，下次直接回车沿用
-3. **角色**（述职必问）：开发 / 测试 / 产品 / 其他。记在 `reports/<项目ID>/.role`，
+   `<workspace>/reports/.audience`，下次直接回车沿用
+3. **角色**（述职必问）：开发 / 测试 / 产品 / 其他。记在 `<workspace>/reports/.role`，
    当次口头指定优先于记忆值
 4. **补充**：先报数据（几个提交、几个任务、几个 Bug），再问「有什么没体现在提交和工单里的」
 
@@ -485,11 +546,13 @@ YAML 把 `no` / `yes` / `on` / `off` 解析成了布尔。给键加引号，写�
 
 ### 配置
 
-`<DATA_HOME>/projects/<项目ID>/report.yaml`：
+共享配置在 `<assets>/report.yaml`（即 `<仓库>/.data-tools/report.yaml`，提交进业务仓库 git）：
 
 ```yaml
 git:
-  repos: ${REPORT_REPOS}
+  repos:
+    - git.example.com/team/hexincloud
+    - git.example.com/team/admin-web
   authors: ${GIT_AUTHORS}
 zentao:
   api: auto          # auto | v1 | v2，当前实现 v2
@@ -501,31 +564,36 @@ zentao:
   authors: ${ZENTAO_AUTHORS}
 ```
 
-`REPORT_REPOS`、`GIT_AUTHORS`、`ZENTAO_ACCOUNT`、`ZENTAO_AUTHORS` 在本机 `personal.yaml`；`ZENTAO_PASSWORD` 在 `.env`，与适配层共用。禅道 token 缓存在 `~/.zentao-token.json`，登录一次后复用。
+`git.repos` 写项目 key（其他仓库 `project.py show --json` 的 `key`，或等价 remote URL），不写本机绝对路径。运行时通过 `~/.data-tools/repos.yaml` 把 key 解析成本机仓库路径：当前项目优先用当前仓库根，其他仓库取本机登记的第一个仍存在的路径；解析不到会告警是哪个 key，先 clone 对应仓库并在其中运行一次任意命令完成登记后重试。
+
+`GIT_AUTHORS`、`ZENTAO_ACCOUNT`、`ZENTAO_AUTHORS` 在 `<local>/personal.yaml`；`ZENTAO_PASSWORD` 在 `<local>/.env`，与适配层共用。禅道 token 缓存在 `<local>/.token.json`，登录一次后复用。
 
 ### 报告存在哪
 
 ```
-<DATA_HOME>/reports/<项目ID>/
+<workspace>/reports/
 ├── 2026-10-26-daily.md
 ├── 2026-W44-weekly.md
 ├── 2026-10-monthly.md
-└── 2026-Q3-review.pptx
+├── 2026-Q3-review.pptx
+├── .collect/          # 采集缓存
+├── .audience          # 上次受众选择
+└── .role              # 上次角色选择
 ```
 
-按周期命名，同一周期重跑直接覆盖。汇总数据临时放在同目录 `.collect/` 下。
+按周期命名，同一周期重跑直接覆盖。汇总数据临时放在同目录 `.collect/` 下。报告产物都在本机工作副本目录，不进任何 git。
 
 ### 输出 Word / PPT
 
 Markdown 是唯一内容源，Word 和 PPT 都从它渲染：
 
 ```bash
-.venv/Scripts/python.exe scripts/render.py --input <md> --format docx,pptx --out-dir <目录>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/render.py" --input <md> --format docx,pptx --out-dir <目录>
 ```
 
 ### 模板
 
-`<DATA_HOME>/templates/<项目ID>/<类型>.md`，只定义章节和提示语：
+`<assets>/templates/<类型>.md`（共享资产，随业务仓库提交），只定义章节和提示语：
 
 ```markdown
 ## 本周完成
@@ -542,24 +610,24 @@ Markdown 是唯一内容源，Word 和 PPT 都从它渲染：
 ### 数据缺失
 
 禅道连不上或未授权时，报告仍然生成，但开头会写「禅道数据缺失，本次仅基于代码提交」。
-某个仓库路径不存在时同样跳过并提示，不会静默少一块。
+`report.yaml` 里某个仓库 key 在本机找不到时给出明确告警并跳过，不会静默少一块；先 clone 对应仓库并在其中运行一次任意命令登记后重试。
 
 ## 十一、代码托管
 
-支持 GitHub、Gitee、GitLab。令牌放在项目 `.env` 里，工具只按键名读取，不会出现在命令行、日志或报告中。
+支持 GitHub、Gitee、GitLab。令牌放在 `<local>/.env` 里，工具只按键名读取，不会出现在命令行、日志或报告中。
 
 ### 配置
 
-`<DATA_HOME>/projects/<项目ID>/git_hosts.yaml`：
+共享配置在 `<assets>/git_hosts.yaml`（即 `<仓库>/.data-tools/git_hosts.yaml`，提交进业务仓库 git）：
 
 ```yaml
-user_tag: ${USER_TAG}         # 个人标识，在 personal.yaml
-repo_path: ${REPO_PATH}       # 本机仓库路径，在 personal.yaml
+user_tag: ${USER_TAG}         # 个人标识，在 <local>/personal.yaml
+# repo_path 可选；缺省或为空时使用当前仓库根。不要写 ${REPO_PATH} 或本机绝对路径
 host:
   kind: gitlab                # github | gitee | gitlab
   base_url: http://git.example.com   # GitHub、Gitee 可省略，使用平台默认地址
   project_path: group/demo    # GitLab 为 group/project；GitHub、Gitee 为 owner/repo
-  token_key: GITLAB_TOKEN_DEMO       # 对应项目 .env 中的键名
+  token_key: GITLAB_TOKEN_DEMO       # 对应 <local>/.env 中的键名
 branches:
   dev: dev
   test: test
@@ -571,29 +639,31 @@ rules:
     - vite.config.ts
 ```
 
-项目 `.env` 中填写令牌：
+`<local>/.env` 中填写令牌：
 
 ```dotenv
 GITLAB_TOKEN_DEMO=
 ```
 
-`set-user-tag` 只写 `personal.yaml`；共享 `git_hosts.yaml` 保持占位符。
+模板默认 `user_tag: ${USER_TAG}` 时，`set-user-tag` 把个人标识写进 `<local>/personal.yaml`，共享 `git_hosts.yaml` 保持占位符；如果共享文件里已经写了字面值，则更新共享文件。
 
 ### 常用命令
 
+命令在业务仓库根或其子目录运行，默认自动识别当前仓库项目；需要覆盖时才加 `--project <key>`。
+
 ```bash
-.venv/Scripts/python.exe scripts/git_host.py --project demo set-user-tag lsh
-.venv/Scripts/python.exe scripts/git_host.py --project demo branch create --name feature/test/lsh/1234-描述 --target test
-.venv/Scripts/python.exe scripts/git_host.py --project demo commit -m "feat-1234: 描述
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" set-user-tag lsh
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" branch create --name feature/test/lsh/1234-描述 --target test
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" commit -m "feat-1234: 描述
 
 正文说明本次修改。"
-.venv/Scripts/python.exe scripts/git_host.py --project demo push --branch feature/test/lsh/1234-描述
-.venv/Scripts/python.exe scripts/git_host.py --project demo sync
-.venv/Scripts/python.exe scripts/git_host.py --project demo mr create --from feature/test/lsh/1234-描述 --to test --title "标题"
-.venv/Scripts/python.exe scripts/git_host.py --project demo merge --from feature/test/lsh/1234-描述 --to dev
-.venv/Scripts/python.exe scripts/git_host.py --project demo push --branch dev
-.venv/Scripts/python.exe scripts/git_host.py --project demo verify-flow --prod-branch prod --test-branch feature/test/lsh/1234-描述 --target dev
-.venv/Scripts/python.exe scripts/git_host.py --project demo hotfix sync --fix-branch feature/prod/lsh/1234-热修 --task 1234
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" push --branch feature/test/lsh/1234-描述
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" sync
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" mr create --from feature/test/lsh/1234-描述 --to test --title "标题"
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" merge --from feature/test/lsh/1234-描述 --to dev
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" push --branch dev
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" verify-flow --prod-branch prod --test-branch feature/test/lsh/1234-描述 --target dev
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/git_host.py" hotfix sync --fix-branch feature/prod/lsh/1234-热修 --task 1234
 ```
 
 `branch create` 省略 `--target` 时使用 `rules.default_branch_target`，未配置按 `test`。
@@ -647,129 +717,128 @@ GITLAB_TOKEN_DEMO=
 
 遇到 MR 冲突或 cherry-pick 冲突，工具会停止并列出冲突文件，不会自动解决（cherry-pick 冲突会中止；`sync`、`merge` 冲突则保留现场）。
 
-## 十二、团队项目接入（本机安装，不进业务仓库 git）
+## 十二、项目资产、本机私有数据与迁移
 
-把整套工具同步到业务仓库的本机副本，但 `data-tools/`、`.data-tools/` 和生成的技能入口都不会进入业务仓库 git。业务仓库只保留业务代码；个人全局安装方式仍然有效，两种方式互不影响。
+共享项目知识提交进业务仓库 git，个人配置、密钥与运行产物只留本机 `~/.data-tools/`，不进任何 git。工具只在本机全局装一份，不再复制进业务仓库。
 
-### 目录布局
-
-维护者在 LazyKing 仓库运行同步脚本：
-
-```bash
-python scripts/sync_project.py --project-dir C:\project\<业务仓库> --project-id <项目ID>
-```
-
-`--targets` 可选 `claude,cursor,dsh`，逗号分隔，默认三者都生成。codex 只能写 `AGENTS.md`，无法局部忽略，因此团队模式不生成。
-不加 `--project-id` 时仍会创建 `.data-tools/` 根目录并同步工具包，只跳过
-`.data-tools/projects/<项目ID>/` 的项目骨架。
-
-业务仓库本地会出现：
+### 项目资产与本机私有数据
 
 ```text
 <业务仓库>/
-├── data-tools/                        # 本机安装，不提交
-│   ├── skills/                        # 规则源
-│   ├── runtime/
-│   ├── scripts/
-│   ├── requirements.txt
-│   ├── bootstrap.ps1                  # 首次接入与环境检查
-│   ├── update.ps1                     # 版本检查与一键更新
-│   ├── README.md                      # 同事接入说明（模板渲染）
-│   ├── LICENSE
-│   ├── VERSION                        # 版本、源 commit、同步时间
-│   └── .venv/                         # 本机生成，不提交
-├── .claude/skills/                    # 生成的技能入口，不提交（仅 data-tools 技能目录）
-└── .data-tools/                       # 本机数据根，不提交
-    ├── config.yaml                    # default_project
-    ├── templates/<项目ID>/            # 报告模板（可选）
-    ├── reports/                       # 报告产物
-    └── projects/<项目ID>/
-        ├── adapter.yaml               # 业务规则
-        ├── pitfalls.md                # 坑库
-        ├── report.yaml                # 报告配置（可选，团队事实 + 占位符）
-        ├── git_hosts.yaml             # 代码托管配置（可选，团队事实 + 占位符）
-        ├── jenkins.yaml               # 发版配置（可选，团队事实 + 占位符）
-        ├── personal.example.yaml      # 个人键清单
-        ├── personal.yaml              # 本人个人值
-        ├── scripts/                   # impl 步骤代码、复杂业务模块
-        ├── .env.example               # 密钥键名模板
-        └── .env                       # 各人密钥
+└── .data-tools/                       # 共享资产：提交进业务仓库 git
+    ├── .gitignore                     # 兜底忽略 personal.yaml、.env、.token.json、ledger.csv、reports/
+    ├── adapter.yaml                   # 业务规则，${VAR} 占位
+    ├── pitfalls.md                    # 造数/接口坑库
+    ├── report.yaml                    # 报告配置：团队事实 + 项目 key 列表
+    ├── git_hosts.yaml                 # 代码托管配置：团队事实 + ${KEY}
+    ├── jenkins.yaml                   # Jenkins 模块映射：团队事实 + ${KEY}
+    ├── personal.example.yaml          # 个人键清单
+    ├── .env.example                   # 密钥键清单
+    ├── scripts/                       # impl 脚本、认证脚本、业务模块
+    ├── templates/                     # 报告模板
+    └── browser/                       # browser.yaml、flows/、controls.md、pitfalls.md
+
+~/.data-tools/                          # 本机私有根，可用 DATA_TOOLS_HOME 覆盖
+├── config.yaml                         # tools_dir 与 data_tools 更新设置
+├── .update-check.json                  # 更新检查缓存
+├── repos.yaml                          # 仓库注册表：项目 key → 本机仓库根路径
+└── projects/<项目key>/                 # 例：projects/github.com/owner/repo/
+    ├── personal.yaml                   # 个人非敏感值：同项目所有 clone 共用
+    ├── .env                            # 密码、令牌：同项目所有 clone 共用
+    ├── .token.json                     # 禅道等 token 缓存
+    └── workspaces/<工作副本id>/         # 运行产物：按 clone 隔离，例：hexincloud-3f9a1c/
+        ├── ledger.csv                  # 造数台账
+        ├── state.json                  # 造数/探针运行状态
+        ├── reports/                    # 报告产物与采集缓存
+        └── browser/
+            ├── profiles/<env>/         # Chrome 登录态/profile
+            ├── reports/                # 运行结果 JSON
+            ├── artifacts/              # 失败诊断包
+            ├── probes/                 # 探索快照
+            ├── traces/                 # trace 文件
+            └── state/                  # 断点续跑状态
 ```
 
-复杂业务的 impl 模块（如 `chain.py`、`hexin_client.py`）也放在 `projects/<项目ID>/scripts/`，只在本机使用；团队共享通过内网制品库或共享目录分发，不要提交进业务仓库。B2D/B2C 已内置，不再依赖旧 `hexin-data-gen`/`hexin-db-tools`。
+使用约定：
 
-同步工具会把 `/data-tools/`、`/.data-tools/` 和生成的技能目录整体写进业务仓库 `.gitignore`。如果业务仓库之前已经提交过这些路径，同步工具会提示用 `git rm -r --cached` 移出版本库，本地文件保留。不要用 `git add -f` 绕过；团队共享走内网制品库或共享盘。
+- 共享文件只写团队事实与 `${KEY}` 占位符，不写密码、令牌、个人账号或本机绝对路径；AI 按技能直接写入 `<assets>/`，由你通过 `git-workflow` 提交并推送。
+- `<local>/personal.yaml`、`<local>/.env` 由 `project-setup` 生成；缺 `.env` 时从 `<assets>/.env.example` 复制，不覆盖已有 `.env`；不要修改共享 yaml 来放个人值。
+- `.data-tools/.gitignore` 兜底忽略 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`，不要用 `git add -f` 绕过。
+- 复杂业务的 impl 模块（如 `chain.py`、`hexin_client.py`）放 `<assets>/scripts/`，随业务仓库共享；凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
 
-### 同事第一次接入
+### 同项目多份 clone 并行
 
-1. 从团队内网制品库或共享盘拿到 `data-tools/`，放到业务仓库根目录（不要提交）
-2. 在仓库根目录运行：
+同一项目的两份 clone（如 `hexincloud` 和 `hexincloud-dev`）git remote 相同、项目 `key` 相同，因此：
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\data-tools\bootstrap.ps1
-   ```
+- 共用 `<local>/personal.yaml`、`<local>/.env`、`<local>/.token.json`：个人配置与凭据只维护一份。
+- 运行数据各自落在 `<local>/workspaces/<工作副本id>/`：台账、报告、状态互不覆盖。
+- 浏览器 profile、诊断包、断点都在各自的 `<workspace>/browser/`；两份 clone 同时跑浏览器测试不抢同一个 Chrome profile。
+- 工作副本 id 默认 `<仓库目录名>-<哈希>`（解析后的仓库绝对路径 SHA-1 前 8 位），同一目录固定；可用 `DATA_TOOLS_WORKSPACE` 显式指定单段目录名。
+- 迁移旧布局时，第二份 clone 会沿用第一份的项目级个人配置；已有 `personal.yaml`/`.env` 时按「补缺失键、已有键以目标为准」合并，不覆盖。它自己的台账、报告与浏览器运行产物搬到它自己的工作副本目录。
 
-   脚本检查 Python 3.11+，创建 `data-tools/.venv`、升级 pip、安装
-   `requirements.txt`。幂等：`.venv` 已存在时只补装依赖。需要同时创建项目目录时
-   加 `-ProjectId <项目ID>`。
+### 从旧布局迁移
 
-3. 打开 AI 工具，新开会话，说「初始化个人配置」，按 `project-setup` 的提示生成 `personal.yaml` 与 `.env`
-4. 直接说「造 100 张提货单」
+旧布局（仓库内 `data-tools/` 工具副本、`.data-tools/projects/<旧项目ID>/`、生成的技能入口、`.data-tools/browser/` 与 `reports/`、`~/.data-tools/projects/<旧项目ID>/` 等）用一次性迁移工具转到新布局，不丢配置、台账和历史数据：
 
-`data-tools/`、`.data-tools/`、生成的技能入口都不提交；`personal.yaml` 与 `.env` 只留本机。团队共享 yaml 不要写个人值。
-
-技能每次启动会先做环境检查：解释器优先用 `data-tools/.venv`，没有 venv 但有
-Python 3.11+ 时提示运行 `bootstrap.ps1`；同时用 `update.ps1 -CheckOnly -Quiet`
-顺带看一眼版本。有新版本时会先问是否现在更新，确认后才运行 `update.ps1`；
-拒绝则继续本次会话，不再追问。
-
-### 更新
-
-在业务仓库根目录运行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\data-tools\update.ps1
+```bash
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/migrate_project.py" --project-dir C:\project\<业务仓库> --dry-run
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/migrate_project.py" --project-dir C:\project\<业务仓库>
 ```
 
-更新会重新运行同步脚本：刷新本机的 `data-tools/`（含 `README.md`、`LICENSE`、`VERSION`），
-重新生成已启用的技能入口（`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/`
-中实际存在的那几种），并刷新业务仓库 `.gitignore` 的 `# data-tools:begin` 块。
-`.data-tools/` 里已有的项目数据不覆盖（缺 `.env.example` 时会补模板），也不会自动提交。
-更新只改本机副本；不需要提交任何 data-tools 变更。
+| 参数 | 说明 |
+|---|---|
+| `--project-dir` | 业务仓库路径，默认当前目录 |
+| `--project-key` | 没有可用 git remote 时显式指定新项目 key |
+| `--legacy-project-id` | 旧布局有多个项目 ID 目录时指定迁移哪一个，不猜 |
+| `--workspace` | 显式指定工作副本 id（也支持 `DATA_TOOLS_WORKSPACE`） |
+| `--dry-run` | 只打印计划，不搬文件、不改配置 |
 
-`-CheckOnly` 只检查不更新，有新版本时退出码为 10；`-Quiet` 配合它使用，
-没有新版本时不输出。更新源默认是 `https://github.com/liushih/LazyKing.git`，
-可以在 `.data-tools/config.yaml` 的 `data_tools.source` 改。同一段还可以设置：
+迁移工具会：
 
-- `update_check: false`：彻底关闭更新检查
-- `check_interval_hours`：成功检查的缓存时长，默认 24 小时
-- `failure_cooldown_minutes`：失败后的冷却时长，默认 15 分钟
+- 按新布局搬运三类文件：共享文件（`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/browser.yaml`、`browser/flows/`、`browser/controls.md`、`browser/pitfalls.md`）搬到 `<仓库>/.data-tools/`；个人文件（`personal.yaml`、`.env`、`.token.json`）搬到 `<local>`；台账、状态、报告与浏览器运行产物搬到 `<workspace>`。
+- 绝不覆盖已有目标：目标不存在则移动；内容一致则删旧文件；内容不同且无法合并的另存到 `<workspace>/.migrated/` 并提示人工确认；个人文件（`personal.yaml`、`.env`）按「补缺失键、已有键以目标为准」合并并列出差异键。
+- 把旧 `report.yaml` 的 `${REPORT_REPOS}` 或本机字面路径按各路径的 git remote 转成项目 key；无法转换的保留并告警；清理个人配置里的 `REPORT_REPOS`、`REPO_PATH`，并删除旧 `git_hosts.yaml` 的 `repo_path` 行。
+- 旧 `.data-tools/config.yaml` 的 `default_project` 丢弃；其中的 `data_tools` 更新设置并入 `~/.data-tools/config.yaml`（已有值不覆盖），然后删除旧配置。
+- 补 `<仓库>/.data-tools/.gitignore` 保险文件，必要时重建 `personal.example.yaml`。
+- 清理 `<仓库>/data-tools/` 工具副本、生成的技能入口（`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/`、`AGENTS.md` 的 data-tools 块）和 `.gitignore` 的 `# data-tools:begin` 块；旧路径若曾被 git 跟踪，会提示用 `git rm -r --cached` 移出后提交。
+- 对即将落入共享目录的文件做提交前安全检查（个人字面值、绝对路径、未声明变量、敏感信息模式）。有风险项时仍完成搬运，但逐条打印并返回退出码 3，**不给出提交指引**，处理干净后再提交；没有风险项才打印下一步提交提示。
+- 不自动 `git add`/`commit`/`push`；默认移动文件，建议先 `--dry-run`。幂等：迁移过的仓库再跑只报告无需处理。
+- 旧全局布局里不按项目分目录的公共浏览器目录（`~/.data-tools/browser/reports|artifacts|probes|traces` 等）不猜归属、不搬不删，只提示仍留在原位。
+
+退出码：0 成功（含无需处理），2 参数或环境错误，3 共享文件存在风险项。
+
+### 全局安装与更新
+
+四种 AI 工具的全局入口与安装参数见 [README](../README.md#全局安装支持的四种-ai-工具)。要点：
+
+- `install.ps1 -Target all -Scope global`：`all` 探测本机已配置的 AI 工具（`~/.claude`、`~/.dsh`、`~/.cursor`、`~/.codex` 是否存在），只安装探测到的；一个都没探测到时打印可选项并正常退出。显式 `-Target claude,dsh,cursor,codex` 照常安装。`-Scope` 只支持 `global`，不再有项目级入口。
+- 入口：Claude/DSH/Cursor 写 `~/.<tool>/skills/<技能>/SKILL.md`，Codex 写 `~/.codex/AGENTS.md` 的 `data-tools` 标记块；`install.ps1 -Target all -Remove` 删除生成文件与块。
+- 渲染入口时把 `<TOOLS_DIR>` 替换成实际工具目录；Claude 插件市场与 Codex 块读源 `skills/`，保留占位符时按 `DATA_TOOLS_DIR` > `~/.data-tools/config.yaml` 的 `tools_dir` 解析，不向上查找 `data-tools/`。
+- `bootstrap.ps1` 只做全局工具目录环境检查/引导：`-CheckOnly` 退出码 0 表示 `.venv` 存在、1 表示没找到 Python 3.11+、2 表示有 Python 但没 `.venv`；不再接受 `-ProjectId`，不创建项目目录。
+- `update.ps1`（在 `<TOOLS_DIR>` 下运行）：工具自更新——`git pull --ff-only`、补装依赖、刷新全局技能入口，不触碰任何业务仓库，也不提交业务仓库文件。`-CheckOnly` 只检查，有新版本退出码 10；`-Quiet` 无新版本时不输出。
+- 更新设置读 `~/.data-tools/config.yaml` 的 `data_tools` 段：`source`（默认 `https://github.com/liushih/LazyKing.git`）、`update_check`、`check_interval_hours`（默认 24）、`failure_cooldown_minutes`（默认 15）；检查缓存在 `~/.data-tools/.update-check.json`。本地版本读工具目录 `.claude-plugin/plugin.json`。
 
 ### 常见问题
 
 **提示「未找到 Python 3.11 或更高版本」**
 
-bootstrap 和 update 都会先找 Python。到 <https://www.python.org/downloads/> 安装
-Python 3.11+，安装时勾选 **Add python.exe to PATH**，然后重跑脚本。脚本不会代装，
-也不修改系统 PATH。
+bootstrap 和 update 都会先找 Python。到 <https://www.python.org/downloads/> 安装 Python 3.11+，安装时勾选 **Add python.exe to PATH**，然后重跑脚本。脚本不会代装，也不修改系统 PATH。
 
-**`data-tools` 已被 git 跟踪，更新被拒绝**
+**旧业务仓库曾提交过 `data-tools/` 或技能入口**
 
-`update.ps1` 会先检查 `data-tools/` 是否还在 git 索引里。如果旧版本曾经提交过，
-先运行 `git rm -r --cached -- data-tools` 并提交这次删除（本地文件会保留），
-再重新运行更新。按新策略，`data-tools/`、`.data-tools/` 和生成的技能入口都不进业务仓库 git。
+先运行 `migrate_project.py` 完成迁移；如果迁移工具提示旧 `data-tools/` 或生成入口仍被 git 跟踪，再按提示执行 `git rm -r --cached -- <路径>` 并提交这次删除（本地文件保留）。不要用 `git add -f` 绕过。
 
 **更新时提示「克隆更新源失败」**
 
-更新需要访问配置的 `source` 仓库。检查网络、代理和 Git 凭据后重试；
-检查失败后会按 `failure_cooldown_minutes`（默认 15 分钟）冷却，之后自动重试，
-不会每次技能启动都卡在网络上。想彻底关闭检查，在 `.data-tools/config.yaml` 的
-`data_tools` 段设置 `update_check: false`。用本地路径或内网镜像时，改
-`.data-tools/config.yaml` 的 `data_tools.source`。
+更新需要访问配置的 `source` 仓库。检查网络、代理和 Git 凭据后重试；检查失败后会按 `failure_cooldown_minutes` 冷却，不会每次技能启动都卡在网络上。想彻底关闭检查，在 `~/.data-tools/config.yaml` 的 `data_tools` 段设置 `update_check: false`；用本地路径或内网镜像时改 `data_tools.source`。
 
-**`data-tools/.venv` 存在但 Python 不可用**
+**`<TOOLS_DIR>/.venv` 存在但 Python 不可用**
 
-bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创建虚拟环境。
+bootstrap 会提示删除或重命名 `.venv` 后重跑，重新创建虚拟环境。
+
+**提示「DATA_TOOLS_HOME 不能指向仓库的 .data-tools/」**
+
+把 `DATA_TOOLS_HOME` 改到仓库外，或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`，自行忽略、不进 git）；不要指向提交进 git 的共享资产目录。
 
 ## 十三、浏览器测试
 
@@ -777,12 +846,12 @@ bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创�
 
 ### 接入一个项目
 
-1. **确认环境**：本机装了 Chrome 和 Python 3.11+，已按「团队项目接入」或「快速开始」装好 data-tools。
-2. **配置前端地址和登录**：在 `.data-tools/projects/<项目ID>/browser/browser.yaml` 里写各环境的前端根地址（不是接口地址）、登录步骤和登录成功的判断，模板见 `skills/_TEMPLATE/browser.example.yaml`。地址写团队实际值或 `${变量}`，账号与密码写 `${变量}`。
-3. **填变量**：前端根地址直接在 `browser.yaml` 写团队地址；登录账号写 `personal.yaml`，密码写 `.env`。新增键时按是否密钥更新 `personal.example.yaml` 或 `.env.example`。
-4. **检查**：运行 `browser.py doctor --project <项目ID>`，确认 Chrome、依赖、配置和变量都齐全。
-5. **生成第一个流程**：对 AI 说「测一下 XX 页面」。没有现成流程时，AI 会先用 `probe` 看一遍页面，再把入口、步骤、断言写成 `browser/flows/<名称>.yaml`，并跑到通过。
-6. **只留本机**：流程写完不加入 git，截图、诊断包、浏览器 profile 在 `.data-tools/browser/` 也不会加入。`data-tools/`、`.data-tools/` 和生成的技能入口按策略整体不进业务仓库 git；团队共享通过内网制品库或共享目录分发。
+1. **确认环境**：本机装了 Chrome 和 Python 3.11+，已按「快速开始」全局装好 LazyKing 和技能入口。
+2. **配置前端地址和登录**：在共享的 `<assets>/browser/browser.yaml`（即 `<仓库>/.data-tools/browser/browser.yaml`）里写各环境的前端根地址（不是接口地址）、登录步骤和登录成功的判断，模板见 `skills/_TEMPLATE/browser.example.yaml`。地址写团队实际值或 `${变量}`，账号与密码写 `${变量}`。
+3. **填变量**：前端根地址直接在 `browser.yaml` 写团队地址；登录账号写 `<local>/personal.yaml`，密码写 `<local>/.env`。新增键时按是否密钥更新共享的 `<assets>/personal.example.yaml` 或 `<assets>/.env.example`。
+4. **检查**：运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" doctor`，确认 Chrome、依赖、配置和变量都齐全（默认自动识别当前仓库项目，需要覆盖时才加 `--project <key>`）。
+5. **生成第一个流程**：对 AI 说「测一下 XX 页面」。没有现成流程时，AI 会先用 `probe` 看一遍页面，再把入口、步骤、断言写成 `<assets>/browser/flows/<名称>.yaml`，并跑到通过。
+6. **共享与私有分开**：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md` 和 `<assets>/scripts/` 下的 impl 是共享资产，随业务仓库 git 提交；截图、诊断包、浏览器 profile、断点与运行结果只在本机 `<workspace>/browser/`，不进任何 git。
 
 ### 日常使用
 
@@ -798,9 +867,11 @@ bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创�
 也可以自己用命令：
 
 ```bash
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" list --project <项目ID>
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" run --project <项目ID> --flow <名称> --var order_no=<单号>
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" list
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" run --flow <名称> --var order_no=<单号>
 ```
+
+需要显式覆盖项目时可在子命令后加 `--project <key>`；默认自动识别当前仓库。
 
 | 选项 | 说明 |
 |---|---|
@@ -811,9 +882,9 @@ bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创�
 | `--profile 路径` | 换一个浏览器 profile，用于强制重新登录 |
 | `--resume` | 从上次失败的步骤之后继续，不必从头重跑；流程文件、输入或环境变化时自动从头开始 |
 
-其余命令：`doctor` 检查环境，`probe --url <页面>` 探索一个新页面，`stop` 关闭后台常驻浏览器，`clean` 清理运行产物与浏览器缓存。登录状态保存在固定的 profile 里，第二次起不用重新登录。
+其余命令：`doctor` 检查环境，`probe --url <页面>` 探索一个新页面，`stop` 关闭后台常驻浏览器，`clean` 清理运行产物与浏览器缓存。登录状态保存在 `<workspace>/browser/profiles/<env>`（`browser.yaml` 的 `defaults.profile` 可覆盖），第二次起不用重新登录；同项目不同 clone 的 profile 互相独立。
 
-运行产物不用手动收拾：报告保留最近 20 份，诊断包和探索快照各保留 10 份、最多 7 天；`--trace` 只在失败时随诊断包保留。每次测试开始时会自动清理旧产物，同一流程通过时还会立即删掉它之前的失败诊断包和断点。测试做完、不再需要诊断时运行 `browser.py clean --project <项目ID>`，会清空全部诊断包、探索快照、trace 和断点，并删除 Chrome 的缓存目录（登录态保留）；加 `--all` 清理本机所有 profile。
+运行产物不用手动收拾：报告保留最近 20 份，诊断包和探索快照各保留 10 份、最多 7 天；`--trace` 只在失败时随诊断包保留。每次测试开始时会自动清理旧产物，同一流程通过时还会立即删掉它之前的失败诊断包和断点。测试做完、不再需要诊断时运行 `browser.py clean`，会清空当前工作副本的诊断包、探索快照、trace 和断点，并删除 Chrome 的缓存目录（登录态保留）；加 `--all` 清理本机所有工作副本的 profile 缓存。`stop --all` / `clean --all` 会枚举本机所有项目的 workspace。
 
 ### 显示检查（字段完整性与截断）
 
@@ -852,13 +923,13 @@ bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创�
 
 ### 流程失败了怎么办
 
-失败时会在 `.data-tools/browser/artifacts/` 生成诊断包，里面有失败步骤、截图和页面信息；对 AI 说「看下刚才为什么失败」即可。原来能过、突然稳定失败时，先确认被测前端是不是刚发布了新版本。
+失败时会在 `<workspace>/browser/artifacts/` 生成诊断包，里面有失败步骤、截图和页面信息；对 AI 说「看下刚才为什么失败」即可。原来能过、突然稳定失败时，先确认被测前端是不是刚发布了新版本。
 
 ### 常见问题
 
 - **提示「请关闭占用该 profile 的 Chrome」**：另一个 Chrome 在用同一个 profile（不是工具自己的常驻浏览器）。关掉它，或加 `--profile` 换一个目录。
-- **提示「流程引用了未定义的变量」**：流程里的 `${变量}` 没有来源。在 `personal.yaml`、`.env`、`browser.yaml` 的环境里补上，或用 `--var` 传入。
-- **`doctor` 提示 Playwright 未安装**：重跑 `data-tools/bootstrap.ps1` 补装依赖。
+- **提示「流程引用了未定义的变量」**：流程里的 `${变量}` 没有来源。在 `<local>/personal.yaml`、`<local>/.env`、`browser.yaml` 的环境里补上，或用 `--var` 传入。
+- **`doctor` 提示 Playwright 未安装**：重跑 `<TOOLS_DIR>/bootstrap.ps1` 补装依赖。
 - **`doctor` 提示找不到 Chrome**：本机需要自己安装 Chrome，bootstrap 不会装它。
 
 流程文件的完整写法见 `skills/_references/browser-flow-contract.md`。
@@ -874,16 +945,16 @@ bootstrap 会提示删除或重命名 `data-tools/.venv` 后重跑，重新创�
 第一次说「发版」时，AI 会依次问：
 
 1. **Jenkins 地址**。
-2. **账号**：默认拿你的 git 用户标识问你「是不是这个」，确认后写入本机 `personal.yaml`。
-3. **token**：不要发在对话里。在 Jenkins 个人设置里单独生成一个可随时吊销的 API token，然后在自己的终端运行 `config.py --project <项目ID> set-secret JENKINS_TOKEN`。
+2. **账号**：默认拿你的 git 用户标识问你「是不是这个」，确认后写入本机 `<local>/personal.yaml` 的 `JENKINS_USER`。
+3. **token**：不要发在对话里。在 Jenkins 个人设置里单独生成一个可随时吊销的 API token，然后在自己的终端运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/config.py" set-secret JENKINS_TOKEN`。
 
-token 只写进本机 `.env` 的 `JENKINS_TOKEN`，不经过对话、不写进命令行，也不会在回复里复述。共享 `jenkins.yaml` 只有地址与 `${JENKINS_USER}` 占位符；账号在本机 `personal.yaml`。
+token 只写进 `<local>/.env` 的 `JENKINS_TOKEN`，不经过对话、不写进命令行，也不会在回复里复述。共享的 `<assets>/jenkins.yaml` 只有地址与 `${JENKINS_USER}` 占位符；账号在本机 `<local>/personal.yaml`。之后运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/jenkins.py" setup --base-url <地址> --user <账号>` 保存配置并验证（stdin 为空时复用 `<local>/.env` 里的 token）。
 
-接着 AI 用 `discover` 列出 Jenkins 上的任务和参数，和你一起把「目录 → 模块 → 任务」对应起来写进 `jenkins.yaml`。这一份只留本机，通过团队内网渠道分发；每人只需运行 `project-setup` 生成自己的 `personal.yaml`，并在 `.env` 里放自己的 token。
+接着 AI 用 `discover` 列出 Jenkins 上的任务和参数，和你一起把「目录 → 模块 → 任务」对应起来写进共享的 `<assets>/jenkins.yaml`，再按 `git-workflow` 提交进业务仓库。每人只需运行 `project-setup` 生成自己的 `<local>/personal.yaml`，并在 `<local>/.env` 里放自己的 token。
 
 ### `jenkins.yaml` 写法
 
-模板见 `skills/_TEMPLATE/jenkins.example.yaml`：
+共享文件 `<assets>/jenkins.yaml`，模板见 `skills/_TEMPLATE/jenkins.example.yaml`（只写团队事实与 `${KEY}` 占位符，随业务仓库 git 提交）：
 
 ```yaml
 jenkins:
@@ -907,7 +978,7 @@ modules:
 | `modules.*.params` | 构建参数，`{branch}` 替换为分支名；参数名须与任务定义一致 |
 | `build_timeout_minutes` | 等待单个构建完成的上限 |
 
-模块的书写顺序就是触发顺序。
+模块的书写顺序就是触发顺序。`jenkins.py modules` 的 `--repo` 可省略，缺省用当前仓库根；命令默认自动识别当前仓库项目，需要覆盖时才加 `--project <key>`。
 
 ### 多个模块怎么构建
 

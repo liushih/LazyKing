@@ -11,7 +11,8 @@ from types import SimpleNamespace
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from runtime.config import ConfigError, data_home, substitute
+from runtime.config import ConfigError, substitute
+from runtime.project import Project
 
 from .apiwatch import ApiFailure, ApiWatch, ApiWatchConfig
 from .config import FlowDef, LoginConfig
@@ -268,7 +269,7 @@ def _perform(
     step: dict,
     variables: dict[str, str],
     aliases: dict[str, Any],
-    project_dir: Path,
+    project: Project,
     logger: Any,
     pacer: WatchController | None = None,
 ) -> Any | None:
@@ -292,12 +293,15 @@ def _perform(
             aliases[step["as"]] = row
         return row
     elif "impl" in step:
-        func = load_impl(str(step["impl"]), project_dir)
+        func = load_impl(str(step["impl"]), project.assets)
         ctx = SimpleNamespace(
             page=page,
             vars=variables,
-            project_dir=Path(project_dir),
-            data_home=data_home(),
+            project_dir=project.assets,
+            assets_dir=project.assets,
+            local_dir=project.local,
+            workspace_dir=project.workspace,
+            data_home=project.local,
             logger=logger,
             step=step,
             watch=ImplWatch(pacer, page),
@@ -432,7 +436,7 @@ def run_step(
     step: dict,
     variables: dict[str, str],
     aliases: dict[str, Any],
-    project_dir: Path,
+    project: Project,
     *,
     timeout_ms: int,
     logger: Any = None,
@@ -455,13 +459,13 @@ def run_step(
         if wait_response:
             predicate = _response_predicate(wait_response, any_status=watch is not None and watch.active)
             with page.expect_response(predicate, timeout=timeout_ms) as response_info:
-                target = _perform(page, step, variables, aliases, project_dir, logger, pacer)
+                target = _perform(page, step, variables, aliases, project, logger, pacer)
             response = response_info.value
             _log(logger, f"{step.get('name')}: response {response.status} {response.url}")
             if watch is not None and not (isinstance(wait_response, dict) and "status" in wait_response):
                 watch.verify(response)
         else:
-            target = _perform(page, step, variables, aliases, project_dir, logger, pacer)
+            target = _perform(page, step, variables, aliases, project, logger, pacer)
 
     _apply_waits(page, step, aliases, target, timeout_ms, watch)
     _apply_expects(page, step, aliases, timeout_ms, watch)
@@ -487,7 +491,7 @@ def run_flow(
     flow: FlowDef,
     env_name: str,
     variables: dict[str, str],
-    project_dir: Path,
+    project: Project,
     *,
     timeout_ms: int = 15000,
     logger: Any = None,
@@ -527,7 +531,7 @@ def run_flow(
                     step,
                     values,
                     aliases,
-                    Path(project_dir),
+                    project,
                     timeout_ms=step_timeout,
                     logger=logger,
                     watch=watch,
@@ -580,7 +584,7 @@ def ensure_login(
     login: LoginConfig,
     *,
     variables: dict[str, str],
-    project_dir: Path,
+    project: Project,
     timeout_ms: int = 15000,
     logger: Any = None,
     pacer: WatchController | None = None,
@@ -613,12 +617,15 @@ def ensure_login(
     if login.impl:
         if pacer is not None:
             pacer.pace("登录：自定义登录")
-        func = load_impl(login.impl, Path(project_dir))
+        func = load_impl(login.impl, project.assets)
         ctx = SimpleNamespace(
             page=page,
             vars=login_values,
-            project_dir=Path(project_dir),
-            data_home=data_home(),
+            project_dir=project.assets,
+            assets_dir=project.assets,
+            local_dir=project.local,
+            workspace_dir=project.workspace,
+            data_home=project.local,
             logger=logger,
             step={"impl": login.impl},
             watch=ImplWatch(pacer, page),
@@ -638,7 +645,7 @@ def ensure_login(
                     step,
                     login_values,
                     {},
-                    Path(project_dir),
+                    project,
                     timeout_ms=timeout_ms,
                     logger=logger,
                     pacer=pacer,

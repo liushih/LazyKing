@@ -136,14 +136,29 @@ def project_env(make_repo, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def browser_project(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    project = tmp_path / "projects" / "demo"
-    (project / "browser" / "flows").mkdir(parents=True)
-    (project / ".env").write_text(
+def project(tmp_path, monkeypatch):
+    from runtime.project import Project
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    root = tmp_path / "repo"
+    assets = root / ".data-tools"
+    local = home / "projects" / "demo"
+    workspace = local / "workspaces" / "ws"
+    (assets / "browser" / "flows").mkdir(parents=True)
+    (assets / "scripts").mkdir(parents=True)
+    local.mkdir(parents=True)
+    workspace.mkdir(parents=True)
+    (local / ".env").write_text(
         "WEB=http://localhost\nAPI=http://localhost/api\nUSER=admin\nPASS=secret\n",
         encoding="utf-8",
     )
-    (project / "browser" / "browser.yaml").write_text(DEFAULT_BROWSER_YAML, encoding="utf-8")
-    (project / "browser" / "flows" / "smoke.yaml").write_text(DEFAULT_FLOW_YAML, encoding="utf-8")
-    return project
+    (assets / "browser" / "browser.yaml").write_text(DEFAULT_BROWSER_YAML, encoding="utf-8")
+    (assets / "browser" / "flows" / "smoke.yaml").write_text(DEFAULT_FLOW_YAML, encoding="utf-8")
+    return Project(
+        key="demo",
+        root=root,
+        assets=assets,
+        local=local,
+        workspace=workspace,
+    )

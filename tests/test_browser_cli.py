@@ -11,6 +11,12 @@ from runtime.browser.flow import FlowResult, StepResult
 from scripts import browser as cli
 
 
+@pytest.fixture
+def cli_project(project, monkeypatch):
+    monkeypatch.setattr(cli, "resolve_project", lambda explicit=None: project)
+    return project
+
+
 def fake_config():
     return BrowserConfig(
         project="demo",
@@ -32,23 +38,22 @@ def test_help_runs_outside_pytest(tmp_path):
     assert out.returncode == 0, out.stderr
 
 
-def test_list_prints_flows(browser_project, capsys):
+def test_list_prints_flows(cli_project, capsys):
     assert cli.main(["list", "--project", "demo"]) == 0
     assert "smoke" in capsys.readouterr().out
 
 
-def test_missing_flow_returns_3(browser_project):
+def test_missing_flow_returns_3(cli_project):
     assert cli.main(["run", "--project", "demo", "--flow", "nope"]) == 3
 
 
-def test_config_error_returns_2(browser_project):
-    (browser_project / "browser" / "browser.yaml").write_text("version: 1\n", encoding="utf-8")
+def test_config_error_returns_2(cli_project):
+    (cli_project.assets / "browser" / "browser.yaml").write_text("version: 1\n", encoding="utf-8")
     assert cli.main(["run", "--project", "demo", "--flow", "smoke"]) == 2
 
 
-def test_doctor_missing_config_returns_2(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    (tmp_path / "projects" / "demo").mkdir(parents=True)
+def test_doctor_missing_config_returns_2(cli_project):
+    (cli_project.assets / "browser" / "browser.yaml").unlink()
     assert cli.main(["doctor", "--project", "demo"]) == 2
 
 
@@ -61,9 +66,8 @@ class _Collector:
         pass
 
 
-def test_run_success_writes_report_and_returns_0(monkeypatch, capsys):
+def test_run_success_writes_report_and_returns_0(cli_project, monkeypatch, capsys):
     calls = {}
-    monkeypatch.setattr(cli, "resolve_project", lambda project: project)
     monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
     monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
     monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
@@ -79,9 +83,8 @@ def test_run_success_writes_report_and_returns_0(monkeypatch, capsys):
     assert "report" in calls
 
 
-def test_run_failure_captures_diagnostics_and_returns_1(monkeypatch, capsys):
+def test_run_failure_captures_diagnostics_and_returns_1(cli_project, monkeypatch, capsys):
     captured = {}
-    monkeypatch.setattr(cli, "resolve_project", lambda project: project)
     monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
     monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
     monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
@@ -98,8 +101,8 @@ def test_run_failure_captures_diagnostics_and_returns_1(monkeypatch, capsys):
     assert "artifacts" in captured
 
 
-def _patch_resume(monkeypatch, saved):
-    monkeypatch.setattr(cli, "resolve_project", lambda project: project)
+def _patch_resume(monkeypatch, saved, project):
+    monkeypatch.setattr(cli, "resolve_project", lambda explicit=None: project)
     monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
     monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
     monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
@@ -114,9 +117,9 @@ def _patch_resume(monkeypatch, saved):
     monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
 
 
-def test_run_resume_skips_saved_steps_and_passes_them_as_carried(monkeypatch):
+def test_run_resume_skips_saved_steps_and_passes_them_as_carried(monkeypatch, project):
     seen = {}
-    _patch_resume(monkeypatch, {"completed": 2, "produced": {"out_no": "WO9"}})
+    _patch_resume(monkeypatch, {"completed": 2, "produced": {"out_no": "WO9"}}, project)
     monkeypatch.setattr(
         cli, "run_flow",
         lambda *args, **kwargs: (
@@ -134,9 +137,9 @@ def test_run_resume_skips_saved_steps_and_passes_them_as_carried(monkeypatch):
     assert seen["variables"]["out_no"] == "WO9"
 
 
-def test_run_resume_without_state_starts_from_scratch(monkeypatch, capsys):
+def test_run_resume_without_state_starts_from_scratch(monkeypatch, capsys, project):
     seen = {}
-    _patch_resume(monkeypatch, None)
+    _patch_resume(monkeypatch, None, project)
     monkeypatch.setattr(
         cli, "run_flow",
         lambda *args, **kwargs: (
@@ -149,9 +152,9 @@ def test_run_resume_without_state_starts_from_scratch(monkeypatch, capsys):
     assert "没有匹配的断点" in capsys.readouterr().out
 
 
-def test_run_failure_saves_checkpoint_from_each_step(monkeypatch):
+def test_run_failure_saves_checkpoint_from_each_step(monkeypatch, project):
     saved = []
-    _patch_resume(monkeypatch, None)
+    _patch_resume(monkeypatch, None, project)
     monkeypatch.setattr(cli, "save_state", lambda path, **kwargs: saved.append(kwargs))
 
     def fake_run(*args, **kwargs):
@@ -164,8 +167,8 @@ def test_run_failure_saves_checkpoint_from_each_step(monkeypatch):
     assert saved[-1]["produced"] == {"out_no": "WO9"}
 
 
-def test_undeclared_placeholder_is_config_error_before_launch(browser_project, monkeypatch):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_undeclared_placeholder_is_config_error_before_launch(cli_project, monkeypatch):
+    path = cli_project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8") + "  - name: 断言\n    expect_url: {contains: \"${NOT_DEFINED}\"}\n",
         encoding="utf-8",
@@ -176,7 +179,7 @@ def test_undeclared_placeholder_is_config_error_before_launch(browser_project, m
     assert launched == []
 
 
-def test_trace_dir_failure_still_closes_browser(browser_project, monkeypatch, tmp_path):
+def test_trace_dir_failure_still_closes_browser(cli_project, monkeypatch, tmp_path):
     closed = []
     monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
     monkeypatch.setattr(cli, "PageCollector", _Collector)
@@ -199,8 +202,8 @@ def test_trace_dir_failure_still_closes_browser(browser_project, monkeypatch, tm
     assert code == 0
 
 
-def _patch_pass_or_fail(monkeypatch, result="pass"):
-    monkeypatch.setattr(cli, "resolve_project", lambda project: project)
+def _patch_pass_or_fail(monkeypatch, project, result="pass"):
+    monkeypatch.setattr(cli, "resolve_project", lambda explicit=None: project)
     monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
     monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
     monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
@@ -213,9 +216,8 @@ def _patch_pass_or_fail(monkeypatch, result="pass"):
     monkeypatch.setattr(cli, "write_report", lambda project, res: Path("report.json"))
 
 
-def test_trace_is_discarded_after_pass(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    _patch_pass_or_fail(monkeypatch, result="pass")
+def test_trace_is_discarded_after_pass(monkeypatch, project):
+    _patch_pass_or_fail(monkeypatch, project, result="pass")
 
     def fake_close(session, trace_path=None):
         assert trace_path is not None
@@ -225,13 +227,12 @@ def test_trace_is_discarded_after_pass(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "close", fake_close)
     code = cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1", "--trace"])
     assert code == 0
-    assert list((tmp_path / "browser" / "traces").glob("*.zip")) == []
+    assert list((project.workspace / "browser" / "traces").glob("*.zip")) == []
 
 
-def test_trace_kept_only_inside_artifact_package_on_failure(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    _patch_pass_or_fail(monkeypatch, result="fail")
-    package = tmp_path / "browser" / "artifacts" / "pkg"
+def test_trace_kept_only_inside_artifact_package_on_failure(monkeypatch, project):
+    _patch_pass_or_fail(monkeypatch, project, result="fail")
+    package = project.workspace / "browser" / "artifacts" / "pkg"
 
     def fake_capture(*args, **kwargs):
         package.mkdir(parents=True, exist_ok=True)
@@ -247,14 +248,13 @@ def test_trace_kept_only_inside_artifact_package_on_failure(monkeypatch, tmp_pat
     code = cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1", "--trace"])
     assert code == 1
     assert (package / "trace.zip").read_bytes() == b"trace"
-    assert list((tmp_path / "browser" / "traces").glob("*.zip")) == []
+    assert list((project.workspace / "browser" / "traces").glob("*.zip")) == []
 
 
-def test_run_prunes_stale_artifacts_before_running(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    _patch_pass_or_fail(monkeypatch, result="pass")
+def test_run_prunes_stale_artifacts_before_running(monkeypatch, project):
+    _patch_pass_or_fail(monkeypatch, project, result="pass")
     monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
-    stale = tmp_path / "browser" / "artifacts" / "old" / "failure.png"
+    stale = project.workspace / "browser" / "artifacts" / "old" / "failure.png"
     stale.parent.mkdir(parents=True)
     stale.write_text("x", encoding="utf-8")
     stamp = time.time() - 8 * 86400
@@ -265,14 +265,13 @@ def test_run_prunes_stale_artifacts_before_running(monkeypatch, tmp_path):
     assert not stale.parent.exists()
 
 
-def test_pass_run_removes_earlier_diagnostics_of_same_flow(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    _patch_pass_or_fail(monkeypatch, result="pass")
+def test_pass_run_removes_earlier_diagnostics_of_same_flow(monkeypatch, project):
+    _patch_pass_or_fail(monkeypatch, project, result="pass")
     monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
-    same = tmp_path / "browser" / "artifacts" / "smoke-20260101-000000-000" / "failure.png"
+    same = project.workspace / "browser" / "artifacts" / "smoke-20260101-000000-000" / "failure.png"
     same.parent.mkdir(parents=True)
     same.write_text("x", encoding="utf-8")
-    other = tmp_path / "browser" / "artifacts" / "other-20260101-000000-000" / "failure.png"
+    other = project.workspace / "browser" / "artifacts" / "other-20260101-000000-000" / "failure.png"
     other.parent.mkdir(parents=True)
     other.write_text("x", encoding="utf-8")
 
@@ -283,19 +282,20 @@ def test_pass_run_removes_earlier_diagnostics_of_same_flow(monkeypatch, tmp_path
     assert other.parent.exists()
 
 
-def test_clean_command_removes_runtime_artifacts_and_profile_cache(browser_project, tmp_path, capsys):
-    old = tmp_path / "browser" / "artifacts" / "old" / "failure.png"
+def test_clean_command_removes_runtime_artifacts_and_profile_cache(cli_project, capsys):
+    workspace = cli_project.workspace
+    old = workspace / "browser" / "artifacts" / "old" / "failure.png"
     old.parent.mkdir(parents=True)
     old.write_text("x", encoding="utf-8")
     stamp = time.time() - 8 * 86400
     os.utime(old.parent, (stamp, stamp))
-    fresh = tmp_path / "browser" / "artifacts" / "fresh" / "failure.png"
+    fresh = workspace / "browser" / "artifacts" / "fresh" / "failure.png"
     fresh.parent.mkdir(parents=True)
     fresh.write_text("x", encoding="utf-8")
-    probe = tmp_path / "browser" / "probes" / "snap" / "page.png"
+    probe = workspace / "browser" / "probes" / "snap" / "page.png"
     probe.parent.mkdir(parents=True)
     probe.write_text("x", encoding="utf-8")
-    cache = tmp_path / "browser" / "profiles" / "demo" / "dev" / "Default" / "Cache" / "data_0"
+    cache = workspace / "browser" / "profiles" / "dev" / "Default" / "Cache" / "data_0"
     cache.parent.mkdir(parents=True)
     cache.write_text("x" * 1024, encoding="utf-8")
 
@@ -308,10 +308,10 @@ def test_clean_command_removes_runtime_artifacts_and_profile_cache(browser_proje
     assert "清理" in capsys.readouterr().out
 
 
-def test_diagnose_shows_most_recent_across_flows(browser_project, tmp_path):
+def test_diagnose_shows_most_recent_across_flows(cli_project):
     import os
 
-    root = tmp_path / "browser" / "artifacts"
+    root = cli_project.workspace / "browser" / "artifacts"
     old = root / "zzz-flow-1"
     new = root / "aaa-flow-2"
     old.mkdir(parents=True)
@@ -328,8 +328,8 @@ def test_diagnose_shows_most_recent_across_flows(browser_project, tmp_path):
     assert "NEW" in buf.getvalue() and "OLD" not in buf.getvalue()
 
 
-def _patch_run(monkeypatch, session, launched, result="pass"):
-    monkeypatch.setattr(cli, "resolve_project", lambda project: project)
+def _patch_run(monkeypatch, project, session, launched, result="pass"):
+    monkeypatch.setattr(cli, "resolve_project", lambda explicit=None: project)
     monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
     monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
     monkeypatch.setattr(cli, "launch", lambda **kw: launched.append(kw) or session)
@@ -344,24 +344,24 @@ def _patch_run(monkeypatch, session, launched, result="pass"):
     monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
 
 
-def test_run_uses_resident_browser_by_default(monkeypatch):
+def test_run_uses_resident_browser_by_default(monkeypatch, project):
     launched = []
-    _patch_run(monkeypatch, _Session(), launched)
+    _patch_run(monkeypatch, project, _Session(), launched)
     assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"]) == 0
     assert launched[0]["resident"] is True
 
 
-def test_headed_runs_one_shot_visible_window(monkeypatch):
+def test_headed_runs_one_shot_visible_window(monkeypatch, project):
     launched = []
-    _patch_run(monkeypatch, _Session(), launched)
+    _patch_run(monkeypatch, project, _Session(), launched)
     cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1", "--headed"])
     assert launched[0]["resident"] is False
     assert launched[0]["headless"] is False
 
 
-def test_watch_runs_one_shot_headed_and_passes_controller(monkeypatch):
+def test_watch_runs_one_shot_headed_and_passes_controller(monkeypatch, project):
     launched = []
-    _patch_run(monkeypatch, _Session(), launched)
+    _patch_run(monkeypatch, project, _Session(), launched)
     attached = []
     paced = []
 
@@ -404,9 +404,9 @@ def test_watch_runs_one_shot_headed_and_passes_controller(monkeypatch):
     assert paced[0].waited == 1
 
 
-def test_watch_failure_keeps_browser_open_with_failure_state(monkeypatch):
+def test_watch_failure_keeps_browser_open_with_failure_state(monkeypatch, project):
     launched = []
-    _patch_run(monkeypatch, _Session(), launched, result="fail")
+    _patch_run(monkeypatch, project, _Session(), launched, result="fail")
     monkeypatch.setattr(cli, "capture", lambda *args, **kwargs: Path("artifacts"))
     watched = []
 
@@ -438,9 +438,9 @@ def test_watch_failure_keeps_browser_open_with_failure_state(monkeypatch):
     assert watched[0].waited == 1
 
 
-def test_watch_wins_over_headless_flag(monkeypatch):
+def test_watch_wins_over_headless_flag(monkeypatch, project):
     launched = []
-    _patch_run(monkeypatch, _Session(), launched)
+    _patch_run(monkeypatch, project, _Session(), launched)
 
     class FakeWatch:
         def __init__(self, page):
@@ -466,41 +466,40 @@ def test_watch_wins_over_headless_flag(monkeypatch):
     assert launched[0]["resident"] is False
 
 
-def test_browser_closed_mid_run_is_env_error_without_diagnostics(monkeypatch, capsys):
+def test_browser_closed_mid_run_is_env_error_without_diagnostics(monkeypatch, capsys, project):
     class Lost(_Session):
         disconnected = True
 
     launched = []
-    _patch_run(monkeypatch, Lost(), launched, result="fail")
+    _patch_run(monkeypatch, project, Lost(), launched, result="fail")
     monkeypatch.setattr(cli, "capture", lambda *a, **k: pytest.fail("浏览器已关闭，不应生成诊断包"))
     code = cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"])
     assert code == 4
     assert "被关闭" in capsys.readouterr().out
 
 
-def test_stop_without_resident_browser(browser_project, capsys):
+def test_stop_without_resident_browser(cli_project, capsys):
     assert cli.main(["stop", "--project", "demo"]) == 0
     assert "没有运行中的常驻浏览器" in capsys.readouterr().out
 
 
-def test_missing_browser_variables_ignores_login_steps_builtins(browser_project):
-    (browser_project / "personal.yaml").write_text("USER: u\n", encoding="utf-8")
-    assert cli._missing_browser_variables("demo") == []
+def test_missing_browser_variables_ignores_login_steps_builtins(project):
+    (project.local / "personal.yaml").write_text("USER: u\n", encoding="utf-8")
+    assert cli._missing_browser_variables(project) == []
 
 
-def test_cli_run_writes_display_problems_to_diagnosis(browser_project, fixture_url, capsys):
+def test_cli_run_writes_display_problems_to_diagnosis(cli_project, fixture_url, capsys):
     from runtime.browser.driver import find_chrome
-    from runtime.config import data_home
 
     if not find_chrome():
         pytest.skip("系统 Chrome 不可用")
 
-    (browser_project / "browser" / "browser.yaml").write_text(
+    (cli_project.assets / "browser" / "browser.yaml").write_text(
         "version: 1\nproject: demo\nenvs:\n  dev:\n    base_url: ${WEB}\n"
         "defaults:\n  env: dev\n  timeout_ms: 1200\n  headless: true\n  resident: false\n",
         encoding="utf-8",
     )
-    (browser_project / "browser" / "flows" / "display.yaml").write_text(
+    (cli_project.assets / "browser" / "flows" / "display.yaml").write_text(
         """version: 1
 flow: display
 description: 显示检查
@@ -516,9 +515,26 @@ steps:
 """,
         encoding="utf-8",
     )
-    (browser_project / ".env").write_text(f"WEB={fixture_url}\n", encoding="utf-8")
+    (cli_project.local / ".env").write_text(f"WEB={fixture_url}\n", encoding="utf-8")
 
     assert cli.main(["run", "--project", "demo", "--flow", "display", "--env", "dev"]) == 1
-    diagnosis = sorted((data_home() / "browser" / "artifacts").glob("*/diagnosis.md"))[-1]
+    diagnosis = sorted((cli_project.workspace / "browser" / "artifacts").glob("*/diagnosis.md"))[-1]
     text = diagnosis.read_text(encoding="utf-8")
     assert "## 显示问题" in text and "客户名称" in text
+
+
+def test_clean_all_covers_multiple_workspaces(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    first = home / "projects" / "github.com" / "demo" / "repo" / "workspaces" / "ws1"
+    second = home / "projects" / "other" / "workspaces" / "ws2"
+    for workspace in (first, second):
+        package = workspace / "browser" / "artifacts" / "smoke-1" / "failure.png"
+        package.parent.mkdir(parents=True)
+        package.write_text("x", encoding="utf-8")
+
+    assert cli.main(["clean", "--all"]) == 0
+
+    assert not list((first / "browser" / "artifacts").iterdir())
+    assert not list((second / "browser" / "artifacts").iterdir())
+    assert "诊断包 2" in capsys.readouterr().out

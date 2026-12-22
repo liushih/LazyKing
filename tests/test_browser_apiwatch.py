@@ -76,21 +76,21 @@ def make_flow(*steps):
     )
 
 
-def run(page, tmp_path, flow, timeout_ms=20000, api_watch=None):
+def run(page, project, flow, timeout_ms=20000, api_watch=None):
     kwargs = {} if api_watch is None else {"api_watch": api_watch}
-    return run_flow(page, flow, "dev", {"order_no": "WO001"}, tmp_path, timeout_ms=timeout_ms, **kwargs)
+    return run_flow(page, flow, "dev", {"order_no": "WO001"}, project, timeout_ms=timeout_ms, **kwargs)
 
 
 def open_page(fixture_url):
     return {"name": "打开", "goto": fixture_url + "/apierr.html"}
 
 
-def test_http_500_fails_fast_instead_of_waiting_for_timeout(page, fixture_url, tmp_path):
+def test_http_500_fails_fast_instead_of_waiting_for_timeout(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "boom"}, "wait_visible": {"css": "#done"}},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "fail"
     assert result.failure.step_name == "触发"
     assert "接口异常" in result.failure.message and "500" in result.failure.message
@@ -99,72 +99,72 @@ def test_http_500_fails_fast_instead_of_waiting_for_timeout(page, fixture_url, t
     assert result.duration_ms < 8000
 
 
-def test_business_error_with_http_200_fails_fast(page, fixture_url, tmp_path):
+def test_business_error_with_http_200_fails_fast(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "biz"}, "expect_visible": {"css": "#done"}},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "fail"
     assert "库存不足" in result.failure.message
     assert result.duration_ms < 8000
 
 
-def test_wait_response_on_non_2xx_fails_immediately(page, fixture_url, tmp_path):
+def test_wait_response_on_non_2xx_fails_immediately(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "boom"}, "wait_response": "/api/boom"},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "fail"
     assert "500" in result.failure.message
     assert result.duration_ms < 5000
 
 
-def test_wait_response_on_business_error_fails_immediately(page, fixture_url, tmp_path):
+def test_wait_response_on_business_error_fails_immediately(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "biz"}, "wait_response": "/api/biz-error"},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "fail"
     assert "库存不足" in result.failure.message
 
 
-def test_error_followed_by_recovery_within_grace_passes(page, fixture_url, tmp_path):
+def test_error_followed_by_recovery_within_grace_passes(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "noisy"}, "wait_visible": {"css": "#done"}},
     )
-    assert run(page, tmp_path, flow, timeout_ms=5000).result == "pass"
+    assert run(page, project, flow, timeout_ms=5000).result == "pass"
 
 
-def test_allow_api_error_skips_the_watch_for_that_step(page, fixture_url, tmp_path):
+def test_allow_api_error_skips_the_watch_for_that_step(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "boom"}, "allow_api_error": ["/api/boom"],
          "expect_visible": {"css": "#done"}},
     )
-    result = run(page, tmp_path, flow, timeout_ms=800)
+    result = run(page, project, flow, timeout_ms=800)
     assert result.result == "fail"
     assert "接口异常" not in result.failure.message
 
 
-def test_disabled_watch_falls_back_to_plain_timeout(page, fixture_url, tmp_path):
+def test_disabled_watch_falls_back_to_plain_timeout(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "boom"}, "expect_visible": {"css": "#done"}},
     )
-    result = run(page, tmp_path, flow, timeout_ms=800, api_watch=ApiWatchConfig(enabled=False))
+    result = run(page, project, flow, timeout_ms=800, api_watch=ApiWatchConfig(enabled=False))
     assert result.result == "fail"
     assert "接口异常" not in result.failure.message
 
 
-def test_ignored_url_falls_back_to_plain_timeout(page, fixture_url, tmp_path):
+def test_ignored_url_falls_back_to_plain_timeout(page, fixture_url, project):
     flow = make_flow(
         open_page(fixture_url),
         {"name": "触发", "click": {"testid": "boom"}, "expect_visible": {"css": "#done"}},
     )
-    result = run(page, tmp_path, flow, timeout_ms=800, api_watch=ApiWatchConfig(ignore=("/api/boom",)))
+    result = run(page, project, flow, timeout_ms=800, api_watch=ApiWatchConfig(ignore=("/api/boom",)))
     assert result.result == "fail"
     assert "接口异常" not in result.failure.message

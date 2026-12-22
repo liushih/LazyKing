@@ -61,14 +61,14 @@ def make_flow(*steps):
     )
 
 
-def run(page, tmp_path, flow, variables=None, timeout_ms=1000):
+def run(page, project, flow, variables=None, timeout_ms=1000):
     return run_flow(
         page, flow, "dev", {"order_no": "WO001", **(variables or {})},
-        tmp_path, timeout_ms=timeout_ms,
+        project, timeout_ms=timeout_ms,
     )
 
 
-def test_run_flow_skips_completed_steps_for_resume(page, fixture_url, tmp_path):
+def test_run_flow_skips_completed_steps_for_resume(page, fixture_url, project):
     page.goto(fixture_url + "/index.html")
     flow = make_flow(
         {"name": "不该执行", "click": {"css": "#missing-element"}, "timeout": 500},
@@ -77,7 +77,7 @@ def test_run_flow_skips_completed_steps_for_resume(page, fixture_url, tmp_path):
     )
     checkpoints = []
     result = run_flow(
-        page, flow, "dev", {}, tmp_path, timeout_ms=2000,
+        page, flow, "dev", {}, project, timeout_ms=2000,
         skip_steps=1,
         checkpoint=lambda index, produced: checkpoints.append((index, dict(produced))),
     )
@@ -86,17 +86,17 @@ def test_run_flow_skips_completed_steps_for_resume(page, fixture_url, tmp_path):
     assert [index for index, _ in checkpoints] == [2, 3]
 
 
-def test_run_flow_checkpoint_collects_vars_and_keeps_carried(page, fixture_url, tmp_path):
-    (tmp_path / "impl_mod.py").write_text(
+def test_run_flow_checkpoint_collects_vars_and_keeps_carried(page, fixture_url, project):
+    (project.assets / "scripts" / "impl_mod.py").write_text(
         "def produce(ctx):\n    return {'plan_no': 'P1'}\n", encoding="utf-8"
     )
     page.goto(fixture_url + "/index.html")
     flow = make_flow(
-        {"name": "产出", "impl": "impl_mod.py:produce", "expect_visible": {"testid": "save"}},
+        {"name": "产出", "impl": "scripts/impl_mod.py:produce", "expect_visible": {"testid": "save"}},
     )
     checkpoints = []
     result = run_flow(
-        page, flow, "dev", {}, tmp_path, timeout_ms=2000,
+        page, flow, "dev", {}, project, timeout_ms=2000,
         carried={"out_no": "WO1"},
         checkpoint=lambda index, produced: checkpoints.append((index, dict(produced))),
     )
@@ -104,7 +104,7 @@ def test_run_flow_checkpoint_collects_vars_and_keeps_carried(page, fixture_url, 
     assert checkpoints == [(1, {"out_no": "WO1", "plan_no": "P1"})]
 
 
-def test_click_fill_wait_and_expect(page, fixture_url, tmp_path):
+def test_click_fill_wait_and_expect(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "保存", "click": {"testid": "save"}, "wait_response": "/api/save",
@@ -112,32 +112,32 @@ def test_click_fill_wait_and_expect(page, fixture_url, tmp_path):
         {"name": "填手机号", "fill": {"placeholder": "手机号"}, "value": "13800000000"},
         {"name": "断言", "expect_text": {"locator": {"css": ".el-message"}, "contains": "保存成功"}},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "pass"
     assert [step.status for step in result.steps] == ["pass", "pass", "pass", "pass"]
 
 
-def test_wait_response_on_tab_click(page, fixture_url, tmp_path):
+def test_wait_response_on_tab_click(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "切页签", "click": {"role": "tab", "name": "待发货"},
          "wait_response": "/api/list"},
         {"name": "检查", "expect_text": {"locator": {"css": "#log"}, "contains": "list-loaded"}},
     )
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_url_hidden_and_count(page, fixture_url, tmp_path):
+def test_expect_url_hidden_and_count(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "地址", "expect_url": {"path": "/index.html"}},
         {"name": "隐藏", "expect_hidden": {"css": ".el-message"}},
         {"name": "计数", "expect_count": {"locator": {"css": "table tbody tr"}, "eq": 2}},
     )
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_use_row_scopes_actions(page, fixture_url, tmp_path):
+def test_use_row_scopes_actions(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "定位行", "use_row": {"text": "${order_no}", "checkbox": "input.standard-checkbox"},
@@ -145,11 +145,11 @@ def test_use_row_scopes_actions(page, fixture_url, tmp_path):
         {"name": "点更多", "click": {"in": "row", "role": "button", "name": "更多"}},
         {"name": "检查", "expect_text": {"locator": {"css": "#log"}, "contains": "WO001-更多"}},
     )
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_impl_merges_vars(page, fixture_url, tmp_path):
-    (tmp_path / "hook.py").write_text(
+def test_impl_merges_vars(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"
         "    ctx.page.evaluate(\"document.querySelector('#log').textContent = 'impl-ok'\")\n"
         "    return {'impl_value': '42'}\n"
@@ -159,11 +159,26 @@ def test_impl_merges_vars(page, fixture_url, tmp_path):
     )
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
-        {"name": "调用", "impl": "hook.py:go"},
-        {"name": "检查", "impl": "hook.py:check"},
+        {"name": "调用", "impl": "scripts/hook.py:go"},
+        {"name": "检查", "impl": "scripts/hook.py:check"},
         {"name": "看结果", "expect_text": {"locator": {"css": "#log"}, "contains": "impl-ok"}},
     )
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
+
+
+def test_impl_ctx_exposes_split_project_paths(page, fixture_url, project):
+    (project.assets / "scripts" / "ctx_check.py").write_text(
+        "from pathlib import Path\n"
+        "def go(ctx):\n"
+        f"    assert Path(ctx.project_dir) == Path({str(project.assets)!r})\n"
+        f"    assert Path(ctx.assets_dir) == Path({str(project.assets)!r})\n"
+        f"    assert Path(ctx.local_dir) == Path({str(project.local)!r})\n"
+        f"    assert Path(ctx.workspace_dir) == Path({str(project.workspace)!r})\n"
+        f"    assert Path(ctx.data_home) == Path({str(project.local)!r})\n",
+        encoding="utf-8",
+    )
+    flow = make_flow({"name": "检查路径", "impl": "scripts/ctx_check.py:go"})
+    assert run(page, project, flow).result == "pass"
 
 
 class _Pacer:
@@ -182,7 +197,7 @@ class _Pacer:
         self.highlights.append(verb)
 
 
-def test_flow_reports_each_step_to_pacer(page, fixture_url, tmp_path):
+def test_flow_reports_each_step_to_pacer(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "断言", "expect_url": {"path": "/index.html"}},
@@ -194,7 +209,7 @@ def test_flow_reports_each_step_to_pacer(page, fixture_url, tmp_path):
         flow,
         "dev",
         {"order_no": "WO001"},
-        tmp_path,
+        project,
         timeout_ms=1000,
         pacer=pacer,
     )
@@ -203,7 +218,7 @@ def test_flow_reports_each_step_to_pacer(page, fixture_url, tmp_path):
     assert pacer.labels == ["步骤 1/2：打开", "步骤 2/2：断言"]
 
 
-def test_pacer_highlights_each_locator_action(page, fixture_url, tmp_path):
+def test_pacer_highlights_each_locator_action(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "保存", "click": {"testid": "save"}, "wait_response": "/api/save"},
@@ -216,7 +231,7 @@ def test_pacer_highlights_each_locator_action(page, fixture_url, tmp_path):
         flow,
         "dev",
         {"order_no": "WO001"},
-        tmp_path,
+        project,
         timeout_ms=1000,
         pacer=pacer,
     )
@@ -225,8 +240,8 @@ def test_pacer_highlights_each_locator_action(page, fixture_url, tmp_path):
     assert pacer.highlights == ["点击", "输入"]
 
 
-def test_impl_step_actions_use_watch_helpers(page, fixture_url, tmp_path):
-    (tmp_path / "hook.py").write_text(
+def test_impl_step_actions_use_watch_helpers(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"
         "    ctx.watch.click(ctx.page.locator('[data-testid=save]'))\n",
         encoding="utf-8",
@@ -234,12 +249,12 @@ def test_impl_step_actions_use_watch_helpers(page, fixture_url, tmp_path):
     page.goto(fixture_url + "/index.html")
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
-        {"name": "加工", "impl": "hook.py:go"},
+        {"name": "加工", "impl": "scripts/hook.py:go"},
     )
     pacer = _Pacer()
 
     result = run_flow(
-        page, flow, "dev", {"order_no": "WO001"}, tmp_path,
+        page, flow, "dev", {"order_no": "WO001"}, project,
         timeout_ms=2000, pacer=pacer,
     )
 
@@ -248,8 +263,8 @@ def test_impl_step_actions_use_watch_helpers(page, fixture_url, tmp_path):
     assert pacer.beats == 1
 
 
-def test_impl_step_watch_helpers_work_without_pacer(page, fixture_url, tmp_path):
-    (tmp_path / "hook.py").write_text(
+def test_impl_step_watch_helpers_work_without_pacer(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"
         "    ctx.watch.click(ctx.page.locator('[data-testid=save]'))\n",
         encoding="utf-8",
@@ -257,77 +272,77 @@ def test_impl_step_watch_helpers_work_without_pacer(page, fixture_url, tmp_path)
     page.goto(fixture_url + "/index.html")
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
-        {"name": "加工", "impl": "hook.py:go"},
+        {"name": "加工", "impl": "scripts/hook.py:go"},
     )
 
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_use_row_waits_for_layout_to_settle_before_next_click(page, fixture_url, tmp_path):
+def test_use_row_waits_for_layout_to_settle_before_next_click(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/jitter.html"},
         {"name": "定位", "use_row": {"row_css": "#host", "text": "日志"}, "as": "row", "wait_visible": True},
         {"name": "点击", "click": {"in": "row", "role": "button", "name": "日志"}},
         {"name": "断言", "expect_text": {"locator": {"css": "#result"}, "equals": "clicked-after-settle"}},
     )
-    result = run(page, tmp_path, flow, timeout_ms=3000)
+    result = run(page, project, flow, timeout_ms=3000)
     assert result.result == "pass", result.failure
 
 
-def test_optional_step_is_skipped(page, fixture_url, tmp_path):
+def test_optional_step_is_skipped(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "不存在", "click": {"testid": "nope"}, "optional": True},
         {"name": "继续", "expect_visible": {"css": "table"}},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "pass"
     assert result.steps[1].status == "skipped"
 
 
-def test_failure_reports_step_and_expected_actual(page, fixture_url, tmp_path):
+def test_failure_reports_step_and_expected_actual(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/index.html"},
         {"name": "找不到", "expect_text": {"locator": {"css": "#log"}, "contains": "不存在"}},
     )
-    result = run(page, tmp_path, flow, timeout_ms=300)
+    result = run(page, project, flow, timeout_ms=300)
     assert result.result == "fail"
     assert result.failure.step_name == "找不到"
     assert "不存在" in result.failure.expected
     assert result.failure.actual is not None
 
 
-def test_ensure_login_skips_when_already_logged_in(page, fixture_url, tmp_path):
+def test_ensure_login_skips_when_already_logged_in(page, fixture_url, project):
     login = LoginConfig(
         url=fixture_url + "/index.html", username=None, password=None,
         steps=[{"click": {"testid": "nope"}}], impl=None,
         success_url_path="/index.html", success_localstorage={},
     )
-    assert ensure_login(page, login, variables={}, project_dir=tmp_path, timeout_ms=300) is True
+    assert ensure_login(page, login, variables={}, project=project, timeout_ms=300) is True
 
 
-def test_ensure_login_runs_steps_then_verifies(page, fixture_url, tmp_path):
+def test_ensure_login_runs_steps_then_verifies(page, fixture_url, project):
     page.goto(fixture_url + "/login.html")
     login = LoginConfig(
         url=fixture_url + "/login.html", username=None, password=None,
         steps=[{"click": {"role": "button", "name": "登 录"}}], impl=None,
         success_url_path="/index.html", success_localstorage={"Admin-Token": r"token-\d+"},
     )
-    assert ensure_login(page, login, variables={}, project_dir=tmp_path, timeout_ms=1000) is True
+    assert ensure_login(page, login, variables={}, project=project, timeout_ms=1000) is True
 
 
-def test_ensure_login_fails_when_success_missing(page, fixture_url, tmp_path):
+def test_ensure_login_fails_when_success_missing(page, fixture_url, project):
     login = LoginConfig(
         url=fixture_url + "/login.html", username=None, password=None,
         steps=[{"click": {"role": "button", "name": "登 录"}}], impl=None,
         success_url_path="/never", success_localstorage={},
     )
     with pytest.raises(FlowRunError, match="登录"):
-        ensure_login(page, login, variables={}, project_dir=tmp_path, timeout_ms=300)
+        ensure_login(page, login, variables={}, project=project, timeout_ms=300)
 
 
-def test_login_impl_actions_use_watch_helpers(page, fixture_url, tmp_path):
-    (tmp_path / "hook.py").write_text(
+def test_login_impl_actions_use_watch_helpers(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
         "def login(ctx):\n"
         "    ctx.watch.click(ctx.page.get_by_role('button', name='登 录'))\n"
         "    ctx.page.evaluate(\"localStorage.setItem('Admin-Token', 'token-1')\")\n",
@@ -336,13 +351,13 @@ def test_login_impl_actions_use_watch_helpers(page, fixture_url, tmp_path):
     page.goto(fixture_url + "/login.html")
     login = LoginConfig(
         url=fixture_url + "/login.html", username=None, password=None,
-        steps=[], impl="hook.py:login",
+        steps=[], impl="scripts/hook.py:login",
         success_url_path="/index.html", success_localstorage={"Admin-Token": r"token-\d+"},
     )
     pacer = _Pacer()
 
     assert ensure_login(
-        page, login, variables={}, project_dir=tmp_path, timeout_ms=1000, pacer=pacer
+        page, login, variables={}, project=project, timeout_ms=1000, pacer=pacer
     ) is True
     assert pacer.highlights == ["点击"]
     assert pacer.beats == 1
@@ -358,13 +373,13 @@ def display_flow(fixture_url, case, fields=None, *, timeout=800, **display):
     )
 
 
-def test_expect_display_passes_when_fields_present(page, fixture_url, tmp_path):
+def test_expect_display_passes_when_fields_present(page, fixture_url, project):
     flow = display_flow(fixture_url, "ok", ["委托单号", {"label": "客户名称", "value": "上海某某公司"}])
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_reports_missing_field(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "missing", ["客户名称"]))
+def test_expect_display_reports_missing_field(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "missing", ["客户名称"]))
     assert result.result == "fail"
     problems = result.failure.detail["display_problems"]
     assert [p["kind"] for p in problems] == ["missing_field"]
@@ -372,42 +387,42 @@ def test_expect_display_reports_missing_field(page, fixture_url, tmp_path):
     assert "缺少字段 客户名称" in result.failure.message
 
 
-def test_expect_display_reports_empty_value(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "empty", [{"label": "客户名称", "value": "上海某某公司"}]))
+def test_expect_display_reports_empty_value(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "empty", [{"label": "客户名称", "value": "上海某某公司"}]))
     assert result.result == "fail"
     assert result.failure.detail["display_problems"][0]["kind"] == "empty_value"
 
 
-def test_expect_display_reports_hidden_value(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "hidden-value", [{"label": "客户名称", "value": "上海某某公司"}]))
+def test_expect_display_reports_hidden_value(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "hidden-value", [{"label": "客户名称", "value": "上海某某公司"}]))
     problem = result.failure.detail["display_problems"][0]
     assert problem["kind"] == "empty_value" and "不可见" in problem["reason"]
 
 
-def test_expect_display_reports_truncated_declared_value(page, fixture_url, tmp_path):
+def test_expect_display_reports_truncated_declared_value(page, fixture_url, project):
     flow = display_flow(fixture_url, "ellipsis",
                         [{"label": "收货地址", "value": "上海市浦东新区某某路100号"}], scan=False)
-    problem = run(page, tmp_path, flow).failure.detail["display_problems"][0]
+    problem = run(page, project, flow).failure.detail["display_problems"][0]
     assert problem["kind"] == "truncated" and problem["field"] == "收货地址"
 
 
-def test_expect_display_scan_finds_unlisted_truncation(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "ellipsis", scan=True))
+def test_expect_display_scan_finds_unlisted_truncation(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "ellipsis", scan=True))
     problem = result.failure.detail["display_problems"][0]
     assert problem["kind"] == "truncated" and problem["field"] is None
 
 
-def test_expect_display_reports_ancestor_clip(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "ancestor", scan=True))
+def test_expect_display_reports_ancestor_clip(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "ancestor", scan=True))
     assert any("祖先" in p["reason"] for p in result.failure.detail["display_problems"])
 
 
-def test_expect_display_reports_line_clamp(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "clamp", scan=True))
+def test_expect_display_reports_line_clamp(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "clamp", scan=True))
     assert "line-clamp" in result.failure.detail["display_problems"][0]["reason"]
 
 
-def test_expect_display_allow_truncate_passes(page, fixture_url, tmp_path):
+def test_expect_display_allow_truncate_passes(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/display.html"},
         {"name": "文字放行", "expect_display": {
@@ -415,99 +430,99 @@ def test_expect_display_allow_truncate_passes(page, fixture_url, tmp_path):
         {"name": "选择器放行", "expect_display": {
             "locator": {"testid": "allow"}, "allow_truncate": [{"css": ".tag"}]}, "timeout": 800},
     )
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_scan_false_ignores_truncation(page, fixture_url, tmp_path):
-    assert run(page, tmp_path, display_flow(fixture_url, "ellipsis", scan=False)).result == "pass"
+def test_expect_display_scan_false_ignores_truncation(page, fixture_url, project):
+    assert run(page, project, display_flow(fixture_url, "ellipsis", scan=False)).result == "pass"
 
 
-def test_expect_display_does_not_flag_scrollable_overflow(page, fixture_url, tmp_path):
+def test_expect_display_does_not_flag_scrollable_overflow(page, fixture_url, project):
     flow = display_flow(fixture_url, "scroll", ["货物清单"], scan=True)
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_waits_for_late_container(page, fixture_url, tmp_path):
+def test_expect_display_waits_for_late_container(page, fixture_url, project):
     flow = display_flow(fixture_url, "late", ["委托单号"], timeout=1500)
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_aggregates_problems(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "mixed", ["客户名称"]))
+def test_expect_display_aggregates_problems(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "mixed", ["客户名称"]))
     kinds = {p["kind"] for p in result.failure.detail["display_problems"]}
     assert kinds == {"missing_field", "truncated"}
     assert "缺少字段 客户名称" in result.failure.message and "裁切" in result.failure.message
 
 
-def test_expect_display_ignores_text_outside_container(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "outside", ["客户名称"]))
+def test_expect_display_ignores_text_outside_container(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "outside", ["客户名称"]))
     assert result.failure.detail["display_problems"][0]["kind"] == "missing_field"
 
 
-def test_expect_display_caps_problem_count_and_text(page, fixture_url, tmp_path):
-    result = run(page, tmp_path, display_flow(fixture_url, "many", scan=True, timeout=1500))
+def test_expect_display_caps_problem_count_and_text(page, fixture_url, project):
+    result = run(page, project, display_flow(fixture_url, "many", scan=True, timeout=1500))
     problems = result.failure.detail["display_problems"]
     assert len(problems) == 50
     assert all(len(p["text"] or "") <= 80 for p in problems)
     assert "50" in result.failure.message
 
 
-def test_expect_display_declared_value_uses_innermost_match(page, fixture_url, tmp_path):
+def test_expect_display_declared_value_uses_innermost_match(page, fixture_url, project):
     flow = display_flow(fixture_url, "wrapped",
                         [{"label": "收货地址", "value": "上海市浦东新区某某路100号"}], scan=False)
-    problem = run(page, tmp_path, flow).failure.detail["display_problems"][0]
+    problem = run(page, project, flow).failure.detail["display_problems"][0]
     assert problem["kind"] == "truncated" and problem["field"] == "收货地址"
 
 
-def test_expect_display_allow_truncate_covers_declared_fields(page, fixture_url, tmp_path):
+def test_expect_display_allow_truncate_covers_declared_fields(page, fixture_url, project):
     flow = display_flow(fixture_url, "ellipsis",
                         [{"label": "收货地址", "value": "上海市浦东新区某某路100号"}],
                         scan=False, allow_truncate=["收货地址"])
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_caps_expected_value_text(page, fixture_url, tmp_path):
+def test_expect_display_caps_expected_value_text(page, fixture_url, project):
     value = "长" * 120
-    result = run(page, tmp_path, display_flow(fixture_url, "long-value",
+    result = run(page, project, display_flow(fixture_url, "long-value",
                                               [{"label": "客户名称", "value": value}]))
     problem = result.failure.detail["display_problems"][0]
     assert problem["kind"] == "empty_value" and len(problem["text"]) == 80
 
 
-def test_expect_display_dedupes_same_element_truncation(page, fixture_url, tmp_path):
+def test_expect_display_dedupes_same_element_truncation(page, fixture_url, project):
     flow = display_flow(fixture_url, "same-element",
                         [{"label": "客户名称", "value": "上海某某公司很长很长的地址内容"}], scan=True)
-    problems = run(page, tmp_path, flow).failure.detail["display_problems"]
+    problems = run(page, project, flow).failure.detail["display_problems"]
     assert len(problems) == 1 and problems[0]["kind"] == "truncated"
 
 
-def test_expect_display_normalizes_whitespace_in_fields(page, fixture_url, tmp_path):
+def test_expect_display_normalizes_whitespace_in_fields(page, fixture_url, project):
     flow = display_flow(fixture_url, "spaced",
                         [" 客户名称 ", {"label": "客户名称", "value": "上海\n某某公司"}])
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_ignores_whitespace_only_value(page, fixture_url, tmp_path):
+def test_expect_display_ignores_whitespace_only_value(page, fixture_url, project):
     flow = display_flow(fixture_url, "ok", [{"label": "客户名称", "value": "   "}])
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_ignores_clipping_outside_container(page, fixture_url, tmp_path):
+def test_expect_display_ignores_clipping_outside_container(page, fixture_url, project):
     flow = display_flow(fixture_url, "inner-text-body", ["这是一段容器自身的文字内容"], scan=False)
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_skips_svg_text(page, fixture_url, tmp_path):
+def test_expect_display_skips_svg_text(page, fixture_url, project):
     flow = display_flow(fixture_url, "svg-case", scan=True)
-    assert run(page, tmp_path, flow).result == "pass"
+    assert run(page, project, flow).result == "pass"
 
 
-def test_expect_display_scan_limited_only_when_scanning(page, fixture_url, tmp_path):
+def test_expect_display_scan_limited_only_when_scanning(page, fixture_url, project):
     flow = make_flow(
         {"name": "打开", "goto": fixture_url + "/display-huge.html"},
         {"name": "显示检查", "expect_display": {
             "locator": {"testid": "huge"}, "fields": ["不存在的字段"], "scan": False}, "timeout": 300},
     )
-    result = run(page, tmp_path, flow)
+    result = run(page, project, flow)
     assert result.result == "fail"
     assert "扫描已达上限" not in result.failure.message

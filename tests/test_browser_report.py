@@ -4,7 +4,13 @@ from pathlib import Path
 from runtime.browser.config import FlowDef, VarDef
 from runtime.browser.diagnose import PageCollector, capture, redact_headers
 from runtime.browser.flow import FlowResult, StepFailure, StepResult
-from runtime.browser.report import prune, write_report
+from runtime.browser.report import clean_all, prune, write_report
+
+
+def _touch(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x", encoding="utf-8")
+    return path
 
 
 def failed_result(flow_file: Path) -> FlowResult:
@@ -17,18 +23,40 @@ def failed_result(flow_file: Path) -> FlowResult:
     )
 
 
-def test_write_report_and_prune(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_write_report_and_prune(tmp_path):
+    workspace = tmp_path / "ws"
     flow_file = tmp_path / "smoke.yaml"
     flow_file.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
     for _ in range(3):
-        write_report("demo", failed_result(flow_file))
-    reports = sorted((tmp_path / "browser" / "reports").glob("*.json"))
+        write_report(workspace, failed_result(flow_file))
+    reports = sorted((workspace / "browser" / "reports").glob("*.json"))
     assert len(reports) == 3
-    prune(tmp_path / "browser" / "reports", keep=2)
-    assert len(list((tmp_path / "browser" / "reports").glob("*.json"))) == 2
+    prune(workspace / "browser" / "reports", keep=2)
+    assert len(list((workspace / "browser" / "reports").glob("*.json"))) == 2
     data = json.loads(reports[-1].read_text(encoding="utf-8"))
     assert data["failure"]["step_name"] == "断言"
+
+
+def test_two_workspaces_isolated(tmp_path):
+    first = tmp_path / "ws1"
+    second = tmp_path / "ws2"
+    flow_file = tmp_path / "smoke.yaml"
+    flow_file.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
+    first_report = write_report(first, failed_result(flow_file))
+    second_report = write_report(second, failed_result(flow_file))
+    first_artifact = _touch(first / "browser" / "artifacts" / "smoke-1" / "failure.png")
+    second_artifact = _touch(second / "browser" / "artifacts" / "smoke-1" / "failure.png")
+
+    clean_all(first)
+
+    assert not first_artifact.exists()
+    assert first_report.exists()
+    assert second_artifact.exists()
+    assert second_report.exists()
+    clean_all(second)
+    assert not second_artifact.exists()
+    assert second_report.exists()
+    assert first_report.exists()
 
 
 def test_redact_headers():
@@ -36,15 +64,16 @@ def test_redact_headers():
     assert cleaned == {"Accept": "json"}
 
 
-def test_capture_writes_diagnosis_package(page, fixture_url, tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_capture_writes_diagnosis_package(page, fixture_url, tmp_path):
+    workspace = tmp_path / "ws"
     page.goto(fixture_url + "/index.html")
     collector = PageCollector()
     collector.attach(page)
     flow = FlowDef("smoke", "", "dev", {"order_no": VarDef(True, None, "")}, [], tmp_path / "flow.yaml")
     flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
     result = failed_result(flow.path)
-    out = capture(page, "demo", flow, result, collector)
+    out = capture(page, workspace, flow, result, collector)
+    assert out.parent == workspace / "browser" / "artifacts"
     for name in ["diagnosis.md", "failure.png", "page.html", "requests.json", "console.log", "flow.snapshot.yaml", "run.log"]:
         assert (out / name).exists(), name
     text = (out / "diagnosis.md").read_text(encoding="utf-8")
@@ -52,7 +81,7 @@ def test_capture_writes_diagnosis_package(page, fixture_url, tmp_path, monkeypat
 
 
 def test_capture_survives_screenshot_failure(page, fixture_url, tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+    workspace = tmp_path / "ws"
     page.goto(fixture_url + "/index.html")
     flow = FlowDef("smoke", "", "dev", {}, [], tmp_path / "flow.yaml")
     flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
@@ -61,7 +90,7 @@ def test_capture_survives_screenshot_failure(page, fixture_url, tmp_path, monkey
         raise RuntimeError("page crashed")
 
     monkeypatch.setattr("runtime.browser.diagnose._screenshot", broken)
-    out = capture(page, "demo", flow, failed_result(flow.path), PageCollector())
+    out = capture(page, workspace, flow, failed_result(flow.path), PageCollector())
     assert (out / "diagnosis.md").exists()
 
 
@@ -90,27 +119,27 @@ def test_scrub_text_hides_tokens_in_free_text():
     assert "a=1" in cleaned and "failed" in cleaned
 
 
-def test_capture_scrubs_page_url_and_error_text(page, fixture_url, tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_capture_scrubs_page_url_and_error_text(page, fixture_url, tmp_path):
+    workspace = tmp_path / "ws"
     secret = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbiI6InUifQ.abcDEF123_-xyz"  # noqa: secrets 脱敏测试用的合成值，非真实凭据
     page.goto(fixture_url + "/index.html?token=" + secret)
     flow = FlowDef("smoke", "", "dev", {}, [], tmp_path / "flow.yaml")
     flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
     result = failed_result(flow.path)
     result.steps[1].error = "navigating to http://h/x?token=" + secret + " failed"  # noqa: secrets 脱敏测试用的合成值，非真实凭据
-    out = capture(page, "demo", flow, result, PageCollector())
+    out = capture(page, workspace, flow, result, PageCollector())
     for name in ["diagnosis.md", "run.log", "page.html", "console.log"]:
         assert secret not in (out / name).read_text(encoding="utf-8"), name
 
 
-def test_write_report_scrubs_error_text(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_write_report_scrubs_error_text(tmp_path):
+    workspace = tmp_path / "ws"
     secret = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbiI6InUifQ.abcDEF123_-xyz"  # noqa: secrets 脱敏测试用的合成值，非真实凭据
     flow_file = tmp_path / "smoke.yaml"
     flow_file.write_text("x", encoding="utf-8")
     result = failed_result(flow_file)
     result.failure.message = "bad http://h/x?token=" + secret
-    path = write_report("demo", result)
+    path = write_report(workspace, result)
     assert secret not in path.read_text(encoding="utf-8")
 
 
@@ -159,8 +188,8 @@ def test_latest_entry_uses_modified_time(tmp_path):
     assert latest_entry(tmp_path / "missing") is None
 
 
-def test_diagnosis_lists_api_errors(page, fixture_url, tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_diagnosis_lists_api_errors(page, fixture_url, tmp_path):
+    workspace = tmp_path / "ws"
     page.goto(fixture_url + "/index.html")
     flow = FlowDef("smoke", "", "dev", {}, [], tmp_path / "flow.yaml")
     flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
@@ -169,13 +198,13 @@ def test_diagnosis_lists_api_errors(page, fixture_url, tmp_path, monkeypatch):
         "api_errors": [{"method": "POST", "url": "http://x/api/save", "status": 500,
                         "reason": "HTTP 500", "body": '{"msg": "服务异常"}'}]
     }
-    out = capture(page, "demo", flow, result, PageCollector())
+    out = capture(page, workspace, flow, result, PageCollector())
     text = (out / "diagnosis.md").read_text(encoding="utf-8")
     assert "接口异常" in text and "POST http://x/api/save" in text and "服务异常" in text
 
 
-def test_diagnosis_lists_display_problems(page, fixture_url, tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+def test_diagnosis_lists_display_problems(page, fixture_url, tmp_path):
+    workspace = tmp_path / "ws"
     page.goto(fixture_url + "/index.html")
     flow = FlowDef("smoke", "", "dev", {}, [], tmp_path / "flow.yaml")
     flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
@@ -191,7 +220,7 @@ def test_diagnosis_lists_display_problems(page, fixture_url, tmp_path, monkeypat
         ],
         "scan_limited": False,
     }
-    out = capture(page, "demo", flow, result, PageCollector())
+    out = capture(page, workspace, flow, result, PageCollector())
     text = (out / "diagnosis.md").read_text(encoding="utf-8")
     assert "## 显示问题" in text
     assert "客户名称" in text and "scrollWidth 320 > clientWidth 120" in text

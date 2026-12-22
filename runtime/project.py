@@ -246,6 +246,25 @@ def lookup_repo_path(key: str) -> Path | None:
     return None
 
 
+def iter_workspaces(home: Path | None = None) -> list[Path]:
+    """枚举本机所有工作副本运行目录：<home>/projects/**/workspaces/*（去重、排序）。"""
+    root = Path(home) if home is not None else config.data_home()
+    projects = root / "projects"
+    if not projects.is_dir():
+        return []
+    found: list[Path] = []
+    seen: set[str] = set()
+    for path in projects.glob("**/workspaces/*"):
+        if not path.is_dir():
+            continue
+        key = os.path.normcase(str(path.resolve()))
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(path)
+    return sorted(found, key=str)
+
+
 def resolve_repo_ref(entry: str, current: Project | None = None) -> Path | None:
     text = (entry or "").strip()
     if not text:

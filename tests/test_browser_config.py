@@ -13,8 +13,8 @@ from runtime.browser.config import (
 )
 
 
-def test_loads_env_login_and_defaults(browser_project):
-    cfg = load_browser_config("demo")
+def test_loads_env_login_and_defaults(project):
+    cfg = load_browser_config(project)
     assert cfg.project == "demo"
     assert cfg.default_env == "dev"
     assert cfg.timeout_ms == 12000
@@ -26,22 +26,25 @@ def test_loads_env_login_and_defaults(browser_project):
     assert cfg.login.success_localstorage == {"Admin-Token": ".+"}
 
 
-def test_project_mismatch_raises(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
-    path.write_text(path.read_text(encoding="utf-8").replace("project: demo", "project: other"), encoding="utf-8")
-    with pytest.raises(BrowserConfigError, match="project"):
-        load_browser_config("demo")
+def test_browser_yaml_project_field_is_ignored(project):
+    path = project.assets / "browser" / "browser.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("project: demo", "project: some-old-name"),
+        encoding="utf-8",
+    )
+    cfg = load_browser_config(project)
+    assert cfg.project == project.key == "demo"
 
 
-def test_unknown_browser_field_raises(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_unknown_browser_field_raises(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(path.read_text(encoding="utf-8") + "\nunknown: 1\n", encoding="utf-8")
     with pytest.raises(BrowserConfigError, match="unknown"):
-        load_browser_config("demo")
+        load_browser_config(project)
 
 
-def test_login_steps_and_impl_conflict_raises(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_login_steps_and_impl_conflict_raises(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
             "  steps:\n", "  impl: scripts/login.py:run\n  steps:\n"
@@ -49,12 +52,12 @@ def test_login_steps_and_impl_conflict_raises(browser_project):
         encoding="utf-8",
     )
     with pytest.raises(BrowserConfigError, match="steps"):
-        load_browser_config("demo")
+        load_browser_config(project)
 
 
-def test_resolve_variables_precedence(browser_project):
-    cfg = load_browser_config("demo")
-    flow = load_flow("demo", "smoke")
+def test_resolve_variables_precedence(project):
+    cfg = load_browser_config(project)
+    flow = load_flow(project, "smoke")
     values = resolve_variables(cfg, flow, "dev", {"order_no": "A1"}, {"EXTRA": "x"})
     assert values["order_no"] == "A1"
     assert values["BASE_URL"] == "http://localhost"
@@ -62,86 +65,86 @@ def test_resolve_variables_precedence(browser_project):
     assert values["EXTRA"] == "x"
 
 
-def test_missing_required_variable_lists_name(browser_project):
-    cfg = load_browser_config("demo")
-    flow = load_flow("demo", "smoke")
+def test_missing_required_variable_lists_name(project):
+    cfg = load_browser_config(project)
+    flow = load_flow(project, "smoke")
     with pytest.raises(BrowserConfigError, match="order_no"):
         resolve_variables(cfg, flow, "dev", {})
 
 
-def test_flow_name_must_match_filename(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_flow_name_must_match_filename(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(path.read_text(encoding="utf-8").replace("flow: smoke", "flow: other"), encoding="utf-8")
     with pytest.raises(BrowserConfigError, match="flow"):
-        load_flow("demo", "smoke")
+        load_flow(project, "smoke")
 
 
-def test_unknown_step_field_raises(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_unknown_step_field_raises(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8") + "    sleep: 1\n",
         encoding="utf-8",
     )
     with pytest.raises(BrowserConfigError, match="sleep"):
-        load_flow("demo", "smoke")
+        load_flow(project, "smoke")
 
 
-def test_login_url_can_use_base_url_placeholder(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_login_url_can_use_base_url_placeholder(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace("${WEB}/login", "${BASE_URL}/login"),
         encoding="utf-8",
     )
-    cfg = load_browser_config("demo")
+    cfg = load_browser_config(project)
     assert cfg.login.url == "${BASE_URL}/login"
 
 
-def test_profile_path_is_per_project_and_env(browser_project, tmp_path):
-    cfg = load_browser_config("demo")
-    assert profile_path(cfg, "dev") == tmp_path / "browser" / "profiles" / "demo" / "dev"
-    assert profile_path(cfg, "dev", Path("custom")) == Path("custom")
+def test_profile_path_defaults_to_workspace(project):
+    cfg = load_browser_config(project)
+    assert profile_path(project, cfg, "dev") == project.workspace / "browser" / "profiles" / "dev"
+    assert profile_path(project, cfg, "dev", Path("custom")) == Path("custom")
 
 
-def test_list_flows(browser_project):
-    flows = list_flows("demo")
+def test_list_flows(project):
+    flows = list_flows(project)
     assert [flow.name for flow in flows] == ["smoke"]
     assert flows[0].vars["order_no"].required is True
 
 
-def test_find_unresolved_lists_undeclared_placeholders(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_find_unresolved_lists_undeclared_placeholders(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8") + "  - name: 断言\n    expect_url: {contains: \"${MISSING_ONE}/${order_no}/${MISSING_TWO}\"}\n",
         encoding="utf-8",
     )
-    cfg = load_browser_config("demo")
-    flow = load_flow("demo", "smoke")
+    cfg = load_browser_config(project)
+    flow = load_flow(project, "smoke")
     variables = resolve_variables(cfg, flow, "dev", {"order_no": "A1"}, {})
     assert find_unresolved(flow, variables) == ["MISSING_ONE", "MISSING_TWO"]
 
 
-def test_find_unresolved_tolerates_impl_provided_names(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_find_unresolved_tolerates_impl_provided_names(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8")
         + "  - name: 调用\n    impl: scripts/x.py:go\n  - name: 用结果\n    expect_url: {contains: \"${from_impl}\"}\n",
         encoding="utf-8",
     )
-    cfg = load_browser_config("demo")
-    flow = load_flow("demo", "smoke")
+    cfg = load_browser_config(project)
+    flow = load_flow(project, "smoke")
     variables = resolve_variables(cfg, flow, "dev", {"order_no": "A1"}, {})
     assert find_unresolved(flow, variables) == []
 
 
-def test_api_watch_defaults(browser_project):
-    cfg = load_browser_config("demo")
+def test_api_watch_defaults(project):
+    cfg = load_browser_config(project)
     assert cfg.api_watch.enabled is True
     assert cfg.api_watch.ignore == ()
     assert cfg.api_watch.grace_ms == 1500
 
 
-def test_api_watch_custom_settings(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_api_watch_custom_settings(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
             "  headless: false\n",
@@ -150,15 +153,15 @@ def test_api_watch_custom_settings(browser_project):
         ),
         encoding="utf-8",
     )
-    cfg = load_browser_config("demo")
+    cfg = load_browser_config(project)
     assert cfg.api_watch.enabled is False
     assert cfg.api_watch.ignore == ("/api/heartbeat",)
     assert cfg.api_watch.success_codes == ("1", "ok")
     assert cfg.api_watch.grace_ms == 500
 
 
-def test_api_watch_unknown_field_raises(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_api_watch_unknown_field_raises(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
             "  headless: false\n", "  headless: false\n  api_watch:\n    nope: 1\n"
@@ -166,11 +169,11 @@ def test_api_watch_unknown_field_raises(browser_project):
         encoding="utf-8",
     )
     with pytest.raises(BrowserConfigError, match="nope"):
-        load_browser_config("demo")
+        load_browser_config(project)
 
 
-def test_api_watch_grace_must_be_non_negative_int(browser_project):
-    path = browser_project / "browser" / "browser.yaml"
+def test_api_watch_grace_must_be_non_negative_int(project):
+    path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
             "  headless: false\n", "  headless: false\n  api_watch:\n    grace_ms: -1\n"
@@ -178,60 +181,60 @@ def test_api_watch_grace_must_be_non_negative_int(browser_project):
         encoding="utf-8",
     )
     with pytest.raises(BrowserConfigError, match="grace_ms"):
-        load_browser_config("demo")
+        load_browser_config(project)
 
 
-def test_allow_api_error_accepts_bool_or_url_list(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_allow_api_error_accepts_bool_or_url_list(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8")
         + "  - name: 允许\n    goto: ${BASE_URL}/x\n    allow_api_error: true\n"
         + "  - name: 部分允许\n    goto: ${BASE_URL}/y\n    allow_api_error: [/api/a]\n",
         encoding="utf-8",
     )
-    flow = load_flow("demo", "smoke")
+    flow = load_flow(project, "smoke")
     assert flow.steps[1]["allow_api_error"] is True
     assert flow.steps[2]["allow_api_error"] == ["/api/a"]
 
 
-def test_allow_api_error_rejects_other_types(browser_project):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def test_allow_api_error_rejects_other_types(project):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(
         path.read_text(encoding="utf-8") + "  - name: 非法\n    goto: ${BASE_URL}/x\n    allow_api_error: 1\n",
         encoding="utf-8",
     )
     with pytest.raises(BrowserConfigError, match="allow_api_error"):
-        load_flow("demo", "smoke")
+        load_flow(project, "smoke")
 
 
-def test_personal_yaml_supplies_login_username(browser_project):
-    (browser_project / ".env").write_text(
+def test_personal_yaml_supplies_login_username(project):
+    (project.local / ".env").write_text(
         "WEB=http://localhost\nAPI=http://localhost/api\nPASS=secret\n",
         encoding="utf-8",
     )
-    (browser_project / "personal.yaml").write_text(
+    (project.local / "personal.yaml").write_text(
         "USER: personal-admin\n", encoding="utf-8"
     )
-    cfg = load_browser_config("demo")
+    cfg = load_browser_config(project)
     assert cfg.login.username == "personal-admin"
 
 
-def test_missing_personal_guides_setup(browser_project):
-    (browser_project / ".env").unlink()
-    personal = browser_project / "personal.yaml"
+def test_missing_personal_guides_setup(project):
+    (project.local / ".env").unlink()
+    personal = project.local / "personal.yaml"
     if personal.exists():
         personal.unlink()
     with pytest.raises(BrowserConfigError, match="project-setup"):
-        load_browser_config("demo")
+        load_browser_config(project)
 
 
-def add_step(browser_project, yaml_step: str):
-    path = browser_project / "browser" / "flows" / "smoke.yaml"
+def add_step(project, yaml_step: str):
+    path = project.assets / "browser" / "flows" / "smoke.yaml"
     path.write_text(path.read_text(encoding="utf-8") + yaml_step, encoding="utf-8")
 
 
-def test_expect_display_valid_spec_loads(browser_project):
-    add_step(browser_project, """  - name: 显示检查
+def test_expect_display_valid_spec_loads(project):
+    add_step(project, """  - name: 显示检查
     expect_display:
       locator: {testid: order-detail}
       fields:
@@ -240,13 +243,13 @@ def test_expect_display_valid_spec_loads(browser_project):
       scan: false
       allow_truncate: [备注, {css: ".tag"}]
 """)
-    flow = load_flow("demo", "smoke")
+    flow = load_flow(project, "smoke")
     assert flow.steps[-1]["expect_display"]["locator"] == {"testid": "order-detail"}
 
 
-def test_expect_display_locator_only_is_valid(browser_project):
-    add_step(browser_project, "  - name: 扫描\n    expect_display:\n      locator: {testid: x}\n")
-    flow = load_flow("demo", "smoke")
+def test_expect_display_locator_only_is_valid(project):
+    add_step(project, "  - name: 扫描\n    expect_display:\n      locator: {testid: x}\n")
+    flow = load_flow(project, "smoke")
     assert "expect_display" in flow.steps[-1]
 
 
@@ -261,7 +264,7 @@ def test_expect_display_locator_only_is_valid(browser_project):
     ("locator: {testid: x}\n      fields: null", "fields"),
     ("locator: {testid: x}\n      allow_truncate: null", "allow_truncate"),
 ])
-def test_expect_display_rejects_invalid_spec(browser_project, body, match):
-    add_step(browser_project, "  - name: 显示检查\n    expect_display:\n      " + body + "\n")
+def test_expect_display_rejects_invalid_spec(project, body, match):
+    add_step(project, "  - name: 显示检查\n    expect_display:\n      " + body + "\n")
     with pytest.raises(BrowserConfigError, match=match):
-        load_flow("demo", "smoke")
+        load_flow(project, "smoke")

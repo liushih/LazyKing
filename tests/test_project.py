@@ -6,6 +6,7 @@ from runtime.project import (
     Project,
     ProjectError,
     detect_project,
+    iter_workspaces,
     lookup_repo_path,
     normalize_remote,
     resolve_project,
@@ -141,3 +142,25 @@ def test_cli_show_outside_git_returns_2(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert project_cli.main(["show", "--json"]) == 2
     assert "[配置]" in capsys.readouterr().out
+
+
+def test_iter_workspaces_enumerates_nested_dirs_sorted(tmp_path):
+    home = tmp_path / "home"
+    first = home / "projects" / "github.com" / "demo" / "repo" / "workspaces" / "ws-a"
+    second = home / "projects" / "other" / "workspaces" / "ws-b"
+    for path in (first, second):
+        path.mkdir(parents=True)
+    (home / "projects" / "other" / "workspaces" / "not-a-dir.txt").write_text("x", encoding="utf-8")
+
+    found = iter_workspaces(home)
+
+    assert found == sorted([first, second], key=str)
+    assert len(found) == len(set(found))
+
+
+def test_iter_workspaces_uses_data_tools_home_and_missing_is_empty(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
+    workspace = tmp_path / "projects" / "demo" / "workspaces" / "ws"
+    workspace.mkdir(parents=True)
+    assert iter_workspaces() == [workspace]
+    assert iter_workspaces(tmp_path / "missing") == []

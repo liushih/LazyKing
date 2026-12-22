@@ -9,8 +9,6 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from runtime.config import data_home
-
 from .flow import FlowResult
 
 KEEP = 20
@@ -27,33 +25,33 @@ def timestamp() -> str:
     return f"{now:%Y%m%d-%H%M%S}-{now.microsecond // 1000:03d}"
 
 
-def browser_dir() -> Path:
-    return data_home() / "browser"
+def browser_dir(workspace: Path) -> Path:
+    return Path(workspace) / "browser"
 
 
-def reports_dir(project_id: str) -> Path:
-    return browser_dir() / "reports"
+def reports_dir(workspace: Path) -> Path:
+    return browser_dir(workspace) / "reports"
 
 
-def artifacts_dir(project_id: str) -> Path:
-    return browser_dir() / "artifacts"
+def artifacts_dir(workspace: Path) -> Path:
+    return browser_dir(workspace) / "artifacts"
 
 
-def probes_dir(project_id: str) -> Path:
-    return browser_dir() / "probes"
+def probes_dir(workspace: Path) -> Path:
+    return browser_dir(workspace) / "probes"
 
 
-def traces_dir(project_id: str) -> Path:
-    return browser_dir() / "traces"
+def traces_dir(workspace: Path) -> Path:
+    return browser_dir(workspace) / "traces"
 
 
-def state_dir(project_id: str) -> Path:
-    """断点续跑状态：每个项目一个目录，文件按环境与流程命名。"""
-    return browser_dir() / "state" / (project_id or "_")
+def state_dir(workspace: Path) -> Path:
+    """断点续跑状态：按工作副本隔离，文件按环境与流程命名。"""
+    return browser_dir(workspace) / "state"
 
 
-def write_report(project_id: str, result: FlowResult) -> Path:
-    directory = reports_dir(project_id)
+def write_report(workspace: Path, result: FlowResult) -> Path:
+    directory = reports_dir(workspace)
     directory.mkdir(parents=True, exist_ok=True)
     stem = f"{result.flow}-{timestamp()}"
     path = directory / f"{stem}.json"
@@ -109,18 +107,17 @@ def prune(root: Path, keep: int = KEEP, max_age: float | None = None) -> int:
     return removed
 
 
-def cleanup(project_id: str | None = None) -> dict[str, int]:
+def cleanup(workspace: Path) -> dict[str, int]:
     """按保留期清理运行产物：报告、诊断包、探索快照、trace。
 
     浏览器命令开始时自动调用，保证目录不会无限增长。
     报告很小只按份数保留；截图、页面 HTML、trace 这类大文件同时按时间清理。
     """
-    project_id = project_id or ""
     return {
-        "reports": prune(reports_dir(project_id), KEEP),
-        "artifacts": prune(artifacts_dir(project_id), ARTIFACT_KEEP, ARTIFACT_MAX_AGE),
-        "probes": prune(probes_dir(project_id), PROBE_KEEP, PROBE_MAX_AGE),
-        "traces": prune(traces_dir(project_id), TRACE_KEEP, TRACE_MAX_AGE),
+        "reports": prune(reports_dir(workspace), KEEP),
+        "artifacts": prune(artifacts_dir(workspace), ARTIFACT_KEEP, ARTIFACT_MAX_AGE),
+        "probes": prune(probes_dir(workspace), PROBE_KEEP, PROBE_MAX_AGE),
+        "traces": prune(traces_dir(workspace), TRACE_KEEP, TRACE_MAX_AGE),
     }
 
 
@@ -143,19 +140,18 @@ def clear(root: Path, prefix: str | None = None) -> int:
     return removed
 
 
-def clear_artifacts(project_id: str | None = None, flow: str | None = None) -> int:
+def clear_artifacts(workspace: Path, flow: str | None = None) -> int:
     """删除诊断包；给了 `flow` 只删该流程的。流程通过后清理自己的旧诊断包。"""
     prefix = f"{flow}-" if flow else None
-    return clear(artifacts_dir(project_id or ""), prefix)
+    return clear(artifacts_dir(workspace), prefix)
 
 
-def clean_all(project_id: str | None = None) -> dict[str, int]:
+def clean_all(workspace: Path) -> dict[str, int]:
     """立即清空诊断包、探索快照、trace 和断点；报告只保留最近 KEEP 份。"""
-    project_id = project_id or ""
     return {
-        "reports": prune(reports_dir(project_id), KEEP),
-        "artifacts": clear(artifacts_dir(project_id)),
-        "probes": clear(probes_dir(project_id)),
-        "traces": clear(traces_dir(project_id)),
-        "states": clear(state_dir(project_id) if project_id else browser_dir() / "state"),
+        "reports": prune(reports_dir(workspace), KEEP),
+        "artifacts": clear(artifacts_dir(workspace)),
+        "probes": clear(probes_dir(workspace)),
+        "traces": clear(traces_dir(workspace)),
+        "states": clear(state_dir(workspace)),
     }

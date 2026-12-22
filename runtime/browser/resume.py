@@ -30,9 +30,9 @@ def seed_fingerprint(values: dict[str, str]) -> str:
     return _fingerprint(payload)
 
 
-def state_path(home: Path, project: str, env: str, flow: str) -> Path:
+def state_path(workspace: Path, env: str, flow: str) -> Path:
     name = _UNSAFE.sub("_", f"{env}-{flow}")
-    return Path(home) / "browser" / "state" / project / f"{name}.json"
+    return Path(workspace) / "browser" / "state" / f"{name}.json"
 
 
 def _is_secret(key: str) -> bool:

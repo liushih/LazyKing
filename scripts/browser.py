@@ -34,7 +34,6 @@ from runtime.browser.driver import (
     find_chrome,
     launch,
     profile_in_use,
-    resident_profiles,
     session_lost,
     stop_resident,
 )
@@ -49,7 +48,8 @@ from runtime.browser.resume import (
     state_path,
 )
 from runtime.browser.watch import WatchController
-from runtime.config import ConfigError, data_home, load_values, project_dir, resolve_project, substitute
+from runtime.config import ConfigError, load_values, substitute
+from runtime.project import Project, iter_workspaces, resolve_project
 
 PASS = 0
 FLOW_FAIL = 1
@@ -60,14 +60,14 @@ ENV_ERROR = 4
 _RUNTIME_VARS = {"BASE_URL", "username", "password"}
 
 
-def _missing_browser_variables(project: str) -> list[str]:
-    browser_yaml = project_dir(project) / "browser" / "browser.yaml"
+def _missing_browser_variables(project: Project) -> list[str]:
+    browser_yaml = project.assets / "browser" / "browser.yaml"
     try:
         text = browser_yaml.read_text(encoding="utf-8")
     except OSError:
         text = ""
     referenced = set(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", text)) - _RUNTIME_VARS
-    values = {**os.environ, **load_values(project_dir(project))}
+    values = {**os.environ, **load_values(project.local)}
     return sorted(name for name in referenced if name not in values)
 _PROBE_JS = """
 () => {
@@ -199,7 +199,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         checks.append(("Playwright", False, "未安装"))
     chrome = _chrome_path()
     checks.append(("Chrome", bool(chrome), chrome or "未找到"))
-    profile = profile_path(cfg, cfg.default_env)
+    profile = profile_path(project, cfg, cfg.default_env)
     checks.append(("profile 可写", _writable(profile), str(profile)))
 
     try:
@@ -264,8 +264,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     unresolved = find_unresolved(flow, variables)
     if unresolved:
         raise BrowserConfigError(f"流程引用了未定义的变量：{', '.join(unresolved)}")
-    profile = profile_path(cfg, env_name, Path(args.profile) if args.profile else None)
-    state_file = state_path(data_home(), project, env_name, flow.name)
+    profile = profile_path(project, cfg, env_name, Path(args.profile) if args.profile else None)
+    state_file = state_path(project.workspace, env_name, flow.name)
     flow_hash = flow_fingerprint(flow.path)
     seed_hash = seed_fingerprint(
         {
@@ -306,7 +306,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         except OSError:
             pass
 
-    report_mod.cleanup(project)
+    report_mod.cleanup(project.workspace)
     collector = PageCollector()
     session = None
     result = None
@@ -332,7 +332,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     session.page,
                     cfg.login,
                     variables=variables,
-                    project_dir=project_dir(project),
+                    project=project,
                     timeout_ms=cfg.timeout_ms,
                     pacer=watch,
                 )
@@ -347,7 +347,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             flow,
             env_name,
             variables,
-            project_dir(project),
+            project,
             timeout_ms=cfg.timeout_ms,
             api_watch=cfg.api_watch,
             pacer=watch,
@@ -363,7 +363,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 if watch is not None:
                     watch.hide()
                 try:
-                    artifacts = capture(session.page, project, flow, result, collector)
+                    artifacts = capture(session.page, project.workspace, flow, result, collector)
                     result.artifacts = str(artifacts)
                 except Exception as exc:
                     print(f"[诊断] 生成失败：{exc}")
@@ -377,7 +377,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         if session is not None:
             if args.trace:
                 try:
-                    trace_path = report_mod.traces_dir(project) / f"{flow.name}-{report_mod.timestamp()}.zip"
+                    trace_path = report_mod.traces_dir(project.workspace) / f"{flow.name}-{report_mod.timestamp()}.zip"
                     trace_path.parent.mkdir(parents=True, exist_ok=True)
                 except OSError:
                     trace_path = None
@@ -394,10 +394,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             except OSError:
                 pass
 
-    report_path = write_report(project, result)
+    report_path = write_report(project.workspace, result)
     if result.result == "pass":
         # 流程已经修好，之前的失败诊断包和断点对这次任务没用了，立即删掉。
-        report_mod.clear_artifacts(project, flow.name)
+        report_mod.clear_artifacts(project.workspace, flow.name)
         clear_state(state_file)
     if browser_lost:
         print(
@@ -428,10 +428,10 @@ def cmd_probe(args: argparse.Namespace) -> int:
         url = str(substitute(args.url, variables))
     except Exception as exc:
         raise BrowserConfigError(f"URL 变量解析失败：{exc}") from exc
-    profile = profile_path(cfg, env_name, Path(args.profile) if args.profile else None)
+    profile = profile_path(project, cfg, env_name, Path(args.profile) if args.profile else None)
 
-    report_mod.cleanup(project)
-    out = report_mod.probes_dir(project) / f"{report_mod.timestamp()}-{args.label}"
+    report_mod.cleanup(project.workspace)
+    out = report_mod.probes_dir(project.workspace) / f"{report_mod.timestamp()}-{args.label}"
     out.mkdir(parents=True, exist_ok=True)
     collector = PageCollector()
     session = launch(profile=profile, **_launch_options(args, cfg))
@@ -442,7 +442,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
                 session.page,
                 cfg.login,
                 variables=variables,
-                project_dir=project_dir(project),
+                project=project,
                 timeout_ms=cfg.timeout_ms,
             )
         session.page.goto(url, wait_until="domcontentloaded")
@@ -502,14 +502,14 @@ def _probe_markdown(page: object, elements: dict) -> str:
 
 def cmd_stop(args: argparse.Namespace) -> int:
     if args.all:
-        profiles = resident_profiles(data_home() / "browser" / "profiles")
+        profiles = _all_profiles()
     else:
         project = resolve_project(args.project)
         cfg = load_browser_config(project)
         env_name = args.env or cfg.default_env
         if env_name not in cfg.envs:
             raise BrowserConfigError(f"未知环境：{env_name}")
-        profiles = [profile_path(cfg, env_name, Path(args.profile) if args.profile else None)]
+        profiles = [profile_path(project, cfg, env_name, Path(args.profile) if args.profile else None)]
 
     stopped = 0
     for profile in profiles:
@@ -522,20 +522,15 @@ def cmd_stop(args: argparse.Namespace) -> int:
 
 
 def _all_profiles() -> list[Path]:
-    """<DATA_HOME>/browser/profiles 下的 profile 目录（支持 <项目>/<环境> 与直接平铺两种）。"""
-    root = data_home() / "browser" / "profiles"
-    if not root.is_dir():
-        return []
+    """所有工作副本 <workspace>/browser/profiles 下的 profile 目录。"""
     found: list[Path] = []
-    for child in sorted(root.iterdir()):
-        if not child.is_dir():
+    for workspace in iter_workspaces():
+        root = workspace / "browser" / "profiles"
+        if not root.is_dir():
             continue
-        if (child / "Local State").exists() or (child / "Default").is_dir():
-            found.append(child)
-            continue
-        for nested in sorted(child.iterdir()):
-            if nested.is_dir() and ((nested / "Local State").exists() or (nested / "Default").is_dir()):
-                found.append(nested)
+        for child in sorted(root.iterdir()):
+            if child.is_dir():
+                found.append(child)
     return found
 
 
@@ -544,8 +539,11 @@ def _mb(size: int) -> str:
 
 
 def cmd_clean(args: argparse.Namespace) -> int:
-    counts = report_mod.clean_all(args.project)
     if args.all:
+        counts = {"reports": 0, "artifacts": 0, "probes": 0, "traces": 0, "states": 0}
+        for workspace in iter_workspaces():
+            for key, value in report_mod.clean_all(workspace).items():
+                counts[key] = counts.get(key, 0) + value
         profiles = _all_profiles()
     else:
         project = resolve_project(args.project)
@@ -553,7 +551,8 @@ def cmd_clean(args: argparse.Namespace) -> int:
         env_name = args.env or cfg.default_env
         if env_name not in cfg.envs:
             raise BrowserConfigError(f"未知环境：{env_name}")
-        profiles = [profile_path(cfg, env_name, Path(args.profile) if args.profile else None)]
+        counts = report_mod.clean_all(project.workspace)
+        profiles = [profile_path(project, cfg, env_name, Path(args.profile) if args.profile else None)]
 
     freed = 0
     skipped = 0
@@ -577,7 +576,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
     project = resolve_project(args.project)
-    directory = artifacts_dir(project)
+    directory = artifacts_dir(project.workspace)
     if not directory.is_dir():
         print("没有诊断包")
         return CONFIG_ERROR
@@ -622,6 +621,9 @@ def main(argv: list[str] | None = None) -> int:
     except FlowRunError as exc:
         print(f"[环境] {exc}")
         return ENV_ERROR
+    except ConfigError as exc:
+        print(f"[配置] {exc}")
+        return CONFIG_ERROR
 
 
 if __name__ == "__main__":

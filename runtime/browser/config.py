@@ -10,7 +10,8 @@ from typing import Any
 
 import yaml
 
-from runtime.config import ConfigError, data_home, load_values, project_dir, substitute
+from runtime.config import ConfigError, load_values, substitute
+from runtime.project import Project
 
 from .apiwatch import ApiWatchConfig
 from .locator import LocatorError, parse_locator
@@ -107,8 +108,8 @@ def _substitute(value: Any, env: dict[str, str], where: str) -> Any:
         ) from exc
 
 
-def _path(project_id: str, *parts: str) -> Path:
-    return project_dir(project_id).joinpath(*parts)
+def _path(project: Project, *parts: str) -> Path:
+    return project.assets.joinpath(*parts)
 
 
 def _load_yaml(path: Path, where: str) -> dict:
@@ -291,25 +292,19 @@ def _load_login(raw: Any, lookup: dict[str, str]) -> LoginConfig | None:
     )
 
 
-def load_browser_config(project_id: str) -> BrowserConfig:
-    path = _path(project_id, "browser", "browser.yaml")
+def load_browser_config(project: Project) -> BrowserConfig:
+    path = _path(project, "browser", "browser.yaml")
     data = _load_yaml(path, "browser.yaml")
     _check_keys(data, _BROWSER_FIELDS, "browser.yaml")
 
     if data.get("version") != 1:
         raise BrowserConfigError("browser.yaml 的 version 必须为 1")
-    project = data.get("project")
-    if project != project_id:
-        raise BrowserConfigError(
-            f"browser.yaml 的 project 与项目目录不一致：{project!r} != {project_id!r}"
-        )
-
     envs_raw = _check_mapping(data.get("envs"), "browser.yaml envs")
     if not envs_raw:
         raise BrowserConfigError("browser.yaml envs 不能为空")
 
     try:
-        values = load_values(project_dir(project_id))
+        values = load_values(project.local)
     except ConfigError as exc:
         raise BrowserConfigError(
             f"个人配置缺失或非法：{exc}；先运行 project-setup"
@@ -348,7 +343,7 @@ def load_browser_config(project_id: str) -> BrowserConfig:
 
     login = _load_login(data.get("login"), lookup)
     return BrowserConfig(
-        project=project_id,
+        project=project.key,
         envs=envs,
         default_env=default_env,
         timeout_ms=timeout_ms,
@@ -360,8 +355,8 @@ def load_browser_config(project_id: str) -> BrowserConfig:
     )
 
 
-def load_flow(project_id: str, flow_name: str) -> FlowDef:
-    path = _path(project_id, "browser", "flows", f"{flow_name}.yaml")
+def load_flow(project: Project, flow_name: str) -> FlowDef:
+    path = _path(project, "browser", "flows", f"{flow_name}.yaml")
     if not path.exists():
         raise FlowNotFoundError(f"流程不存在：{flow_name}")
     data = _load_yaml(path, f"流程 {flow_name}")
@@ -417,11 +412,11 @@ def load_flow(project_id: str, flow_name: str) -> FlowDef:
     )
 
 
-def list_flows(project_id: str) -> list[FlowDef]:
-    directory = _path(project_id, "browser", "flows")
+def list_flows(project: Project) -> list[FlowDef]:
+    directory = _path(project, "browser", "flows")
     if not directory.is_dir():
         return []
-    return [load_flow(project_id, path.stem) for path in sorted(directory.glob("*.yaml"))]
+    return [load_flow(project, path.stem) for path in sorted(directory.glob("*.yaml"))]
 
 
 def resolve_variables(
@@ -456,12 +451,17 @@ def resolve_variables(
     return resolved
 
 
-def profile_path(cfg: BrowserConfig, env_name: str, override: Path | None = None) -> Path:
+def profile_path(
+    project: Project,
+    cfg: BrowserConfig,
+    env_name: str,
+    override: Path | None = None,
+) -> Path:
     if override is not None:
         return Path(override)
     if cfg.profile is not None:
         return cfg.profile
-    return data_home() / "browser" / "profiles" / cfg.project / env_name
+    return project.workspace / "browser" / "profiles" / env_name
 
 
 _PLACEHOLDER = re.compile(r"[$][{]([A-Za-z_][A-Za-z0-9_]*)[}]")

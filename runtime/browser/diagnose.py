@@ -182,14 +182,14 @@ def _diagnosis(page: Any, result: FlowResult) -> str:
 
 def capture(
     page: Any,
-    project_id: str,
+    workspace: Path,
     flow: FlowDef,
     result: FlowResult,
     collector: PageCollector,
     *,
     trace_path: Path | None = None,
 ) -> Path:
-    directory = artifacts_dir(project_id)
+    directory = artifacts_dir(workspace)
     directory.mkdir(parents=True, exist_ok=True)
     stem = f"{flow.name}-{timestamp()}"
     out = directory / stem

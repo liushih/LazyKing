@@ -19,19 +19,19 @@ def _age(path: Path, age_days: float) -> None:
     os.utime(path, (old, old))
 
 
-def test_cleanup_removes_stale_artifacts_probes_and_traces(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    old_artifact = _touch(tmp_path / "browser" / "artifacts" / "old" / "failure.png")
+def test_cleanup_removes_stale_artifacts_probes_and_traces(tmp_path):
+    workspace = tmp_path / "ws"
+    old_artifact = _touch(workspace / "browser" / "artifacts" / "old" / "failure.png")
     _age(old_artifact.parent, 8)
-    new_artifact = _touch(tmp_path / "browser" / "artifacts" / "new" / "failure.png")
-    old_probe = _touch(tmp_path / "browser" / "probes" / "old" / "page.png")
+    new_artifact = _touch(workspace / "browser" / "artifacts" / "new" / "failure.png")
+    old_probe = _touch(workspace / "browser" / "probes" / "old" / "page.png")
     _age(old_probe.parent, 8)
-    new_probe = _touch(tmp_path / "browser" / "probes" / "new" / "page.png")
-    old_trace = _touch(tmp_path / "browser" / "traces" / "old.zip")
+    new_probe = _touch(workspace / "browser" / "probes" / "new" / "page.png")
+    old_trace = _touch(workspace / "browser" / "traces" / "old.zip")
     _age(old_trace, 4)
-    new_trace = _touch(tmp_path / "browser" / "traces" / "new.zip")
+    new_trace = _touch(workspace / "browser" / "traces" / "new.zip")
 
-    counts = cleanup()
+    counts = cleanup(workspace)
 
     assert not old_artifact.exists() and new_artifact.exists()
     assert not old_probe.exists() and new_probe.exists()
@@ -41,29 +41,29 @@ def test_cleanup_removes_stale_artifacts_probes_and_traces(tmp_path, monkeypatch
     assert counts["traces"] == 1
 
 
-def test_cleanup_keeps_newest_artifacts_up_to_count(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    artifacts = tmp_path / "browser" / "artifacts"
+def test_cleanup_keeps_newest_artifacts_up_to_count(tmp_path):
+    workspace = tmp_path / "ws"
+    artifacts = workspace / "browser" / "artifacts"
     for index in range(ARTIFACT_KEEP + 3):
         entry = artifacts / f"pkg-{index}"
         entry.mkdir(parents=True)
         _age(entry, (ARTIFACT_KEEP + 3 - index) / (24 * 60))
 
-    cleanup()
+    cleanup(workspace)
 
     remaining = sorted(path.name for path in artifacts.iterdir())
     assert len(remaining) == ARTIFACT_KEEP
     assert "pkg-0" not in remaining and f"pkg-{ARTIFACT_KEEP + 2}" in remaining
 
 
-def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    artifact = _touch(tmp_path / "browser" / "artifacts" / "pkg" / "failure.png")
-    probe = _touch(tmp_path / "browser" / "probes" / "snap" / "page.png")
-    trace = _touch(tmp_path / "browser" / "traces" / "run.zip")
-    report = _touch(tmp_path / "browser" / "reports" / "smoke.json")
+def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
+    workspace = tmp_path / "ws"
+    artifact = _touch(workspace / "browser" / "artifacts" / "pkg" / "failure.png")
+    probe = _touch(workspace / "browser" / "probes" / "snap" / "page.png")
+    trace = _touch(workspace / "browser" / "traces" / "run.zip")
+    report = _touch(workspace / "browser" / "reports" / "smoke.json")
 
-    counts = clean_all()
+    counts = clean_all(workspace)
 
     assert not artifact.exists()
     assert not probe.exists()

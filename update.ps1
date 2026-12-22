@@ -1,5 +1,5 @@
-﻿# 检查并更新 data-tools
-# 用法：powershell -ExecutionPolicy Bypass -File .\data-tools\update.ps1 [-CheckOnly] [-Quiet]
+﻿# 检查并更新 LazyKing 工具（全局技能入口由 scripts/install.py 刷新）
+# 用法：powershell -ExecutionPolicy Bypass -File .\update.ps1 [-CheckOnly] [-Quiet]
 param(
     [switch]$CheckOnly,
     [switch]$Quiet,
@@ -8,7 +8,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $tools = $PSScriptRoot
-$root = Split-Path $tools -Parent
 $venvPython = Join-Path $tools '.venv\Scripts\python.exe'
 $downloadUrl = 'https://www.python.org/downloads/'
 
@@ -69,13 +68,13 @@ $exe = $python[0]
 $prefix = @()
 if ($python.Count -gt 1) { $prefix = $python[1..($python.Count - 1)] }
 
-$arguments = @((Join-Path $tools 'scripts\update.py'), '--project-dir', $root)
+$arguments = @((Join-Path $tools 'scripts\update.py'), '--tools-dir', $tools)
 if ($CheckOnly) { $arguments += '--check' }
 if ($Quiet) { $arguments += '--quiet' }
 
 & $exe @prefix @arguments
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0 -and $exitCode -ne 10 -and -not $venvReady) {
-    Write-Host '提示：data-tools/.venv 不可用，请先运行 bootstrap.ps1 创建虚拟环境并安装依赖。'
+    Write-Host '提示：工具目录 .venv 不可用，请先运行 bootstrap.ps1 创建虚拟环境并安装依赖。'
 }
 exit $exitCode

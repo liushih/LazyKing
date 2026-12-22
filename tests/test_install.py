@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.install import install, main, remove, skill_names
+from scripts.install import TARGETS, detect_targets, install, main, remove, render, skill_names
 
 NAMES = ("data-gen-core", "db-access", "adapter-bootstrap", "report-writer", "git-workflow")
 
@@ -20,6 +20,10 @@ def tools(tmp_path):
     return root
 
 
+def test_targets_cover_all_ai_tools():
+    assert TARGETS == ("claude", "dsh", "cursor", "codex")
+
+
 def test_skill_names_discovers_browser_test(tmp_path):
     path = tmp_path / "skills" / "browser-test"
     path.mkdir(parents=True)
@@ -27,8 +31,80 @@ def test_skill_names_discovers_browser_test(tmp_path):
     assert "browser-test" in skill_names(tmp_path)
 
 
+def test_install_writes_global_entries_for_all_targets(tmp_path, tools):
+    paths = install(["claude", "dsh", "cursor", "codex"], tools, home=tmp_path)
+    assert (tmp_path / ".claude/skills/data-gen-core/SKILL.md").exists()
+    assert (tmp_path / ".dsh/skills/data-gen-core/SKILL.md").exists()
+    assert (tmp_path / ".cursor/skills/data-gen-core/SKILL.md").exists()
+    codex = (tmp_path / ".codex/AGENTS.md").read_text(encoding="utf-8")
+    assert "data-gen-core" in codex and tools.as_posix() in codex
+    text = (tmp_path / ".cursor/skills/data-gen-core/SKILL.md").read_text(encoding="utf-8")
+    assert "<TOOLS_DIR>" not in text and text.startswith("---\n")
+    assert all(str(path).startswith(str(tmp_path)) for path in paths)
+
+
+def test_all_detects_installed_targets(tmp_path, tools, capsys, monkeypatch):
+    (tmp_path / ".claude").mkdir()
+    assert detect_targets(tmp_path) == ["claude"]
+    assert main(["--target", "all", "--tools-dir", str(tools), "--home", str(tmp_path)]) == 0
+    assert (tmp_path / ".claude/skills/data-gen-core/SKILL.md").exists()
+    assert not (tmp_path / ".cursor").exists()
+
+
+def test_remove_cleans_global_entries(tmp_path, tools):
+    install(["claude", "codex"], tools, home=tmp_path)
+    remove(["claude", "codex"], tools, home=tmp_path)
+    assert not (tmp_path / ".claude/skills/data-gen-core").exists()
+    assert "data-tools:begin" not in (tmp_path / ".codex/AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_detect_targets_returns_all_existing_in_target_order(tmp_path):
+    for name in (".codex", ".cursor", ".claude", ".dsh"):
+        (tmp_path / name).mkdir()
+    assert detect_targets(tmp_path) == ["claude", "dsh", "cursor", "codex"]
+
+
+def test_detect_targets_empty_when_none_installed(tmp_path):
+    assert detect_targets(tmp_path) == []
+
+
+def test_cli_all_without_detected_targets_prints_hint(tmp_path, tools, capsys):
+    code = main(["--target", "all", "--tools-dir", str(tools), "--home", str(tmp_path)])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "未检测到已安装的 AI 工具（~/.claude 等），请用 --target 指定：claude,dsh,cursor,codex"
+        in out
+    )
+
+
+def test_cli_scope_only_accepts_global(tmp_path, tools, capsys):
+    code = main(
+        [
+            "--target",
+            "claude",
+            "--scope",
+            "project",
+            "--tools-dir",
+            str(tools),
+            "--home",
+            str(tmp_path),
+        ]
+    )
+    assert code == 2
+    assert capsys.readouterr().err
+    assert not (tmp_path / ".claude").exists()
+
+
+@pytest.mark.parametrize("extra", [["--project-dir", "x"], ["--portable"]])
+def test_cli_removed_flags_are_rejected(tmp_path, tools, extra):
+    with pytest.raises(SystemExit) as exc:
+        main(["--target", "claude", "--tools-dir", str(tools), "--home", str(tmp_path), *extra])
+    assert exc.value.code == 2
+
+
 def test_claude_skill_has_name_and_description(tmp_path, tools):
-    paths = install(["claude"], "global", None, tools, home=tmp_path)
+    paths = install(["claude"], tools, home=tmp_path)
     by_name = {p.parent.name: p for p in paths}
     text = by_name["data-gen-core"].read_text(encoding="utf-8")
     assert "name: data-gen-core" in text
@@ -37,59 +113,60 @@ def test_claude_skill_has_name_and_description(tmp_path, tools):
 
 
 def test_tools_dir_placeholder_is_replaced(tmp_path, tools):
-    paths = install(["claude"], "global", None, tools, home=tmp_path)
+    paths = install(["claude"], tools, home=tmp_path)
     text = paths[0].read_text(encoding="utf-8")
     assert "<TOOLS_DIR>" not in text
     assert tools.as_posix() in text
 
 
-def test_cursor_rule_has_always_apply(tmp_path, tools):
-    repo = tmp_path / "repo"
-    paths = install(["cursor"], "project", repo, tools, home=tmp_path)
-    target = next(p for p in paths if p.stem == "data-gen-core")
+def test_render_always_replaces_tools_dir(tmp_path, tools):
+    text = render("claude", "demo", "正文 <TOOLS_DIR>", "描述", tools)
+    assert "<TOOLS_DIR>" not in text
+    assert tools.as_posix() in text
+    assert text.startswith("---\n")
+
+
+def test_cursor_skill_is_global_frontmatter_file(tmp_path, tools):
+    paths = install(["cursor"], tools, home=tmp_path)
+    target = next(p for p in paths if p.parent.name == "data-gen-core")
+    assert target == tmp_path / ".cursor" / "skills" / "data-gen-core" / "SKILL.md"
     text = target.read_text(encoding="utf-8")
-    assert "alwaysApply: false" in text
-    assert target.suffix == ".mdc"
+    assert text.startswith("---\n")
+    assert "<TOOLS_DIR>" not in text
 
 
 def test_codex_block_is_not_duplicated(tmp_path, tools):
-    repo = tmp_path / "repo"
-    install(["codex"], "project", repo, tools, home=tmp_path)
-    install(["codex"], "project", repo, tools, home=tmp_path)
-    text = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    install(["codex"], tools, home=tmp_path)
+    install(["codex"], tools, home=tmp_path)
+    text = (tmp_path / ".codex" / "AGENTS.md").read_text(encoding="utf-8")
     assert text.count("data-tools:begin") == 1
+    assert text.count("data-tools:end") == 1
+    assert f"详细规则：{tools.as_posix()}/skills" in text
 
 
-def test_remove_deletes_generated(tmp_path, tools):
-    repo = tmp_path / "repo"
-    install(["cursor"], "project", repo, tools, home=tmp_path)
-    remove(["cursor"], "project", repo, home=tmp_path, tools_dir=tools)
-    assert not (repo / ".cursor" / "rules" / "data-gen-core.mdc").exists()
+def test_codex_block_lists_discovered_skills(tmp_path):
+    root = tmp_path / "tools"
+    _make_skill(root, "alpha")
+    _make_skill(root, "beta")
+    install(["codex"], root, home=tmp_path)
+    text = (tmp_path / ".codex" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "alpha" in text
+    assert "beta" in text
 
 
-def test_generated_claude_file_starts_with_frontmatter(tmp_path, tools):
-    paths = install(["claude"], "global", None, tools, home=tmp_path)
-    assert paths
-    for path in paths:
-        assert path.read_text(encoding="utf-8").startswith("---\n")
-
-
-def test_generated_cursor_file_starts_with_frontmatter(tmp_path, tools):
-    repo = tmp_path / "repo"
-    paths = install(["cursor"], "project", repo, tools, home=tmp_path)
-    assert paths
-    for path in paths:
-        assert path.read_text(encoding="utf-8").startswith("---\n")
-
-
-def test_remove_without_project_dir_skips_project_tools(tmp_path, tools):
-    install(["claude"], "global", None, tools, home=tmp_path)
-    remove(["claude", "cursor", "codex"], "global", None, home=tmp_path, tools_dir=tools)
-    assert not (tmp_path / ".claude" / "skills" / "data-gen-core" / "SKILL.md").exists()
+def test_codex_remove_keeps_user_content(tmp_path, tools):
+    out = tmp_path / ".codex" / "AGENTS.md"
+    out.parent.mkdir(parents=True)
+    out.write_text("# 用户内容\n", encoding="utf-8")
+    install(["codex"], tools, home=tmp_path)
+    remove(["codex"], tools, home=tmp_path)
+    text = out.read_text(encoding="utf-8")
+    assert "# 用户内容" in text
+    assert "data-tools:begin" not in text
 
 
 def test_dsh_skill_lands_in_dsh_home(tmp_path, tools):
-    paths = install(["dsh"], "global", None, tools, home=tmp_path)
+    paths = install(["dsh"], tools, home=tmp_path)
     target = tmp_path / ".dsh" / "skills" / "data-gen-core" / "SKILL.md"
     assert target.exists() and target in paths
     text = target.read_text(encoding="utf-8")
@@ -98,17 +175,27 @@ def test_dsh_skill_lands_in_dsh_home(tmp_path, tools):
     assert "<TOOLS_DIR>" not in text
 
 
-def test_dsh_project_scope_writes_into_repo(tmp_path, tools):
-    repo = tmp_path / "repo"
-    paths = install(["dsh"], "project", repo, tools, home=tmp_path)
-    assert (repo / ".dsh" / "skills" / "db-access" / "SKILL.md").exists()
-    assert all(str(p).startswith(str(repo)) for p in paths)
-
-
 def test_dsh_remove_cleans_up(tmp_path, tools):
-    install(["dsh"], "global", None, tools, home=tmp_path)
-    remove(["dsh"], "global", None, home=tmp_path, tools_dir=tools)
+    install(["dsh"], tools, home=tmp_path)
+    remove(["dsh"], tools, home=tmp_path)
     assert not (tmp_path / ".dsh" / "skills" / "data-gen-core").exists()
+
+
+def test_cli_remove_cleans_entries(tmp_path, tools):
+    assert main(["--target", "claude", "--tools-dir", str(tools), "--home", str(tmp_path)]) == 0
+    assert (
+        main(
+            ["--target", "claude", "--remove", "--tools-dir", str(tools), "--home", str(tmp_path)]
+        )
+        == 0
+    )
+    assert not (tmp_path / ".claude" / "skills" / "data-gen-core").exists()
+
+
+def test_cli_rejects_unknown_target(tmp_path, tools, capsys):
+    code = main(["--target", "bogus", "--tools-dir", str(tools), "--home", str(tmp_path)])
+    assert code == 2
+    assert "bogus" in capsys.readouterr().err
 
 
 def _make_skill(root: Path, name: str) -> None:
@@ -122,62 +209,16 @@ def _make_skill(root: Path, name: str) -> None:
 def test_new_skill_directory_is_installed_without_code_change(tmp_path):
     root = tmp_path / "tools"
     _make_skill(root, "brand-new")
-    install(["dsh"], "global", None, root, home=tmp_path)
+    install(["dsh"], root, home=tmp_path)
     assert (tmp_path / ".dsh" / "skills" / "brand-new" / "SKILL.md").exists()
 
 
 def test_underscore_directory_is_not_installed(tmp_path):
     root = tmp_path / "tools"
     _make_skill(root, "_TEMPLATE")
-    paths = install(["dsh"], "global", None, root, home=tmp_path)
+    paths = install(["dsh"], root, home=tmp_path)
     assert paths == []
     assert not (tmp_path / ".dsh" / "skills" / "_TEMPLATE").exists()
-
-
-def test_codex_block_lists_discovered_skills(tmp_path):
-    root = tmp_path / "tools"
-    _make_skill(root, "alpha")
-    _make_skill(root, "beta")
-    repo = tmp_path / "repo"
-    install(["codex"], "project", repo, root, home=tmp_path)
-    text = (repo / "AGENTS.md").read_text(encoding="utf-8")
-    assert "alpha" in text
-    assert "beta" in text
-
-
-def test_portable_render_keeps_placeholder(tmp_path, tools):
-    repo = tmp_path / "repo"
-    paths = install(["claude"], "project", repo, tools, home=tmp_path, portable=True)
-    text = paths[0].read_text(encoding="utf-8")
-    assert "<TOOLS_DIR>" in text
-    assert tools.as_posix() not in text
-
-
-def test_portable_codex_block_points_to_project_tools(tmp_path, tools):
-    repo = tmp_path / "repo"
-    install(["codex"], "project", repo, tools, home=tmp_path, portable=True)
-    text = (repo / "AGENTS.md").read_text(encoding="utf-8")
-    assert "data-tools/skills" in text
-    assert tools.as_posix() not in text
-
-
-def test_cli_rejects_portable_with_global_scope(tmp_path, tools, capsys):
-    code = main(
-        [
-            "--target",
-            "claude",
-            "--scope",
-            "global",
-            "--portable",
-            "--tools-dir",
-            str(tools),
-            "--home",
-            str(tmp_path),
-        ]
-    )
-    assert code == 2
-    assert "--portable" in capsys.readouterr().err
-    assert not (tmp_path / ".claude" / "skills").exists()
 
 
 def test_skill_names_discovers_jenkins_deploy(tmp_path):

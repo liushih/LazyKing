@@ -1,7 +1,6 @@
 param(
-    [string]$Target = "claude,cursor,codex,dsh",
-    [ValidateSet("global", "project")][string]$Scope = "global",
-    [string]$ProjectDir = "",
+    [string]$Target = "all",
+    [ValidateSet("global")][string]$Scope = "global",
     [switch]$Remove
 )
 
@@ -16,7 +15,6 @@ $argList = @(
     "--scope", $Scope,
     "--tools-dir", $root
 )
-if ($ProjectDir) { $argList += @("--project-dir", $ProjectDir) }
 if ($Remove) { $argList += "--remove" }
 
 & $python @argList

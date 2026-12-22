@@ -1,4 +1,4 @@
-"""版本比较、更新检查缓存与更新命令。"""
+"""版本比较、更新检查缓存与工具目录自更新。"""
 
 from __future__ import annotations
 
@@ -8,20 +8,26 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import yaml  # noqa: E402
+
+from runtime import config  # noqa: E402
 
 DEFAULT_SOURCE = "https://github.com/liushih/LazyKing.git"
 DEFAULT_INTERVAL_HOURS = 24
 DEFAULT_FAILURE_COOLDOWN_MINUTES = 15
 GIT_TIMEOUT_SECONDS = 5
-GIT_STATUS_TIMEOUT_SECONDS = 10
 GIT_CLONE_TIMEOUT_SECONDS = 120
+
+GIT_PULL_FAILURE_MESSAGE = (
+    "更新工具失败：请确认工具目录是 git clone 且能正常拉取，或手动 git pull"
+)
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
@@ -29,7 +35,7 @@ CACHE_NAME = ".update-check.json"
 
 
 class UpdateError(Exception):
-    """远端检查失败时抛出。"""
+    """远端检查或更新失败时抛出。"""
 
 
 @dataclass(frozen=True)
@@ -65,16 +71,21 @@ def is_newer(local: str, remote: str) -> bool:
     return remote_version > local_version
 
 
-def read_local_version(project_dir: Path) -> dict:
-    """读 data-tools/VERSION YAML；缺失或无法解析时返回空字典。"""
-    path = Path(project_dir) / "data-tools" / "VERSION"
+def read_local_version(tools_dir: Path) -> dict:
+    """读工具目录 .claude-plugin/plugin.json；缺失、非法或没有有效 version 时返回空字典。"""
+    path = Path(tools_dir) / ".claude-plugin" / "plugin.json"
     if not path.is_file():
         return {}
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError, UnicodeDecodeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        return {}
+    return data
 
 
 def _coerce_bool(value, default: bool) -> bool:
@@ -103,15 +114,15 @@ def _coerce_interval_hours(value, default: int) -> int:
     return hours if hours >= 0 else default
 
 
-def load_settings(project_dir: Path) -> dict:
-    """读 .data-tools/config.yaml 的 data_tools 段，缺失字段用默认值补齐。"""
+def load_settings() -> dict:
+    """读本机 ~/.data-tools/config.yaml 的 data_tools 段，缺失字段用默认值补齐。"""
     settings = {
         "source": DEFAULT_SOURCE,
         "update_check": True,
         "check_interval_hours": DEFAULT_INTERVAL_HOURS,
         "failure_cooldown_minutes": DEFAULT_FAILURE_COOLDOWN_MINUTES,
     }
-    path = Path(project_dir) / ".data-tools" / "config.yaml"
+    path = config.data_home() / "config.yaml"
     if path.is_file():
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -135,9 +146,14 @@ def load_settings(project_dir: Path) -> dict:
     return settings
 
 
-def read_cache(project_dir: Path) -> dict:
-    """读 .data-tools/.update-check.json；缺失、非 JSON 或非字典时返回空字典。"""
-    path = Path(project_dir) / ".data-tools" / CACHE_NAME
+def cache_path() -> Path:
+    """更新检查缓存固定放在本机私有根。"""
+    return config.data_home() / CACHE_NAME
+
+
+def read_cache() -> dict:
+    """读 .update-check.json；缺失、非 JSON 或非字典时返回空字典。"""
+    path = cache_path()
     if not path.is_file():
         return {}
     try:
@@ -148,14 +164,13 @@ def read_cache(project_dir: Path) -> dict:
 
 
 def write_cache(
-    project_dir: Path,
     latest_version: str | None,
     latest_commit: str | None,
     now: datetime,
     failed: bool = False,
 ) -> None:
     """把检查结果写入缓存文件，last_checked 取 now 的 ISO 文本。"""
-    path = Path(project_dir) / ".data-tools" / CACHE_NAME
+    path = cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "last_checked": now.isoformat(),
@@ -238,11 +253,11 @@ def _version_text(version: Version) -> str:
 
 
 def _version_update_message(local: str, remote: str) -> str:
-    return f"[data-tools] 本地 v{local}，远端 v{remote}。运行 data-tools/update.ps1 更新。"
+    return f"[data-tools] 本地 v{local}，远端 v{remote}。运行 update.ps1 更新。"
 
 
 def _commit_update_message(local: str, commit: str) -> str:
-    return f"[data-tools] 本地 v{local}，远端 main@{commit}。运行 data-tools/update.ps1 更新。"
+    return f"[data-tools] 本地 v{local}，远端 main@{commit}。运行 update.ps1 更新。"
 
 
 def _same_commit(local: str | None, remote: str | None) -> bool:
@@ -287,7 +302,6 @@ def _validate_source(source: str) -> str:
 
 
 def _write_cache_safely(
-    project_dir: Path,
     latest_version: str | None,
     latest_commit: str | None,
     now: datetime,
@@ -295,19 +309,19 @@ def _write_cache_safely(
 ) -> None:
     """缓存写失败（如只读目录）不应让检查抛异常。"""
     try:
-        write_cache(project_dir, latest_version, latest_commit, now, failed=failed)
+        write_cache(latest_version, latest_commit, now, failed=failed)
     except OSError:
         pass
 
 
 def check_update(
-    project_dir: Path, source: str | None = None, now: datetime | None = None
+    tools_dir: Path, source: str | None = None, now: datetime | None = None
 ) -> CheckResult:
-    """检查是否有新版本；本地 VERSION 缺失或无效时返回不可用，不抛异常。"""
-    project_dir = Path(project_dir)
-    settings = load_settings(project_dir)
-    version_path = project_dir / "data-tools" / "VERSION"
-    meta = read_local_version(project_dir)
+    """检查是否有新版本；本地 plugin.json 缺失或无效时返回不可用，不抛异常。"""
+    tools_dir = Path(tools_dir)
+    settings = load_settings()
+    manifest = tools_dir / ".claude-plugin" / "plugin.json"
+    meta = read_local_version(tools_dir)
 
     raw_version = meta.get("version")
     raw_text = raw_version.strip() if isinstance(raw_version, str) else ""
@@ -320,11 +334,16 @@ def check_update(
 
     if not settings["update_check"]:
         return CheckResult(False, local, None, "已禁用更新检查。")
-    if not version_path.is_file():
-        return CheckResult(False, local, None, "未找到 data-tools/VERSION，无法检查更新。")
+    if not manifest.is_file():
+        return CheckResult(
+            False, local, None, "未找到 .claude-plugin/plugin.json，无法检查更新。"
+        )
     if local_version is None:
         return CheckResult(
-            False, local, None, "data-tools/VERSION 中的 version 缺失或无效，无法检查更新。"
+            False,
+            local,
+            None,
+            ".claude-plugin/plugin.json 中的 version 缺失或无效，无法检查更新。",
         )
 
     source = source or settings["source"]
@@ -332,7 +351,7 @@ def check_update(
     interval = settings["check_interval_hours"]
     failure_minutes = settings["failure_cooldown_minutes"]
 
-    cache = read_cache(project_dir)
+    cache = read_cache()
     if cache_is_fresh(cache, now, interval, failure_minutes):
         if cache.get("failed"):
             return CheckResult(False, local, None, "")
@@ -354,7 +373,7 @@ def check_update(
         latest = max(versions) if versions else None
         if latest is not None:
             latest_text = _version_text(latest)
-            _write_cache_safely(project_dir, latest_text, None, now)
+            _write_cache_safely(latest_text, None, now)
             if is_newer(local, latest_text):
                 return CheckResult(
                     True, local, latest_text, _version_update_message(local, latest_text)
@@ -362,163 +381,93 @@ def check_update(
             return CheckResult(False, local, latest_text, f"已是最新版本 v{local}。")
 
         head = remote_head(source)
-        _write_cache_safely(project_dir, None, head, now)
+        _write_cache_safely(None, head, now)
         if head is not None and not _same_commit(local_commit, head):
             return CheckResult(True, local, None, _commit_update_message(local, head))
         return CheckResult(False, local, None, f"已是最新版本 v{local}。")
     except (UpdateError, subprocess.TimeoutExpired, OSError):
         # 失败后进入短冷却，避免离线时每次技能启动都等网络。
         # 固定文案，避免把带 user:token 的远端地址带进 stdout/日志。
-        _write_cache_safely(project_dir, None, None, now, failed=True)
+        _write_cache_safely(None, None, now, failed=True)
         return CheckResult(False, local, None, "检查更新失败，请稍后重试。")
 
 
-def _toolkit_is_tracked(project_dir: Path) -> bool:
-    """data-tools/ 已被 git 跟踪时为 True；不是 git 仓库时警告并返回 False。"""
-    project_dir = Path(project_dir)
-    if not (project_dir / ".git").exists():
-        print(f"警告：{project_dir} 不是 git 仓库，跳过版本库状态检查", file=sys.stderr)
-        return False
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(project_dir), "ls-files", "--", "data-tools"],
-            capture_output=True,
-            text=True,
-            timeout=GIT_STATUS_TIMEOUT_SECONDS,
-        )
-    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired) as exc:
-        raise UpdateError("无法检查 data-tools 的版本库状态，已中止") from exc
-    if result.returncode != 0:
-        raise UpdateError("无法检查 data-tools 的版本库状态，已中止")
-    return bool(result.stdout.strip())
-
-
-def _default_project(project_dir: Path) -> str | None:
-    """读 .data-tools/config.yaml 的 default_project；缺失或无效时返回 None。"""
-    path = Path(project_dir) / ".data-tools" / "config.yaml"
-    if not path.is_file():
-        return None
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError, UnicodeDecodeError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    value = data.get("default_project")
-    if not isinstance(value, str) or not value.strip():
-        return None
-    return value.strip()
-
-
-def _targets(project_dir: Path) -> tuple[str, ...]:
-    """按已存在的技能入口推断同步目标；一个都没有时默认 claude。"""
-    project_dir = Path(project_dir)
-    candidates = (
-        ("claude", project_dir / ".claude" / "skills"),
-        ("cursor", project_dir / ".cursor" / "rules"),
-        ("dsh", project_dir / ".dsh" / "skills"),
-    )
-    found = tuple(name for name, path in candidates if path.exists())
-    return found or ("claude",)
-
-
-def apply_update(project_dir: Path, source: str | None = None) -> int:
-    """把 data-tools 更新到源仓库最新版本；不自动提交或推送。"""
-    project_dir = Path(project_dir)
-    if _toolkit_is_tracked(project_dir):
+def apply_update(tools_dir: Path, source: str | None = None) -> int:
+    """在工具目录执行 git pull 并刷新依赖与全局技能入口；不触碰任何业务仓库。"""
+    tools_dir = Path(tools_dir)
+    manifest = tools_dir / ".claude-plugin" / "plugin.json"
+    if not tools_dir.is_dir() or not manifest.is_file():
         raise UpdateError(
-            "data-tools/ 已被 git 跟踪，不符合“不进业务仓库”的策略；"
-            "请先运行 git rm -r --cached -- data-tools 并提交，再更新"
+            "未找到工具目录或 .claude-plugin/plugin.json，请确认 --tools-dir 指向 LazyKing 工具目录。"
         )
 
-    if not (project_dir / "data-tools").is_dir():
-        raise UpdateError("未找到 data-tools/，请先运行 bootstrap 或同步工具。")
-
-    settings = load_settings(project_dir)
-    source = _validate_source(source or settings["source"])
-    meta = read_local_version(project_dir)
-    raw_version = meta.get("version")
-    local_version = raw_version.strip() if isinstance(raw_version, str) else ""
-    raw_commit = meta.get("source_commit")
-    local_commit = raw_commit if isinstance(raw_commit, str) and raw_commit else None
-
-    with tempfile.TemporaryDirectory() as tmp:
-        clone = Path(tmp) / "clone"
-        try:
-            cloned = subprocess.run(
-                ["git", "clone", "--depth", "1", source, str(clone)],
-                capture_output=True,
-                text=True,
-                timeout=GIT_CLONE_TIMEOUT_SECONDS,
-                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise UpdateError("克隆更新源超时，请检查网络后重试。") from exc
-        except (OSError, UnicodeDecodeError) as exc:
-            raise UpdateError("无法执行 git clone，请确认已安装 git。") from exc
-        if cloned.returncode != 0:
-            # 固定文案：不把可能含凭据的源地址或 stderr 带进输出。
-            raise UpdateError("克隆更新源失败，请检查网络或 source 配置。")
-
-        try:
-            plugin = json.loads(
-                (clone / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
-            )
-            remote_version = plugin["version"]
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
-            raise UpdateError("更新源缺少有效的 .claude-plugin/plugin.json。") from None
-        if not isinstance(remote_version, str) or not remote_version.strip():
-            raise UpdateError("更新源的版本号无效。")
-        remote_version = remote_version.strip()
-
-        commit_result = subprocess.run(
-            ["git", "-C", str(clone), "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-        )
-        remote_commit = commit_result.stdout.strip() if commit_result.returncode == 0 else None
-
-        if (
-            local_version
-            and not is_newer(local_version, remote_version)
-            and _known_commit(local_commit)
-            and _known_commit(remote_commit)
-            and _same_commit(local_commit, remote_commit)
-        ):
-            print(f"已是最新版本 v{local_version}。")
-            return 0
-
-        project_id = _default_project(project_dir)
-        targets = _targets(project_dir)
-        command = [
-            sys.executable,
-            str(clone / "scripts" / "sync_project.py"),
-            "--project-dir",
-            str(project_dir),
-            *(["--project-id", project_id] if project_id else []),
-            "--targets",
-            ",".join(targets),
-            "--source-url",
-            source,
-        ]
-        synced = subprocess.run(command)
-        if synced.returncode != 0:
-            raise UpdateError("同步 data-tools 失败，请检查脚本输出。")
+    settings = load_settings()
+    _validate_source(source or settings["source"])
 
     try:
-        (project_dir / ".data-tools" / CACHE_NAME).unlink()
+        pulled = subprocess.run(
+            ["git", "-C", str(tools_dir), "pull", "--ff-only"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_CLONE_TIMEOUT_SECONDS,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UpdateError("更新工具超时，请检查网络后重试。") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UpdateError(GIT_PULL_FAILURE_MESSAGE) from exc
+    if pulled.returncode != 0:
+        # 固定文案：不把可能含凭据的源地址或 stderr 带进输出。
+        raise UpdateError(GIT_PULL_FAILURE_MESSAGE)
+
+    meta = read_local_version(tools_dir)
+    raw_version = meta.get("version")
+    if not isinstance(raw_version, str) or not raw_version.strip():
+        raise UpdateError("更新后的工具目录缺少有效的 .claude-plugin/plugin.json。")
+    parsed = parse_version(raw_version)
+    remote_version = _version_text(parsed) if parsed is not None else raw_version.strip()
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "-q",
+            "-r",
+            str(tools_dir / "requirements.txt"),
+        ],
+        check=False,
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            str(tools_dir / "scripts" / "install.py"),
+            "--target",
+            "all",
+            "--tools-dir",
+            str(tools_dir),
+        ],
+        check=False,
+    )
+
+    try:
+        cache_path().unlink()
     except OSError:
         pass
-    print(
-        f"已更新到 v{remote_version}；data-tools/ 与 .data-tools/ 仅在本机使用，未进入业务仓库 git。"
-    )
+    print(f"已更新到 v{remote_version}；全局技能入口已刷新。")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="检查并更新 data-tools")
-    parser.add_argument("--project-dir", type=Path, default=Path("."), help="业务仓库根目录")
-    parser.add_argument("--source", help="远端仓库地址，默认读取配置")
+    parser = argparse.ArgumentParser(description="检查并更新 LazyKing 工具")
+    parser.add_argument(
+        "--tools-dir",
+        type=Path,
+        default=Path(__file__).resolve().parents[1],
+        help="工具目录（LazyKing 仓库根）",
+    )
+    parser.add_argument("--source", help="更新源地址，默认读取配置")
     parser.add_argument("--check", action="store_true", help="只检查是否有新版本")
     parser.add_argument(
         "--quiet", action="store_true", help="仅检查模式下，无新版本时不输出提示"
@@ -527,12 +476,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.check:
         try:
-            return apply_update(args.project_dir, args.source)
+            return apply_update(args.tools_dir, args.source)
         except UpdateError as exc:
             print(exc, file=sys.stderr)
             return 1
 
-    result = check_update(args.project_dir, args.source)
+    result = check_update(args.tools_dir, args.source)
     if result.message and (not args.quiet or result.available):
         print(result.message)
     return 10 if result.available else 0

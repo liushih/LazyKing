@@ -1,21 +1,14 @@
-﻿# 业务仓库引导：检测 Python 3.11+、创建 .venv 并安装依赖
-# 用法：powershell -ExecutionPolicy Bypass -File .\data-tools\bootstrap.ps1 [-ProjectId <id>] [-CheckOnly]
+﻿# 全局工具目录引导：检测 Python 3.11+、创建 .venv 并安装依赖
+# 用法：powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 [-CheckOnly]
 param(
-    [string]$ProjectId,
     [switch]$CheckOnly,
     [string]$PythonCommand
 )
 
 $ErrorActionPreference = 'Stop'
 $tools = $PSScriptRoot
-$root = Split-Path $tools -Parent
 $venvPython = Join-Path $tools '.venv\Scripts\python.exe'
 $downloadUrl = 'https://www.python.org/downloads/'
-
-if ($ProjectId -and $ProjectId -match '[\\/]|\.\.') {
-    Write-Host "无效的 ProjectId：$ProjectId（不能包含路径分隔符或 '..'）"
-    exit 1
-}
 
 function Test-PythonAt {
     param([string]$Exe, [string[]]$Prefix = @())
@@ -74,8 +67,8 @@ if ($CheckOnly) {
 }
 
 if ((Test-Path $venvPython) -and -not (Test-PythonAt -Exe $venvPython)) {
-    Write-Host '检测到 data-tools/.venv，但其 Python 不可用或低于 3.11。'
-    Write-Host '请删除或重命名 data-tools/.venv 后重新运行 bootstrap.ps1。'
+    Write-Host '检测到 .venv，但其 Python 不可用或低于 3.11。'
+    Write-Host '请删除或重命名 .venv 后重新运行 bootstrap.ps1。'
     exit 1
 }
 
@@ -96,11 +89,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host '[bootstrap] 安装依赖' -ForegroundColor Cyan
 & $venvPython -m pip install -r (Join-Path $tools 'requirements.txt')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-if ($ProjectId) {
-    $projectDir = Join-Path $root ".data-tools\projects\$ProjectId"
-    New-Item -ItemType Directory -Force -Path $projectDir | Out-Null
-    Write-Host "[bootstrap] 已创建项目目录 $projectDir" -ForegroundColor Cyan
-}
 
 Write-Host '[bootstrap] 初始化完成' -ForegroundColor Green

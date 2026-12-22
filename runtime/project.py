@@ -58,6 +58,10 @@ def validate_key(key: str) -> str:
     return text.lower()
 
 
+def _redact_url(url: str) -> str:
+    return re.sub(r"//[^/]*@", "//", url)
+
+
 def normalize_remote(url: str) -> str:
     raw = (url or "").strip()
     if not raw:
@@ -72,10 +76,10 @@ def normalize_remote(url: str) -> str:
             raise ProjectError(f"不支持的 remote 协议：{scheme}")
         authority, sep, path = rest.partition("/")
         if not sep:
-            raise ProjectError(f"remote 缺少仓库路径：{url}")
+            raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")
         host = authority.rsplit("@", 1)[-1].split(":", 1)[0]
         if not host:
-            raise ProjectError(f"remote 缺少主机名：{url}")
+            raise ProjectError(f"remote 缺少主机名：{_redact_url(url)}")
     else:
         match = _SCP.fullmatch(raw)
         if not match:
@@ -86,7 +90,7 @@ def normalize_remote(url: str) -> str:
         path = path[:-4]
     path = path.strip("/")
     if not path:
-        raise ProjectError(f"remote 缺少仓库路径：{url}")
+        raise ProjectError(f"remote 缺少仓库路径：{_redact_url(url)}")
     return validate_key(f"{host}/{path}".lower())
 
 

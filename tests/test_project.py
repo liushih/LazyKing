@@ -32,6 +32,16 @@ def test_normalize_remote_rejects_local(bad):
         normalize_remote(bad)
 
 
+@pytest.mark.parametrize("url,secret", [
+    ("https://user:token-value-123@host", "token-value-123"),
+    ("https://:pw-secret-456@/x", "pw-secret-456"),
+])
+def test_normalize_remote_errors_do_not_echo_credentials(url, secret):
+    with pytest.raises(ProjectError) as exc_info:
+        normalize_remote(url)
+    assert secret not in str(exc_info.value)
+
+
 def test_validate_key_rejects_unsafe():
     for bad in ["", "a//b", "../x", "host/CON", "host/a:b", "host/a*b"]:
         with pytest.raises(ProjectError):

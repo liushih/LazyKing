@@ -24,6 +24,7 @@ from runtime.git_host.config import (  # noqa: E402
 )
 from runtime.git_host.repo import Repo, RepoError  # noqa: E402
 from runtime.git_host.rules import RuleViolation, check_merge, parse_branch  # noqa: E402
+from runtime.project import Project, resolve_project  # noqa: E402
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
@@ -32,7 +33,7 @@ DIRECT_MERGE_FORBIDDEN = ("test", "uat", "prod")
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="多平台 git 托管")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     c = sub.add_parser("commit")
@@ -81,9 +82,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, host_fn=None, repo_fn=None) -> int:
     args = _build_parser().parse_args(argv)
-    project = args.project
 
     try:
+        project = resolve_project(args.project)
         if args.cmd == "set-user-tag":
             return _set_user_tag(project, args.tag)
 
@@ -173,8 +174,8 @@ def main(argv: list[str] | None = None, host_fn=None, repo_fn=None) -> int:
     return EXIT_USAGE
 
 
-def _set_user_tag(project: str, tag: str) -> int:
-    path = config.project_dir(project) / "git_hosts.yaml"
+def _set_user_tag(project: Project, tag: str) -> int:
+    path = project.assets / "git_hosts.yaml"
     if not path.exists():
         print(f"[配置] 未找到 git_hosts.yaml：{path}")
         return EXIT_USAGE
@@ -195,7 +196,7 @@ def _default_repo(cfg) -> Repo:
     return Repo(cfg.repo_path)
 
 
-def _default_host(project: str):
+def _default_host(project: Project):
     return get_host(project)
 
 

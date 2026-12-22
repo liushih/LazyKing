@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from runtime import config, personal
+from runtime.project import Project
 
 HOST_KINDS = ("github", "gitee", "gitlab")
 BRANCH_TARGETS = ("dev", "test", "uat", "prod")
@@ -31,18 +32,22 @@ class GitHostConfig:
     default_branch_target: str = "test"
 
 
-def _base(project_id: str, home: Path | None) -> Path:
-    return (Path(home) / "projects" / project_id) if home is not None else config.project_dir(project_id)
-
-
-def load_git_host_config(project_id: str, home: Path | None = None) -> GitHostConfig:
-    path = _base(project_id, home) / "git_hosts.yaml"
+def load_git_host_config(project: Project) -> GitHostConfig:
+    path = project.assets / "git_hosts.yaml"
     if not path.exists():
         raise GitHostConfigError(f"未找到 git_hosts.yaml：{path}")
 
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise GitHostConfigError(f"git_hosts.yaml 顶层必须是映射：{path}")
+    raw_repo_path = data.get("repo_path")
+    if isinstance(raw_repo_path, str) and "${REPO_PATH}" in raw_repo_path:
+        raise GitHostConfigError(
+            "git_hosts.yaml 的 repo_path 不再支持 ${REPO_PATH}；"
+            "请删除 repo_path 行（默认使用当前仓库根）"
+        )
     try:
-        data = config.substitute(data, config.load_values(_base(project_id, home)))
+        data = config.substitute(data, config.load_values(project.local))
     except config.ConfigError as exc:
         raise GitHostConfigError(
             f"git_hosts.yaml 变量解析失败：{exc}；缺少个人配置时先运行 project-setup"
@@ -60,9 +65,15 @@ def load_git_host_config(project_id: str, home: Path | None = None) -> GitHostCo
             "rules.default_branch_target 只能是 "
             f"{'、'.join(BRANCH_TARGETS)}：{default_target!r}"
         )
+    raw_repo = data.get("repo_path")
+    repo_path = (
+        Path(str(raw_repo))
+        if raw_repo is not None and str(raw_repo).strip()
+        else project.root
+    )
     return GitHostConfig(
         user_tag=str(data.get("user_tag") or ""),
-        repo_path=Path(str(data.get("repo_path") or "")),
+        repo_path=repo_path,
         kind=kind,
         base_url=str(host.get("base_url") or ""),
         project_path=str(host.get("project_path") or ""),
@@ -73,22 +84,22 @@ def load_git_host_config(project_id: str, home: Path | None = None) -> GitHostCo
     )
 
 
-def read_token(project_id: str, token_key: str, home: Path | None = None) -> str:
-    env = config.load_env(_base(project_id, home) / ".env")
+def read_token(project: Project, token_key: str) -> str:
+    env = config.load_env(project.local / ".env")
     value = env.get(token_key, "")
     if not value:
         raise GitHostConfigError(f"缺少令牌 {token_key}，请在项目 .env 中填写")
     return value
 
 
-def save_user_tag(project_id: str, user_tag: str, home: Path | None = None) -> None:
-    path = _base(project_id, home) / "git_hosts.yaml"
+def save_user_tag(project: Project, user_tag: str) -> None:
+    path = project.assets / "git_hosts.yaml"
     text = path.read_text(encoding="utf-8")
     data = yaml.safe_load(text) or {}
     if not isinstance(data, dict):
         raise GitHostConfigError(f"git_hosts.yaml 顶层必须是映射：{path}")
     if str(data.get("user_tag") or "").strip() == "${USER_TAG}":
-        personal.write_known_value(project_id, "USER_TAG", user_tag, home=home)
+        personal.write_known_value(project, "USER_TAG", user_tag)
         return
 
     updated, count = re.subn(r"^user_tag:.*$", f"user_tag: {user_tag}", text, count=1, flags=re.M)

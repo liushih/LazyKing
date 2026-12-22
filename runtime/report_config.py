@@ -1,4 +1,4 @@
-"""加载报告采集配置，并按工作目录定位项目。"""
+"""加载报告采集配置，按项目资产与本机私有目录解析仓库引用。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,13 @@ from pathlib import Path
 import yaml
 
 from . import config
+from .project import (
+    Project,
+    ProjectError,
+    normalize_remote,
+    resolve_repo_ref,
+    validate_key,
+)
 
 API_VERSIONS = {"auto", "v1", "v2"}
 
@@ -20,6 +27,7 @@ class ReportConfigError(Exception):
 class GitConfig:
     repos: list[Path] = field(default_factory=list)
     authors: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -39,15 +47,14 @@ class ReportConfig:
     zentao: ZentaoConfig = field(default_factory=ZentaoConfig)
 
 
-def load_report_config(project_id: str, home: Path | None = None) -> ReportConfig:
-    base = (Path(home) / "projects" / project_id) if home is not None else config.project_dir(project_id)
-    path = base / "report.yaml"
+def load_report_config(project: Project) -> ReportConfig:
+    path = project.assets / "report.yaml"
     if not path.exists():
         raise ReportConfigError(f"未找到报告配置：{path}")
 
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     try:
-        data = config.substitute(raw, config.load_values(base))
+        data = config.substitute(raw, config.load_values(project.local))
     except config.ConfigError as exc:
         raise ReportConfigError(f"{exc}；缺少个人配置时先运行 project-setup") from exc
 
@@ -58,9 +65,19 @@ def load_report_config(project_id: str, home: Path | None = None) -> ReportConfi
     if api not in API_VERSIONS:
         raise ReportConfigError(f"不支持的禅道 API 版本：{api}")
 
+    repos: list[Path] = []
+    missing: list[str] = []
+    for item in (git_raw.get("repos") or []):
+        resolved = resolve_repo_ref(str(item), current=project)
+        if resolved is not None:
+            repos.append(resolved)
+        else:
+            missing.append(_missing_label(item))
+
     git = GitConfig(
-        repos=[Path(str(item)) for item in (git_raw.get("repos") or [])],
+        repos=repos,
         authors=[str(item) for item in (git_raw.get("authors") or [])],
+        missing=missing,
     )
     zentao = ZentaoConfig(
         api=api,
@@ -72,34 +89,21 @@ def load_report_config(project_id: str, home: Path | None = None) -> ReportConfi
         authors=[str(item) for item in (zentao_raw.get("authors") or [])],
     )
 
-    if not git.repos and not zentao.base_url:
+    if not git.repos and not git.missing and not zentao.base_url:
         raise ReportConfigError("report.yaml 未配置任何数据源")
 
     return ReportConfig(git=git, zentao=zentao)
 
 
-def match_project(cwd: Path, home: Path | None = None) -> str | None:
-    root = Path(home) if home is not None else config.data_home()
-    projects = root / "projects"
-    if not projects.is_dir():
-        return None
-
-    current = Path(cwd).resolve()
-    hits: set[str] = set()
-    for entry in sorted(projects.iterdir()):
-        if not (entry / "report.yaml").exists():
-            continue
+def _missing_label(entry: object) -> str:
+    """缺失仓库的提示标签：能归一化成项目 key 就用 key，否则保留原始字符串。"""
+    text = str(entry).strip()
+    for normalize in (validate_key, normalize_remote):
         try:
-            cfg = load_report_config(entry.name, home=root)
-        except (ReportConfigError, OSError, yaml.YAMLError):
+            return normalize(text)
+        except ProjectError:
             continue
-        for repo in cfg.git.repos:
-            target = repo.resolve()
-            if current == target or target in current.parents:
-                hits.add(entry.name)
-                break
-
-    return hits.pop() if len(hits) == 1 else None
+    return text
 
 
 def _as_int(value) -> int | None:

@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from runtime import config, personal
+from runtime.project import Project
 
 DEFAULT_TOKEN_KEY = "JENKINS_TOKEN"
 DEFAULT_BASELINE = "origin/dev"
@@ -36,10 +37,6 @@ class JenkinsConfig:
     modules: list[ModuleSpec] = field(default_factory=list)
 
 
-def _base(project_id: str, home: Path | None) -> Path:
-    return (Path(home) / "projects" / project_id) if home is not None else config.project_dir(project_id)
-
-
 def _parse_module(name: str, raw: object) -> ModuleSpec:
     if not isinstance(raw, dict):
         raise JenkinsConfigError(f"模块 {name} 的配置必须是映射")
@@ -58,8 +55,8 @@ def _parse_module(name: str, raw: object) -> ModuleSpec:
     return ModuleSpec(name=name, paths=paths, jobs=jobs, params=params)
 
 
-def load_jenkins_config(project_id: str, home: Path | None = None) -> JenkinsConfig:
-    path = _base(project_id, home) / "jenkins.yaml"
+def load_jenkins_config(project: Project) -> JenkinsConfig:
+    path = project.assets / "jenkins.yaml"
     if not path.exists():
         raise JenkinsConfigError(f"未找到 jenkins.yaml：{path}")
 
@@ -70,7 +67,7 @@ def load_jenkins_config(project_id: str, home: Path | None = None) -> JenkinsCon
     if not isinstance(data, dict):
         raise JenkinsConfigError("jenkins.yaml 顶层必须是映射")
     try:
-        data = config.substitute(data, config.load_values(_base(project_id, home)))
+        data = config.substitute(data, config.load_values(project.local))
     except config.ConfigError as exc:
         raise JenkinsConfigError(
             f"jenkins.yaml 变量解析失败：{exc}；缺少个人配置时先运行 project-setup"
@@ -103,8 +100,8 @@ def load_jenkins_config(project_id: str, home: Path | None = None) -> JenkinsCon
     )
 
 
-def read_token(project_id: str, token_key: str, home: Path | None = None) -> str:
-    env = config.load_env(_base(project_id, home) / ".env")
+def read_token(project: Project, token_key: str) -> str:
+    env = config.load_env(project.local / ".env")
     value = env.get(token_key, "")
     if not value:
         raise JenkinsConfigError(f"缺少令牌 {token_key}，请先运行 setup 或在项目 .env 中填写")
@@ -112,17 +109,14 @@ def read_token(project_id: str, token_key: str, home: Path | None = None) -> str
 
 
 def save_credentials(
-    project_id: str,
+    project: Project,
     base_url: str,
     user: str,
     token: str,
     token_key: str = DEFAULT_TOKEN_KEY,
-    home: Path | None = None,
 ) -> list[str]:
-    project = _base(project_id, home)
-    project.mkdir(parents=True, exist_ok=True)
-
-    yaml_path = project / "jenkins.yaml"
+    project.assets.mkdir(parents=True, exist_ok=True)
+    yaml_path = project.assets / "jenkins.yaml"
     data = (
         (yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {})
         if yaml_path.exists()
@@ -138,9 +132,7 @@ def save_credentials(
     warnings: list[str] = []
     current_user = str(section.get("user") or "").strip()
     if current_user in ("", "${JENKINS_USER}"):
-        personal.write_known_value(
-            project_id, "JENKINS_USER", user.strip(), home=home
-        )
+        personal.write_known_value(project, "JENKINS_USER", user.strip())
         section["user"] = "${JENKINS_USER}"
         section.setdefault("base_url", base_url.strip())
         section.setdefault("token_key", token_key)
@@ -157,5 +149,5 @@ def save_credentials(
     yaml_path.write_text(
         yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
-    config.write_env_key(project / ".env", token_key, token.strip())
+    config.write_env_key(project.local / ".env", token_key, token.strip())
     return warnings

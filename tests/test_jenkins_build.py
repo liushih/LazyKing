@@ -101,11 +101,8 @@ def fake():
 
 
 @pytest.fixture
-def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    project = tmp_path / "projects" / "demo"
-    project.mkdir(parents=True)
-    (project / "jenkins.yaml").write_text(
+def home(project_env):
+    (project_env.assets / "jenkins.yaml").write_text(
         yaml.safe_dump({
             "jenkins": {"base_url": BASE, "user": "u", "token_key": "JENKINS_TOKEN"},
             "baseline": "main",
@@ -125,12 +122,12 @@ def home(tmp_path, monkeypatch):
         }),
         encoding="utf-8",
     )
-    (project / ".env").write_text(f"JENKINS_TOKEN={FAKE}\n", encoding="utf-8")
-    return project
+    (project_env.local / ".env").write_text(f"JENKINS_TOKEN={FAKE}\n", encoding="utf-8")
+    return project_env
 
 
 def _run(args, fake):
-    return main(["--project", "demo", "build", *args], client_fn=lambda cfg, token: fake)
+    return main(["build", *args], client_fn=lambda cfg, token: fake)
 
 
 ALL = ["--module", "order-service", "--module", "pay-service", "--module", "stock-service"]
@@ -227,7 +224,7 @@ def test_unknown_module_name_exits_2(home, fake, capsys):
 
 
 def _repo(tmp_path):
-    repo = tmp_path / "repo"
+    repo = tmp_path / "sample-repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
     _commit(repo, "README.md")
@@ -250,6 +247,18 @@ def test_build_infers_modules_and_branch_from_repo(home, tmp_path, fake, capsys)
     assert "order-service → order-dev" in out
     assert "BRANCH=feat" in out
     assert "pay-service" not in out
+
+
+def test_build_defaults_repo_to_project_root(home, fake, capsys):
+    repo = home.root
+    _git(repo, "checkout", "-q", "-b", "main")
+    _commit(repo, "README.md")
+    _git(repo, "checkout", "-q", "-b", "feat")
+    _commit(repo, "order-service/x.py")
+    assert _run(["--env", "dev", "--dry-run"], fake) == 0
+    out = capsys.readouterr().out
+    assert "order-service → order-dev" in out
+    assert "BRANCH=feat" in out
 
 
 def test_duplicate_running_build_is_stopped_and_retriggered(home, fake, capsys):
@@ -325,13 +334,13 @@ def test_queue_check_failure_warns_and_still_triggers(home, fake, capsys):
 
 
 def test_one_run_does_not_cancel_its_own_queued_build(home, fake):
-    data = yaml.safe_load((home / "jenkins.yaml").read_text(encoding="utf-8"))
+    data = yaml.safe_load((home.assets / "jenkins.yaml").read_text(encoding="utf-8"))
     data["modules"]["order-alias"] = {
         "paths": ["order-alias/"],
         "jobs": {"dev": "order-dev"},
         "params": {"BRANCH": "{branch}"},
     }
-    (home / "jenkins.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    (home.assets / "jenkins.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     code = _run([
         "--env", "dev", "--module", "order-service", "--module", "order-alias",
         "--branch", "feature/x", "--no-wait",

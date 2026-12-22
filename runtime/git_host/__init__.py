@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from runtime.project import Project
 
 from .base import GitHost
 from .config import load_git_host_config, read_token
@@ -22,9 +22,9 @@ _HOSTS = {
 }
 
 
-def get_host(project_id: str, home: Path | None = None) -> GitHost:
-    cfg = load_git_host_config(project_id, home=home)
-    token = read_token(project_id, cfg.token_key, home=home)
+def get_host(project: Project) -> GitHost:
+    cfg = load_git_host_config(project)
+    token = read_token(project, cfg.token_key)
     base_url = _base_url(cfg)
     return _HOSTS[cfg.kind](base_url, cfg.project_path, token)
 

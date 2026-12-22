@@ -102,6 +102,7 @@ class ZentaoClient:
 
     def _write_cache(self) -> None:
         try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.cache_path.write_text(
                 json.dumps(
                     {"url": self.base_url, "token": self.token, "account": self.account},
@@ -196,7 +197,10 @@ def _record(item: dict, day: str, owner: str) -> dict:
 
 
 def collect_zentao(
-    cfg: ZentaoConfig, start: date, end: date
+    cfg: ZentaoConfig,
+    start: date,
+    end: date,
+    cache_path: Path | None = None,
 ) -> tuple[list[dict], list[dict], list[str]]:
     tasks: list[dict] = []
     bugs: list[dict] = []
@@ -210,7 +214,7 @@ def collect_zentao(
         return [], [], ["禅道未配置 account/authors，无法按人过滤，本次不采集任务与 Bug"]
 
     try:
-        client = ZentaoClient(cfg.base_url, cfg.account, cfg.password)
+        client = ZentaoClient(cfg.base_url, cfg.account, cfg.password, cache_path=cache_path)
         client.login()
     except ZentaoError as exc:
         return [], [], [f"禅道采集失败：{exc}"]

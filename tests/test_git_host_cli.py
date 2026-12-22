@@ -57,18 +57,15 @@ class _FakeHost:
 
 def _run(args, repo, host=None, capsys=None):
     return main(
-        ["--project", "demo", *args],
+        [*args],
         repo_fn=lambda *a, **k: repo,
         host_fn=lambda *a, **k: host or _FakeHost(),
     )
 
 
 @pytest.fixture(autouse=True)
-def project_config(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    proj = tmp_path / "projects" / "demo"
-    proj.mkdir(parents=True)
-    (proj / "git_hosts.yaml").write_text(
+def project_config(project_env):
+    (project_env.assets / "git_hosts.yaml").write_text(
         "user_tag: lsh\n"
         "repo_path: C:/x\n"
         "host:\n"
@@ -81,8 +78,8 @@ def project_config(tmp_path, monkeypatch):
         "  forbid_commit_paths: [pom.xml]\n",
         encoding="utf-8",
     )
-    (proj / ".env").write_text("TOKEN_KEY=fake-x\n", encoding="utf-8")
-    return proj
+    (project_env.local / ".env").write_text("TOKEN_KEY=fake-x\n", encoding="utf-8")
+    return project_env
 
 
 @pytest.fixture
@@ -169,7 +166,7 @@ def test_branch_create_defaults_to_test(repo, capsys):
 
 
 def _set_default_branch_target(project_config, value):
-    path = project_config / "git_hosts.yaml"
+    path = project_config.assets / "git_hosts.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
             "rules:\n  forbid_commit_paths: [pom.xml]\n",
@@ -230,25 +227,25 @@ def test_hotfix_sync_cherry_picks_all_fix_commits(repo, capsys):
 
 
 def test_set_user_tag_persists(project_config, capsys):
-    (project_config / "git_hosts.yaml").write_text(
-        (project_config / "git_hosts.yaml").read_text(encoding="utf-8").replace("user_tag: lsh", "user_tag:"),
+    path = project_config.assets / "git_hosts.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("user_tag: lsh", "user_tag:"),
         encoding="utf-8",
     )
-    assert main(["--project", "demo", "set-user-tag", "zhang"]) == 0
-    assert "user_tag: zhang" in (project_config / "git_hosts.yaml").read_text(encoding="utf-8")
+    assert main(["set-user-tag", "zhang"]) == 0
+    assert "user_tag: zhang" in path.read_text(encoding="utf-8")
 
 
 def test_set_user_tag_refuses_to_overwrite(project_config, capsys):
-    assert main(["--project", "demo", "set-user-tag", "zhang"]) == 2
-    assert "user_tag: lsh" in (project_config / "git_hosts.yaml").read_text(encoding="utf-8")
+    assert main(["set-user-tag", "zhang"]) == 2
+    assert "user_tag: lsh" in (
+        project_config.assets / "git_hosts.yaml"
+    ).read_text(encoding="utf-8")
 
 
 @pytest.fixture
-def placeholder_project_config(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path))
-    proj = tmp_path / "projects" / "demo"
-    proj.mkdir(parents=True, exist_ok=True)
-    (proj / "git_hosts.yaml").write_text(
+def placeholder_project_config(project_env):
+    (project_env.assets / "git_hosts.yaml").write_text(
         "user_tag: ${USER_TAG}\n"
         "repo_path: C:/x\n"
         "host:\n"
@@ -261,30 +258,30 @@ def placeholder_project_config(tmp_path, monkeypatch):
         "  forbid_commit_paths: [pom.xml]\n",
         encoding="utf-8",
     )
-    (proj / "personal.example.yaml").write_text(
+    (project_env.assets / "personal.example.yaml").write_text(
         "version: 1\nkeys: {USER_TAG: {description: 标识}}\n", encoding="utf-8"
     )
-    (proj / ".env").write_text("TOKEN_KEY=fake-x\n", encoding="utf-8")
-    return proj
+    (project_env.local / ".env").write_text("TOKEN_KEY=fake-x\n", encoding="utf-8")
+    return project_env
 
 
 def test_set_user_tag_writes_personal_in_placeholder_mode(
     placeholder_project_config, capsys
 ):
-    assert main(["--project", "demo", "set-user-tag", "zhang"]) == 0
+    assert main(["set-user-tag", "zhang"]) == 0
     assert "USER_TAG: zhang" in (
-        placeholder_project_config / "personal.yaml"
+        placeholder_project_config.local / "personal.yaml"
     ).read_text(encoding="utf-8")
     assert "${USER_TAG}" in (
-        placeholder_project_config / "git_hosts.yaml"
+        placeholder_project_config.assets / "git_hosts.yaml"
     ).read_text(encoding="utf-8")
 
 
 def test_set_user_tag_invalid_personal_yaml_exits_2(
     placeholder_project_config, capsys
 ):
-    (placeholder_project_config / "personal.yaml").write_text(
+    (placeholder_project_config.local / "personal.yaml").write_text(
         "a: [\n", encoding="utf-8"
     )
-    assert main(["--project", "demo", "set-user-tag", "zhang"]) == 2
+    assert main(["set-user-tag", "zhang"]) == 2
     assert "[配置]" in capsys.readouterr().out

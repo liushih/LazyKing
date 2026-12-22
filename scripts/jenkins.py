@@ -37,6 +37,7 @@ from runtime.jenkins.modules import (  # noqa: E402
     uncommitted_files,
     unpushed_commits,
 )
+from runtime.project import Project, resolve_project  # noqa: E402
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
@@ -45,7 +46,7 @@ MAX_UNMAPPED_SHOWN = 20
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Jenkins 发版")
-    parser.add_argument("--project", required=True)
+    parser.add_argument("--project")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     setup = sub.add_parser("setup", help="保存地址与账号；token 从 stdin 读取")
@@ -56,7 +57,7 @@ def _build_parser() -> argparse.ArgumentParser:
     discover.add_argument("--filter", default="")
 
     modules = sub.add_parser("modules", help="按改动推断要构建的模块")
-    modules.add_argument("--repo", default=".")
+    modules.add_argument("--repo", default=None)
 
     status = sub.add_parser("status", help="查询某次构建")
     status.add_argument("--job", required=True)
@@ -66,7 +67,7 @@ def _build_parser() -> argparse.ArgumentParser:
     build.add_argument("--env", required=True)
     build.add_argument("--module", action="append", default=[])
     build.add_argument("--branch")
-    build.add_argument("--repo", default=".")
+    build.add_argument("--repo", default=None)
     build.add_argument("--sequential", action="store_true", help="前一个成功再触发下一个")
     build.add_argument("--no-wait", action="store_true", help="只触发，不等结果")
     build.add_argument("--dry-run", action="store_true", help="只回显计划，不触发")
@@ -83,20 +84,21 @@ def main(argv: list[str] | None = None, client_fn=None, stdin=None) -> int:
     stdin = stdin if stdin is not None else sys.stdin
 
     try:
+        project = resolve_project(args.project)
         if args.cmd == "setup":
-            return _setup(args, client_fn, stdin)
+            return _setup(args, project, client_fn, stdin)
 
-        cfg = load_jenkins_config(args.project)
+        cfg = load_jenkins_config(project)
         if args.cmd == "modules":
-            return _modules(cfg, Path(args.repo))
+            return _modules(cfg, Path(args.repo) if args.repo else project.root)
 
-        client = client_fn(cfg, read_token(args.project, cfg.token_key))
+        client = client_fn(cfg, read_token(project, cfg.token_key))
         if args.cmd == "discover":
             return _discover(client, args.filter)
         if args.cmd == "status":
             return _status(client, args.job, args.number)
         if args.cmd == "build":
-            return _build(cfg, client, args)
+            return _build(cfg, client, args, project)
     except JenkinsConfigError as exc:
         print(f"[配置] {exc}")
         return EXIT_USAGE
@@ -113,11 +115,11 @@ def main(argv: list[str] | None = None, client_fn=None, stdin=None) -> int:
     return EXIT_USAGE
 
 
-def _setup(args, client_fn, stdin) -> int:
+def _setup(args, project: Project, client_fn, stdin) -> int:
     token = stdin.read().strip()
     if not token:
         try:
-            token = read_token(args.project, DEFAULT_TOKEN_KEY)
+            token = read_token(project, DEFAULT_TOKEN_KEY)
         except JenkinsConfigError:
             token = ""
     if not token:
@@ -127,10 +129,10 @@ def _setup(args, client_fn, stdin) -> int:
         )
         return EXIT_USAGE
 
-    warnings = save_credentials(args.project, args.base_url, args.user, token)
+    warnings = save_credentials(project, args.base_url, args.user, token)
     for warning in warnings:
         print(warning)
-    cfg = load_jenkins_config(args.project)
+    cfg = load_jenkins_config(project)
     client = client_fn(cfg, token)
     try:
         who = client.whoami()
@@ -353,8 +355,8 @@ def _takeover_line(item: PlannedBuild, build: InFlightBuild, reason: str) -> str
     return f"[接管] {item.module} → {item.job} {reason}，改为跟踪{target}"
 
 
-def _build(cfg, client, args) -> int:
-    repo = Path(args.repo)
+def _build(cfg, client, args, project: Project) -> int:
+    repo = Path(args.repo) if args.repo else project.root
     modules = _select_modules(cfg, args, repo)
     branch = args.branch or current_branch(repo)
     planned = _preflight(client, modules, args.env, branch)

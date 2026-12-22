@@ -85,6 +85,20 @@ def test_cache_path_defaults_to_env_override(server, isolated_cache):
     assert isolated_cache.exists()
 
 
+def test_collect_zentao_uses_cache_path_and_creates_parent(server, tmp_path):
+    cache = tmp_path / "project-local" / ".token.json"
+    cfg = ZentaoConfig(api="v2", base_url=server, account="me", password="pw",
+                       product_id=31, project_ids=[73])
+    tasks, bugs, warnings = collect_zentao(
+        cfg, date(2026, 10, 19), date(2026, 10, 25), cache_path=cache
+    )
+    assert [t["id"] for t in tasks] == [1]
+    assert [b["id"] for b in bugs] == [9]
+    assert warnings == []
+    assert cache.exists()
+    assert json.loads(cache.read_text(encoding="utf-8"))["token"] == "tok-1"
+
+
 def test_forced_relogin_without_password_is_actionable(server, tmp_path):
     cache = tmp_path / "stale.json"
     cache.write_text(

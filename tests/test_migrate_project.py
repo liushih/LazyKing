@@ -1,0 +1,208 @@
+from pathlib import Path
+
+import yaml
+
+from scripts.migrate_project import main, migrate
+
+
+def _old_repo(make_repo, tmp_path, monkeypatch, name="repo"):
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repo = make_repo(name, "https://git.example.com/team/hexincloud.git")
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "scripts").mkdir(parents=True)
+    (legacy / "browser" / "flows").mkdir(parents=True)
+    (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "pitfalls.md").write_text("### P1\n", encoding="utf-8")
+    (legacy / "scripts" / "hook.py").write_text("def go(ctx, resp): pass\n", encoding="utf-8")
+    (legacy / "browser" / "browser.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "browser" / "flows" / "smoke.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "personal.yaml").write_text("USER_TAG: lsh\n", encoding="utf-8")
+    (legacy / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
+    (legacy / ".token.json").write_text("{}\n", encoding="utf-8")
+    (legacy / "ledger.csv").write_text("run_id,status\nr1,done\n", encoding="utf-8")
+    (legacy / "state.json").write_text("{}", encoding="utf-8")
+    (legacy / "reports").mkdir()
+    (legacy / "reports" / "daily.md").write_text("# r\n", encoding="utf-8")
+    # 旧工具副本 / 生成入口 / 旧 ignore 块 / 旧 config.yaml
+    (repo / "data-tools" / "scripts").mkdir(parents=True)
+    (repo / "data-tools" / "scripts" / "run.py").write_text("old\n", encoding="utf-8")
+    (repo / ".claude" / "skills" / "db-access").mkdir(parents=True)
+    (repo / ".claude" / "skills" / "db-access" / "SKILL.md").write_text("old\n", encoding="utf-8")
+    (repo / ".cursor" / "rules").mkdir(parents=True)
+    (repo / ".cursor" / "rules" / "db-access.mdc").write_text("old\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(
+        "node_modules/\n\n# data-tools:begin\n/data-tools/\n/.data-tools/\n# data-tools:end\n",
+        encoding="utf-8")
+    (repo / ".data-tools" / "config.yaml").write_text(
+        "default_project: oldid\ndata_tools:\n  update_check: false\n", encoding="utf-8")
+    return repo
+
+
+def test_migrate_moves_shared_personal_and_workspace(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    assert main(["--project-dir", str(repo)]) == 0
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    assets = repo / ".data-tools"
+    assert (assets / "adapter.yaml").read_text(encoding="utf-8") == "version: 1\n"
+    assert (assets / "pitfalls.md").exists()
+    assert (assets / "scripts" / "hook.py").exists()
+    assert (assets / "browser" / "flows" / "smoke.yaml").exists()
+    assert (assets / ".gitignore").read_text(encoding="utf-8") == "personal.yaml\n.env\n.token.json\nledger.csv\nreports/\n"
+    assert (key_dir / "personal.yaml").read_text(encoding="utf-8") == "USER_TAG: lsh\n"
+    assert (key_dir / ".env").read_text(encoding="utf-8") == "TOKEN=secret\n"
+    assert (key_dir / ".token.json").exists()
+    ws = next((key_dir / "workspaces").iterdir())
+    assert (ws / "ledger.csv").exists() and (ws / "state.json").exists()
+    assert (ws / "reports" / "daily.md").exists()
+    assert not (repo / "data-tools").exists()
+    assert not (repo / ".claude" / "skills" / "db-access").exists()
+    assert not (repo / ".cursor" / "rules" / "db-access.mdc").exists()
+    ig = (repo / ".gitignore").read_text(encoding="utf-8")
+    assert "data-tools:begin" not in ig and "node_modules/" in ig
+    assert not (assets / "projects").exists()
+    # 旧更新设置并入全局配置，default_project 丢弃
+    cfg = yaml.safe_load((tmp_path / "home" / "config.yaml").read_text(encoding="utf-8"))
+    assert cfg["data_tools"]["update_check"] is False and "default_project" not in cfg
+    # repos.yaml 登记
+    assert str(repo.resolve()) in (tmp_path / "home" / "repos.yaml").read_text(encoding="utf-8")
+
+
+def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):
+    first = _old_repo(make_repo, tmp_path, monkeypatch, name="hexincloud")
+    assert main(["--project-dir", str(first)]) == 0
+    second = _old_repo(make_repo, tmp_path, monkeypatch, name="hexincloud-dev")
+    legacy2 = second / ".data-tools" / "projects" / "oldid"
+    (legacy2 / "personal.yaml").write_text("USER_TAG: other\n", encoding="utf-8")
+    (legacy2 / ".env").write_text("TOKEN=other\n", encoding="utf-8")
+    assert main(["--project-dir", str(second)]) == 0
+    local = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    # 项目级 personal/.env 以先迁移的第一份为准，不被第二份覆盖
+    assert (local / "personal.yaml").read_text(encoding="utf-8") == "USER_TAG: lsh\n"
+    assert (local / ".env").read_text(encoding="utf-8") == "TOKEN=secret\n"
+    workspaces = sorted(p.name for p in (local / "workspaces").iterdir())
+    assert len(workspaces) == 2 and any("hexincloud-" in n for n in workspaces)
+    assert any("hexincloud-dev-" in n for n in workspaces)
+    # 第二份冲突的个人文件进它自己的 .migrated/，不丢失
+    ws2 = next((local / "workspaces").glob("hexincloud-dev-*"))
+    assert (ws2 / ".migrated" / "personal.yaml").exists()
+
+
+def test_conflict_keeps_existing_and_backs_up(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".data-tools" / "adapter.yaml").write_text("version: 1\n# existing\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    # 目标已存在且不同：保留目标，旧文件备份进当前 workspace 的 .migrated/
+    assert (repo / ".data-tools" / "adapter.yaml").read_text(encoding="utf-8") == "version: 1\n# existing\n"
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    ws = next((key_dir / "workspaces").iterdir())
+    assert (ws / ".migrated" / "adapter.yaml").read_text(encoding="utf-8") == "version: 1\n"
+
+
+def test_migrate_is_idempotent(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    assert main(["--project-dir", str(repo)]) == 0
+    assert main(["--project-dir", str(repo)]) == 0
+
+
+def test_migrate_dry_run_writes_nothing(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    assert main(["--project-dir", str(repo), "--dry-run"]) == 0
+    assert (repo / "data-tools").exists() and (repo / ".data-tools" / "projects" / "oldid").exists()
+
+
+def test_migrate_requires_remote_or_key(make_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    repo = make_repo("local", remote=None)
+    (repo / ".data-tools" / "projects" / "oldid").mkdir(parents=True)
+    assert main(["--project-dir", str(repo)]) == 2
+    assert main(["--project-dir", str(repo), "--project-key", "team/demo"]) == 0
+
+
+def test_migrate_global_legacy_layout(make_repo, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repo = make_repo("repo", "https://git.example.com/team/hexincloud.git")
+    legacy = home / "projects" / "oldid"
+    (legacy / "scripts").mkdir(parents=True)
+    (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (legacy / "personal.yaml").write_text("USER_TAG: lsh\n", encoding="utf-8")
+    (legacy / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
+    (legacy / "scripts" / "hook.py").write_text("def go(ctx, resp): pass\n", encoding="utf-8")
+    (home / "reports" / "oldid").mkdir(parents=True)
+    (home / "reports" / "oldid" / "daily.md").write_text("# r\n", encoding="utf-8")
+    (home / "templates" / "oldid").mkdir(parents=True)
+    (home / "templates" / "oldid" / "tpl.md").write_text("# t\n", encoding="utf-8")
+    prof = home / "browser" / "profiles" / "oldid" / "dev"
+    prof.mkdir(parents=True)
+    (prof / "Cookies").write_text("c", encoding="utf-8")
+    (home / "browser" / "state" / "oldid").mkdir(parents=True)
+    (home / "browser" / "state" / "oldid" / "state.json").write_text("{}", encoding="utf-8")
+    pub = home / "browser" / "reports"
+    pub.mkdir(parents=True)
+    (pub / "stray.json").write_text("{}", encoding="utf-8")
+
+    assert main(["--project-dir", str(repo)]) == 0
+    key_dir = home / "projects" / "git.example.com" / "team" / "hexincloud"
+    assets = repo / ".data-tools"
+    assert (assets / "adapter.yaml").exists()
+    assert (assets / "scripts" / "hook.py").exists()
+    assert (assets / "templates" / "tpl.md").exists()
+    assert (key_dir / "personal.yaml").exists()
+    assert (key_dir / ".env").exists()
+    ws = next((key_dir / "workspaces").iterdir())
+    assert (ws / "reports" / "daily.md").exists()
+    assert (ws / "browser" / "profiles" / "dev" / "Cookies").exists()
+    assert (ws / "browser" / "state" / "state.json").exists()
+    assert not legacy.exists()
+    assert not (home / "reports" / "oldid").exists()
+    assert not (home / "templates" / "oldid").exists()
+    assert not prof.exists()
+    # 公共旧浏览器目录不搬不删，只提示
+    assert (pub / "stray.json").exists()
+    out = capsys.readouterr().out
+    assert "stray.json" in out and "{}" not in out
+
+
+def test_migrate_multiple_candidates_requires_legacy_id(make_repo, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repo = make_repo("repo", "https://git.example.com/team/hexincloud.git")
+    for oldid in ("old1", "old2"):
+        legacy = repo / ".data-tools" / "projects" / oldid
+        legacy.mkdir(parents=True)
+        (legacy / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 2
+    captured = capsys.readouterr()
+    out = captured.out + captured.err
+    assert "old1" in out and "old2" in out
+    assert main(["--project-dir", str(repo), "--legacy-project-id", "old1"]) == 0
+    assets = repo / ".data-tools"
+    assert (assets / "adapter.yaml").exists()
+    assert (assets / "projects" / "old2").exists()
+
+
+def test_migrate_rejects_bad_workspace(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    assert main(["--project-dir", str(repo), "--workspace", "../escape"]) == 2
+    assert main(["--project-dir", str(repo), "--workspace", "a/b"]) == 2
+    assert main(["--project-dir", str(repo), "--workspace", ""]) == 2
+
+
+def test_migrate_removes_agents_block_and_custom_gitignore_kept(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / "AGENTS.md").write_text(
+        "# Team\n\n<!-- data-tools:begin -->\n## 数据工具\n- x\n<!-- data-tools:end -->\n",
+        encoding="utf-8",
+    )
+    guard = repo / ".data-tools" / ".gitignore"
+    guard.write_text("custom.txt\n.env\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    agents = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    assert "# Team" in agents and "data-tools:begin" not in agents
+    text = guard.read_text(encoding="utf-8")
+    assert text.startswith("custom.txt\n.env\n")
+    assert "personal.yaml" in text and ".token.json" in text and "ledger.csv" in text

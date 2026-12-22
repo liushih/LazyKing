@@ -1,0 +1,1078 @@
+"""把旧布局的业务仓库迁移到项目 key / 共享资产 / 本机私有数据的新布局。"""
+
+from __future__ import annotations
+
+import argparse
+import filecmp
+import os
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+import yaml  # noqa: E402
+
+from runtime import config  # noqa: E402
+from runtime.project import (  # noqa: E402
+    Project,
+    ProjectError,
+    normalize_remote,
+    register_repo,
+    validate_key,
+    workspace_id,
+)
+from scripts.install import BEGIN, END, skill_names  # noqa: E402
+
+SHARED_FILES = (
+    "adapter.yaml",
+    "pitfalls.md",
+    "report.yaml",
+    "git_hosts.yaml",
+    "jenkins.yaml",
+    "personal.example.yaml",
+    ".env.example",
+)
+SHARED_DIRS = ("scripts", "templates", "browser/flows")
+SHARED_BROWSER_FILES = ("browser/browser.yaml", "browser/controls.md", "browser/pitfalls.md")
+GUARD_GITIGNORE = "personal.yaml\n.env\n.token.json\nledger.csv\nreports/\n"
+
+PERSONAL_FILES = ("personal.yaml", ".env", ".token.json")
+LEGACY_SIGNATURE = ("adapter.yaml", "personal.yaml", ".env", "pitfalls.md")
+RUNTIME_BROWSER_DIRS = ("state", "reports", "artifacts", "probes", "traces")
+PUBLIC_BROWSER_DIRS = ("reports", "artifacts", "probes", "traces")
+TOOLS_DIR = Path(__file__).resolve().parents[1]
+EXIT_OK, EXIT_ERROR, EXIT_RISK = 0, 2, 3
+
+
+class MigrationError(Exception):
+    pass
+
+
+@dataclass
+class MigrationResult:
+    moved: list[Path] = field(default_factory=list)
+    merged: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    risks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _State:
+    project: Project
+    home: Path
+    legacy_id: str | None
+    dry_run: bool
+    result: MigrationResult
+    changed: bool = False
+    assets_planned: bool = False
+
+    def mark_changed(self) -> None:
+        self.changed = True
+
+
+def _log(message: str, state: _State) -> None:
+    prefix = "[dry-run] " if state.dry_run else ""
+    print(prefix + message)
+
+
+def _rel(path: Path, state: _State) -> str:
+    resolved = path.resolve(strict=False)
+    for base in (state.project.root, state.home):
+        try:
+            return resolved.relative_to(base.resolve()).as_posix()
+        except ValueError:
+            continue
+    return path.name
+
+
+def _segments(path: Path) -> tuple[str, ...]:
+    return tuple(os.path.normcase(part) for part in path.resolve(strict=False).parts)
+
+
+def _overlaps(a: Path, b: Path) -> bool:
+    sa, sb = _segments(a), _segments(b)
+    return sa == sb or sa[: len(sb)] == sb or sb[: len(sa)] == sa
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        raise MigrationError(f"无法运行 git：{exc}") from exc
+
+
+def _repo_root(project_dir: Path) -> Path:
+    where = Path(project_dir)
+    if not where.exists():
+        raise MigrationError(f"项目目录不存在：{where}")
+    proc = _git(where, "rev-parse", "--show-toplevel")
+    top = proc.stdout.strip()
+    if proc.returncode != 0 or not top:
+        raise MigrationError("不在 git 仓库内：请用 --project-dir 指向业务仓库")
+    return Path(top).resolve()
+
+
+def _remote_key(root: Path) -> str:
+    proc = _git(root, "remote", "get-url", "origin")
+    url = proc.stdout.strip() if proc.returncode == 0 else ""
+    if not url:
+        proc = _git(root, "remote")
+        remotes = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        if not remotes:
+            raise MigrationError(
+                "当前仓库没有 git remote，无法识别项目：请添加网络 remote，或用 --project-key 指定"
+            )
+        if len(remotes) > 1:
+            raise MigrationError(
+                f"当前仓库有多个 remote（{', '.join(remotes)}）且没有 origin，"
+                "请配置 origin，或用 --project-key 指定"
+            )
+        proc = _git(root, "remote", "get-url", remotes[0])
+        url = proc.stdout.strip() if proc.returncode == 0 else ""
+        if not url:
+            raise MigrationError(f"无法读取 git remote {remotes[0]} 的地址，请用 --project-key 指定")
+    return normalize_remote(url)
+
+
+def _validate_workspace(value: str) -> str:
+    text = value or ""
+    if not text or "/" in text or "\\" in text or text in {".", ".."}:
+        raise MigrationError(f"workspace 必须是单段目录名：{value!r}")
+    if len(text) > 1 and text[1] == ":":
+        raise MigrationError(f"workspace 必须是单段目录名：{value!r}")
+    return validate_key(text)
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        if a.stat().st_size != b.stat().st_size:
+            return False
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False
+
+
+def _archive_path(ws: Path, rel: str, source: Path | None = None) -> Path:
+    base = ws / ".migrated" / Path(rel)
+    if not base.exists():
+        return base
+    if source is not None and source.is_file() and base.is_file() and _same_file(source, base):
+        return base
+    candidate = base.with_name(base.name + ".1")
+    index = 1
+    while candidate.exists():
+        if source is not None and source.is_file() and candidate.is_file() and _same_file(source, candidate):
+            return candidate
+        index += 1
+        candidate = base.with_name(f"{base.name}.{index}")
+    return candidate
+
+
+def _archive_conflict(src: Path, ws: Path, rel: str, state: _State) -> None:
+    archive = _archive_path(ws, rel, src)
+    if state.dry_run:
+        _log(f"冲突：保留已有 {rel}，旧文件将备份到 {archive}", state)
+    else:
+        if archive.exists() and src.is_file() and archive.is_file() and _same_file(src, archive):
+            src.unlink()
+        else:
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(archive))
+        _log(f"冲突：保留已有 {rel}，旧文件备份到 {archive}", state)
+    state.result.conflicts.append(rel)
+    state.mark_changed()
+
+
+def _merge_personal_yaml(src: Path, dest: Path, state: _State, rel: str) -> None:
+    try:
+        src_data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+        dest_data = yaml.safe_load(dest.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        state.result.warnings.append(f"{dest.name} 无法解析，未合并，旧文件已备份")
+        _archive_conflict(src, state.project.workspace, dest.name, state)
+        return
+    if not isinstance(src_data, dict) or not isinstance(dest_data, dict):
+        state.result.warnings.append(f"{dest.name} 顶层不是映射，未合并，旧文件已备份")
+        _archive_conflict(src, state.project.workspace, dest.name, state)
+        return
+    differing = [
+        str(key)
+        for key in sorted(src_data, key=str)
+        if key not in dest_data or dest_data[key] != src_data[key]
+    ]
+    added = [key for key in src_data if key not in dest_data]
+    if added:
+        if state.dry_run:
+            _log(f"合并 {dest.name}：将补充键 {', '.join(map(str, added))}", state)
+        else:
+            merged = dict(dest_data)
+            for key in added:
+                merged[key] = src_data[key]
+            dest.write_text(
+                yaml.safe_dump(merged, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+    for key in differing:
+        entry = f"{dest.name}:{key}"
+        if entry not in state.result.merged:
+            state.result.merged.append(entry)
+    if differing:
+        _log(f"合并 {dest.name}：差异键 {', '.join(differing)}（已有值保留）", state)
+    archive = _archive_path(state.project.workspace, dest.name, src)
+    if state.dry_run:
+        _log(f"留档旧 {dest.name} 到 {archive}", state)
+    else:
+        if archive.exists() and archive.is_file() and _same_file(src, archive):
+            src.unlink()
+        else:
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(archive))
+    state.mark_changed()
+
+
+def _merge_personal_env(src: Path, dest: Path, state: _State) -> None:
+    src_values = config.load_env(src)
+    dest_values = config.load_env(dest)
+    differing = [
+        key
+        for key in sorted(src_values)
+        if key not in dest_values or dest_values[key] != src_values[key]
+    ]
+    missing = [key for key in src_values if key not in dest_values]
+    if missing:
+        if state.dry_run:
+            _log(f"合并 .env：将补充键 {', '.join(missing)}", state)
+        else:
+            text = dest.read_text(encoding="utf-8")
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += "".join(f"{key}={src_values[key]}\n" for key in missing)
+            dest.write_text(text, encoding="utf-8")
+    for key in differing:
+        entry = f".env:{key}"
+        if entry not in state.result.merged:
+            state.result.merged.append(entry)
+    if differing:
+        _log(f"合并 .env：差异键 {', '.join(differing)}（已有值保留）", state)
+    archive = _archive_path(state.project.workspace, ".env", src)
+    if state.dry_run:
+        _log(f"留档旧 .env 到 {archive}", state)
+    else:
+        if archive.exists() and archive.is_file() and _same_file(src, archive):
+            src.unlink()
+        else:
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(archive))
+    state.mark_changed()
+
+
+def _move_file(
+    src: Path,
+    dest: Path,
+    *,
+    rel: str,
+    state: _State,
+    personal: bool = False,
+) -> bool:
+    if not src.is_file():
+        return False
+    if dest.exists():
+        if dest.is_file() and _same_file(src, dest):
+            if state.dry_run:
+                _log(f"目标已存在且内容相同，将删除旧文件 {src}", state)
+            else:
+                src.unlink()
+                _log(f"目标已存在且内容相同，删除旧文件 {src}", state)
+            state.mark_changed()
+            return True
+        if personal and src.name == "personal.yaml" and dest.is_file():
+            _merge_personal_yaml(src, dest, state, rel)
+            return True
+        if personal and src.name == ".env" and dest.is_file():
+            _merge_personal_env(src, dest, state)
+            return True
+        _archive_conflict(src, state.project.workspace, rel, state)
+        return True
+    if state.dry_run:
+        _log(f"搬运 {src} -> {dest}", state)
+    else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dest))
+        _log(f"搬运 {src} -> {dest}", state)
+    state.result.moved.append(dest)
+    if dest == state.project.assets or state.project.assets in dest.parents:
+        state.assets_planned = True
+    state.mark_changed()
+    return True
+
+
+def _prune_empty(path: Path) -> bool:
+    if not path.is_dir():
+        return False
+    for child in sorted(path.iterdir()):
+        if child.is_dir():
+            _prune_empty(child)
+    if not any(path.iterdir()):
+        path.rmdir()
+        return True
+    return False
+
+
+def _move_tree_contents(
+    src_dir: Path,
+    dest_dir: Path,
+    *,
+    rel_prefix: str,
+    state: _State,
+    skip_top: tuple[str, ...] = (),
+    skip_pycache: bool = False,
+    _depth: int = 0,
+) -> bool:
+    if not src_dir.is_dir():
+        return False
+    moved_any = False
+    can_dir_move = not skip_top and not (skip_pycache and _has_pycache(src_dir))
+    if can_dir_move and not dest_dir.exists():
+        if state.dry_run:
+            _log(f"搬运 {src_dir} -> {dest_dir}", state)
+            state.result.moved.append(dest_dir)
+            _mark_assets(dest_dir, state)
+            state.mark_changed()
+            return True
+        dest_dir.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src_dir), str(dest_dir))
+        _log(f"搬运 {src_dir} -> {dest_dir}", state)
+        state.result.moved.append(dest_dir)
+        _mark_assets(dest_dir, state)
+        state.mark_changed()
+        return True
+
+    for child in sorted(src_dir.iterdir()):
+        if skip_pycache and child.name == "__pycache__":
+            if not state.dry_run:
+                shutil.rmtree(child)
+            state.mark_changed()
+            moved_any = True
+            continue
+        if _depth == 0 and child.name in skip_top:
+            continue
+        child_rel = f"{rel_prefix}/{child.name}" if rel_prefix else child.name
+        if child.is_dir():
+            if _move_tree_contents(
+                child,
+                dest_dir / child.name,
+                rel_prefix=child_rel,
+                state=state,
+                skip_pycache=skip_pycache,
+                _depth=_depth + 1,
+            ):
+                moved_any = True
+        elif child.is_file():
+            if _move_file(child, dest_dir / child.name, rel=child_rel, state=state):
+                moved_any = True
+    if not state.dry_run and src_dir.is_dir():
+        _prune_empty(src_dir)
+    return moved_any
+
+
+def _has_pycache(path: Path) -> bool:
+    for child in path.iterdir():
+        if child.is_dir():
+            if child.name == "__pycache__":
+                return True
+            if _has_pycache(child):
+                return True
+    return False
+
+
+def _mark_assets(dest: Path, state: _State) -> None:
+    assets = state.project.assets
+    if dest == assets or assets in dest.parents:
+        state.assets_planned = True
+
+
+def _move_into_assets(src: Path, rel: str, state: _State) -> None:
+    _move_file(src, state.project.assets / rel, rel=rel, state=state)
+
+
+def _move_browser_runtime(
+    src_browser: Path,
+    state: _State,
+    *,
+    embedded: bool,
+) -> None:
+    if not src_browser.is_dir():
+        return
+    workspace = state.project.workspace
+    oldid = state.legacy_id or ""
+    profiles = src_browser / "profiles"
+    if profiles.is_dir():
+        dest = workspace / "browser" / "profiles"
+        id_dir = profiles / oldid if oldid else None
+        if id_dir is not None and id_dir.is_dir():
+            _move_tree_contents(
+                id_dir, dest, rel_prefix="browser/profiles", state=state, skip_pycache=True
+            )
+        if embedded:
+            for child in sorted(profiles.iterdir()):
+                if id_dir is not None and child.name == oldid and child.is_dir():
+                    continue
+                if child.is_dir():
+                    _move_tree_contents(
+                        child,
+                        dest / child.name,
+                        rel_prefix=f"browser/profiles/{child.name}",
+                        state=state,
+                        skip_pycache=True,
+                    )
+                elif child.is_file():
+                    _move_file(
+                        child,
+                        dest / child.name,
+                        rel=f"browser/profiles/{child.name}",
+                        state=state,
+                    )
+        if not state.dry_run:
+            _prune_empty(profiles)
+
+    for name in RUNTIME_BROWSER_DIRS:
+        base = src_browser / name
+        if not base.is_dir():
+            continue
+        dest = workspace / "browser" / name
+        if embedded:
+            for child in sorted(base.iterdir()):
+                if child.is_dir():
+                    if oldid and child.name == oldid:
+                        _move_tree_contents(
+                            child,
+                            dest,
+                            rel_prefix=f"browser/{name}",
+                            state=state,
+                            skip_pycache=True,
+                        )
+                    else:
+                        _move_tree_contents(
+                            child,
+                            dest / child.name,
+                            rel_prefix=f"browser/{name}/{child.name}",
+                            state=state,
+                            skip_pycache=True,
+                        )
+                elif child.is_file():
+                    _move_file(
+                        child,
+                        dest / child.name,
+                        rel=f"browser/{name}/{child.name}",
+                        state=state,
+                    )
+        else:
+            id_dir = base / oldid if oldid else None
+            if id_dir is not None and id_dir.is_dir():
+                _move_tree_contents(
+                    id_dir, dest, rel_prefix=f"browser/{name}", state=state, skip_pycache=True
+                )
+        if not state.dry_run:
+            _prune_empty(base)
+
+    if not state.dry_run:
+        _prune_empty(src_browser)
+
+
+def _prune_file_parents(path: Path, stop: Path) -> None:
+    current = path
+    while current != stop and current != current.parent:
+        if current.is_dir() and not any(current.iterdir()):
+            current.rmdir()
+            current = current.parent
+        else:
+            break
+
+
+def _finish_old_dir(path: Path, state: _State, *, label: str) -> None:
+    if not path.exists():
+        return
+    if state.dry_run:
+        return
+    if path.is_dir():
+        _prune_empty(path)
+        if path.exists():
+            leftovers = [p for p in path.rglob("*") if p.is_file()]
+            for item in leftovers:
+                state.result.warnings.append(
+                    f"旧目录仍有未识别文件（未删除）：{_rel(item, state)}"
+                )
+            if not leftovers and not any(path.iterdir()):
+                path.rmdir()
+    elif path.is_file():
+        path.unlink()
+    state.mark_changed()
+
+
+def _migrate_legacy_project(
+    src: Path,
+    state: _State,
+    *,
+    origin: str,
+) -> None:
+    if not src.is_dir():
+        return
+    _log(f"发现旧项目目录（{origin}）：{src}", state)
+    for name in SHARED_FILES:
+        path = src / name
+        if path.is_file():
+            _move_into_assets(path, name, state)
+    for rel in SHARED_DIRS:
+        path = src / rel
+        if path.is_dir():
+            skip_top = ("state.json",) if rel == "scripts" else ()
+            _move_tree_contents(
+                path,
+                state.project.assets / rel,
+                rel_prefix=rel,
+                state=state,
+                skip_top=skip_top,
+                skip_pycache=True,
+            )
+    for rel in SHARED_BROWSER_FILES:
+        path = src / rel
+        if path.is_file():
+            _move_into_assets(path, rel, state)
+
+    for name in PERSONAL_FILES:
+        path = src / name
+        if path.is_file():
+            _move_file(
+                path,
+                state.project.local / name,
+                rel=name,
+                state=state,
+                personal=name in {"personal.yaml", ".env"},
+            )
+
+    workspace = state.project.workspace
+    for name in ("ledger.csv", "state.json"):
+        path = src / name
+        if path.is_file():
+            _move_file(path, workspace / name, rel=name, state=state)
+    script_state = src / "scripts" / "state.json"
+    if script_state.is_file():
+        _move_file(
+            script_state,
+            workspace / "scripts" / "state.json",
+            rel="scripts/state.json",
+            state=state,
+        )
+    reports = src / "reports"
+    if reports.is_dir():
+        _move_tree_contents(
+            reports,
+            workspace / "reports",
+            rel_prefix="reports",
+            state=state,
+            skip_pycache=True,
+        )
+    _move_browser_runtime(src / "browser", state, embedded=True)
+    _finish_old_dir(src, state, label=origin)
+
+
+def _discover_candidates(root: Path, home: Path, project: Project) -> list[str]:
+    candidates: set[str] = set()
+    embedded = root / ".data-tools" / "projects"
+    if embedded.is_dir():
+        for child in embedded.iterdir():
+            if child.is_dir():
+                candidates.add(child.name)
+    global_projects = home / "projects"
+    if global_projects.is_dir():
+        for child in global_projects.iterdir():
+            if not child.is_dir() or _overlaps(child, project.local):
+                continue
+            if any((child / name).exists() for name in LEGACY_SIGNATURE):
+                candidates.add(child.name)
+    return sorted(candidates)
+
+
+def _has_legacy_paths(root: Path, home: Path, project: Project, legacy_id: str) -> bool:
+    embedded = root / ".data-tools" / "projects" / legacy_id
+    if embedded.is_dir():
+        return True
+    for base in (
+        home / "projects" / legacy_id,
+        home / "reports" / legacy_id,
+        home / "templates" / legacy_id,
+        home / "browser" / "profiles" / legacy_id,
+        home / "browser" / "state" / legacy_id,
+    ):
+        if base.is_dir() and not (base == home / "projects" / legacy_id and _overlaps(base, project.local)):
+            return True
+    for base in (
+        root / ".data-tools" / "reports" / legacy_id,
+        root / ".data-tools" / "templates" / legacy_id,
+        root / ".data-tools" / "browser" / "profiles" / legacy_id,
+        root / ".data-tools" / "browser" / "state" / legacy_id,
+    ):
+        if base.is_dir():
+            return True
+    return False
+
+
+def _warn_uncovered(base: Path, allowed: set[str], home: Path, warnings: list[str]) -> None:
+    if not base.is_dir():
+        return
+    for child in sorted(base.iterdir()):
+        if child.name in allowed:
+            continue
+        if child.is_file():
+            warnings.append(f"旧公共目录仍留在原位：{child.relative_to(home).as_posix()}")
+            continue
+        files = [p for p in child.rglob("*") if p.is_file()]
+        if files:
+            for item in sorted(files):
+                warnings.append(f"旧公共目录仍留在原位：{item.relative_to(home).as_posix()}")
+        else:
+            warnings.append(f"旧公共目录仍留在原位：{child.relative_to(home).as_posix()}")
+
+
+def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
+    project = state.project
+    oldid = state.legacy_id
+    if not oldid:
+        return
+    embedded_old = root / ".data-tools" / "projects" / oldid
+    global_old = home / "projects" / oldid
+    if _overlaps(global_old, project.local):
+        global_old = None  # type: ignore[assignment]
+
+    _migrate_legacy_project(embedded_old, state, origin="内嵌旧布局")
+    if global_old is not None:
+        _migrate_legacy_project(global_old, state, origin="全局旧布局")
+        if not state.dry_run:
+            _prune_empty(global_old.parent)
+
+    assets = project.assets
+    workspace = project.workspace
+
+    # 仓库内嵌旧布局：reports/<旧ID>、templates/<旧ID>、browser 运行产物
+    embedded_reports = assets / "reports"
+    if embedded_reports.is_dir():
+        id_reports = embedded_reports / oldid
+        if id_reports.is_dir():
+            _move_tree_contents(
+                id_reports, workspace / "reports", rel_prefix="reports", state=state, skip_pycache=True
+            )
+        for child in sorted(embedded_reports.iterdir()):
+            if child.name == oldid and child.is_dir():
+                continue
+            if child.is_dir():
+                if child.name in {p.name for p in (root / ".data-tools" / "projects").glob("*") if p.is_dir()}:
+                    continue
+                _move_tree_contents(
+                    child,
+                    workspace / "reports" / child.name,
+                    rel_prefix=f"reports/{child.name}",
+                    state=state,
+                    skip_pycache=True,
+                )
+            elif child.is_file():
+                _move_file(
+                    child,
+                    workspace / "reports" / child.name,
+                    rel=f"reports/{child.name}",
+                    state=state,
+                )
+        if not state.dry_run:
+            _finish_old_dir(embedded_reports, state, label="内嵌旧布局")
+
+    embedded_templates = assets / "templates"
+    if embedded_templates.is_dir():
+        id_templates = embedded_templates / oldid
+        if id_templates.is_dir():
+            _move_tree_contents(
+                id_templates,
+                assets / "templates",
+                rel_prefix="templates",
+                state=state,
+                skip_pycache=True,
+            )
+        if not state.dry_run:
+            _finish_old_dir(embedded_templates, state, label="内嵌旧布局")
+
+    embedded_browser = assets / "browser"
+    if embedded_browser.is_dir():
+        _move_browser_runtime(embedded_browser, state, embedded=True)
+        if not state.dry_run:
+            _prune_empty(embedded_browser)
+
+    # 全局旧布局：reports/<旧ID>、templates/<旧ID>、browser profiles/state（及按 id 分目录的产物）
+    global_reports = home / "reports"
+    id_reports = global_reports / oldid
+    if id_reports.is_dir():
+        _move_tree_contents(
+            id_reports, workspace / "reports", rel_prefix="reports", state=state, skip_pycache=True
+        )
+        if not state.dry_run:
+            _finish_old_dir(id_reports, state, label="全局旧布局")
+    global_templates = home / "templates"
+    id_templates = global_templates / oldid
+    if id_templates.is_dir():
+        _move_tree_contents(
+            id_templates, assets / "templates", rel_prefix="templates", state=state, skip_pycache=True
+        )
+        if not state.dry_run:
+            _finish_old_dir(id_templates, state, label="全局旧布局")
+
+    global_browser = home / "browser"
+    if global_browser.is_dir():
+        for name in ("profiles",) + RUNTIME_BROWSER_DIRS:
+            id_dir = global_browser / name / oldid
+            if id_dir.is_dir():
+                dest_name = "profiles" if name == "profiles" else name
+                _move_tree_contents(
+                    id_dir,
+                    workspace / "browser" / dest_name,
+                    rel_prefix=f"browser/{dest_name}",
+                    state=state,
+                    skip_pycache=True,
+                )
+                if not state.dry_run:
+                    _finish_old_dir(id_dir, state, label="全局旧布局")
+            if name in PUBLIC_BROWSER_DIRS:
+                _warn_uncovered(
+                    global_browser / name, {oldid}, home, state.result.warnings
+                )
+        if not state.dry_run:
+            for name in ("profiles",) + RUNTIME_BROWSER_DIRS:
+                _prune_empty(global_browser / name)
+            _prune_empty(global_browser)
+    if global_reports.is_dir():
+        _warn_uncovered(global_reports, {oldid}, home, state.result.warnings)
+        if not state.dry_run:
+            _prune_empty(global_reports)
+    if global_templates.is_dir() and not state.dry_run:
+        _prune_empty(global_templates)
+    if not state.dry_run:
+        # 清理搬空的旧内嵌 projects/reports/templates 容器
+        _prune_empty(assets / "projects")
+        _prune_empty(assets / "reports")
+        _prune_empty(assets / "templates")
+
+
+def _merge_configs(root: Path, home: Path, state: _State) -> None:
+    old_path = root / ".data-tools" / "config.yaml"
+    target = home / "config.yaml"
+
+    target_data: dict = {}
+    target_exists = target.is_file()
+    if target_exists:
+        try:
+            loaded = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            state.result.warnings.append(f"全局配置无法解析，未合并：{_rel(target, state)}")
+            return
+        if isinstance(loaded, dict):
+            target_data = loaded
+        else:
+            state.result.warnings.append(f"全局配置顶层不是映射，未合并：{_rel(target, state)}")
+            return
+
+    write_changed = False
+    if "default_project" in target_data:
+        target_data.pop("default_project", None)
+        write_changed = True
+        state.mark_changed()
+
+    old_exists = old_path.is_file()
+    if old_exists:
+        try:
+            old_data = yaml.safe_load(old_path.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            state.result.warnings.append(f"旧配置无法解析，保留原文件：{_rel(old_path, state)}")
+            old_data = None
+        if old_data is not None and not isinstance(old_data, dict):
+            state.result.warnings.append(f"旧配置顶层不是映射，保留原文件：{_rel(old_path, state)}")
+            old_data = None
+        if isinstance(old_data, dict):
+            old_dt = old_data.get("data_tools")
+            if isinstance(old_dt, dict):
+                target_dt = target_data.get("data_tools")
+                if not isinstance(target_dt, dict):
+                    target_dt = {}
+                new_keys = {key: value for key, value in old_dt.items() if key not in target_dt}
+                if new_keys:
+                    target_data["data_tools"] = {**target_dt, **new_keys}
+                    write_changed = True
+                    _log(
+                        f"并入旧更新设置到全局配置，键：{', '.join(map(str, new_keys))}",
+                        state,
+                    )
+                elif "data_tools" not in target_data and target_dt:
+                    target_data["data_tools"] = target_dt
+                    write_changed = True
+            if state.dry_run:
+                _log(f"将删除旧配置 {old_path}", state)
+            else:
+                old_path.unlink()
+                _log(f"删除旧配置 {old_path}", state)
+            state.mark_changed()
+
+    if write_changed and (target_exists or target_data):
+        if state.dry_run:
+            _log(f"将更新全局配置 {target}", state)
+        else:
+            home.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                yaml.safe_dump(target_data, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+        state.mark_changed()
+
+
+def _remove_path(path: Path, state: _State) -> bool:
+    if not path.exists():
+        return False
+    if state.dry_run:
+        _log(f"将删除 {path}", state)
+    else:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        _log(f"删除 {path}", state)
+    state.mark_changed()
+    return True
+
+
+def _cleanup_repo(root: Path, state: _State) -> None:
+    _remove_path(root / "data-tools", state)
+
+    names = skill_names(TOOLS_DIR)
+    for name in names:
+        _remove_path(root / ".claude" / "skills" / name, state)
+        _remove_path(root / ".dsh" / "skills" / name, state)
+        _remove_path(root / ".cursor" / "rules" / f"{name}.mdc", state)
+
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        text = agents.read_text(encoding="utf-8")
+        pattern = re.compile(rf"{re.escape(BEGIN)}.*?{re.escape(END)}\n?", re.S)
+        if pattern.search(text):
+            updated = pattern.sub("", text)
+            if state.dry_run:
+                _log(f"将从 {agents} 移除 data-tools 块", state)
+            elif updated.strip():
+                agents.write_text(updated.rstrip() + "\n", encoding="utf-8")
+            else:
+                agents.unlink()
+            state.mark_changed()
+
+    gitignore = root / ".gitignore"
+    if gitignore.is_file():
+        text = gitignore.read_text(encoding="utf-8")
+        block = re.compile(
+            r"(?ms)^[ \t]*#[ \t]*data-tools:begin[^\n]*(?:\n|$).*?"
+            r"^[ \t]*#[ \t]*data-tools:end[^\n]*(?:\n|$)"
+        )
+        if block.search(text):
+            updated = block.sub("", text)
+            updated = updated.rstrip("\n") + "\n" if updated.strip() else ""
+            if state.dry_run:
+                _log(f"将从 {gitignore} 移除 data-tools 块", state)
+            else:
+                gitignore.write_text(updated, encoding="utf-8")
+            state.mark_changed()
+
+    _remove_path(root / ".data-tools" / ".update-check.json", state)
+
+
+def _ensure_guard_gitignore(state: _State) -> None:
+    assets = state.project.assets
+    if not (assets.is_dir() or state.assets_planned):
+        return
+    path = assets / ".gitignore"
+    desired = GUARD_GITIGNORE.splitlines()
+    if not path.exists():
+        if state.dry_run:
+            _log(f"将写入 {path}", state)
+        else:
+            assets.mkdir(parents=True, exist_ok=True)
+            path.write_text(GUARD_GITIGNORE, encoding="utf-8")
+            _log(f"写入 {path}", state)
+        state.mark_changed()
+        return
+    text = path.read_text(encoding="utf-8")
+    present = {line.strip() for line in text.splitlines()}
+    missing = [line for line in desired if line not in present]
+    if not missing:
+        return
+    if state.dry_run:
+        _log(f"将补充 {path}：{', '.join(missing)}", state)
+    else:
+        prefix = text if not text or text.endswith("\n") else text + "\n"
+        path.write_text(prefix + "\n".join(missing) + "\n", encoding="utf-8")
+        _log(f"补充 {path}：{', '.join(missing)}", state)
+    state.mark_changed()
+
+
+def _post_move_transforms(root: Path, state: _State) -> None:
+    """钩子：Task 9 在这里做 report.yaml / git_hosts.yaml / 示例文件转换。"""
+    return None
+
+
+def _scan_risks(root: Path, state: _State) -> list[str]:
+    """钩子：Task 9 在这里做共享资产安全检查，返回风险项。"""
+    return []
+
+
+def _check_tracked(root: Path, result: MigrationResult) -> None:
+    proc = _git(
+        root,
+        "ls-files",
+        "--",
+        "data-tools",
+        ".claude/skills",
+        ".cursor/rules",
+        ".dsh/skills",
+    )
+    if proc.returncode == 0 and proc.stdout.strip():
+        paths = [line for line in proc.stdout.splitlines() if line.strip()]
+        result.warnings.append(
+            "以下旧路径仍被 git 跟踪，请执行 git rm -r --cached 移出：" + ", ".join(paths)
+        )
+
+
+def _run(
+    project_dir: Path,
+    *,
+    project_key: str | None = None,
+    legacy_project_id: str | None = None,
+    workspace: str | None = None,
+    dry_run: bool = False,
+) -> tuple[MigrationResult, bool]:
+    root = _repo_root(project_dir)
+    if project_key:
+        key = validate_key(project_key)
+    else:
+        key = _remote_key(root)
+    ws_name = _validate_workspace(workspace) if workspace is not None else workspace_id(root)
+    home = config.data_home().resolve()
+    assets = root / ".data-tools"
+    local = home.joinpath("projects", *key.split("/"))
+    ws = local / "workspaces" / ws_name
+    assets_resolved = assets.resolve()
+    if home == assets_resolved or assets_resolved in home.parents:
+        raise MigrationError(
+            "DATA_TOOLS_HOME 不能指向业务仓库的 .data-tools/ 共享资产目录；"
+            "请改到独立目录，例如 <仓库>/.data-tools-local"
+        )
+    project = Project(key=key, root=root, assets=assets, local=local, workspace=ws)
+    result = MigrationResult()
+    state = _State(
+        project=project,
+        home=home,
+        legacy_id=None,
+        dry_run=dry_run,
+        result=result,
+    )
+
+    candidates = _discover_candidates(root, home, project)
+    if legacy_project_id is not None:
+        oldid = legacy_project_id.strip()
+        if not oldid or "/" in oldid or "\\" in oldid or oldid in {".", ".."}:
+            raise MigrationError(f"非法的 legacy project id：{legacy_project_id!r}")
+        if not _has_legacy_paths(root, home, project, oldid):
+            raise MigrationError(f"未找到旧项目目录：{oldid}")
+        state.legacy_id = oldid
+    elif len(candidates) > 1:
+        raise MigrationError(
+            "发现多个旧项目目录，请用 --legacy-project-id 指定："
+            + ", ".join(candidates)
+        )
+    elif candidates:
+        state.legacy_id = candidates[0]
+
+    _migrate_identified_legacy(root, home, state)
+    _merge_configs(root, home, state)
+    _post_move_transforms(root, state)
+    _cleanup_repo(root, state)
+    _check_tracked(root, result)
+    _ensure_guard_gitignore(state)
+    if not dry_run:
+        try:
+            register_repo(project.key, project.root)
+        except OSError as exc:
+            result.warnings.append(f"无法登记仓库到 repos.yaml：{exc}")
+    result.risks.extend(_scan_risks(root, state))
+    return result, state.changed
+
+
+def migrate(
+    project_dir: Path,
+    *,
+    project_key: str | None = None,
+    legacy_project_id: str | None = None,
+    workspace: str | None = None,
+    dry_run: bool = False,
+) -> MigrationResult:
+    result, _ = _run(
+        Path(project_dir),
+        project_key=project_key,
+        legacy_project_id=legacy_project_id,
+        workspace=workspace,
+        dry_run=dry_run,
+    )
+    return result
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="把旧布局的业务仓库迁移到新布局")
+    parser.add_argument("--project-dir", default=".")
+    parser.add_argument("--project-key")
+    parser.add_argument("--legacy-project-id")
+    parser.add_argument("--workspace")
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        result, changed = _run(
+            Path(args.project_dir),
+            project_key=args.project_key,
+            legacy_project_id=args.legacy_project_id,
+            workspace=args.workspace,
+            dry_run=args.dry_run,
+        )
+    except (MigrationError, ProjectError) as exc:
+        print(f"[迁移] {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    for warning in result.warnings:
+        print(f"[警告] {warning}")
+    for conflict in result.conflicts:
+        print(f"[冲突] {conflict}")
+    if result.risks:
+        for risk in result.risks:
+            print(f"[风险] {risk}")
+        return EXIT_RISK
+    if not args.dry_run and changed:
+        print("下一步：检查 git status，把 .data-tools/ 下的共享资产提交并推送。")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

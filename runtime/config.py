@@ -44,22 +44,10 @@ def substitute(value: Any, env: dict[str, Any]) -> Any:
     return value
 
 
-def _find_up(name: str, start: Path | None = None) -> Path | None:
-    current = (start or Path.cwd()).resolve()
-    for parent in (current, *current.parents):
-        candidate = parent / name
-        if candidate.is_dir():
-            return candidate
-    return None
-
-
 def data_home() -> Path:
     env = os.getenv("DATA_TOOLS_HOME")
     if env:
         return Path(env)
-    local = _find_up(".data-tools")
-    if local is not None:
-        return local
     return Path.home() / ".data-tools"
 
 

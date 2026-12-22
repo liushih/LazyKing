@@ -1,0 +1,133 @@
+import json
+
+import pytest
+
+from runtime.project import (
+    Project,
+    ProjectError,
+    detect_project,
+    lookup_repo_path,
+    normalize_remote,
+    resolve_project,
+    resolve_repo_ref,
+    validate_key,
+    workspace_id,
+)
+
+
+@pytest.mark.parametrize("url,key", [
+    ("https://github.com/Foo/Bar.git", "github.com/foo/bar"),
+    ("git@github.com:Foo/Bar.git", "github.com/foo/bar"),
+    ("ssh://git@git.example.com:2222/team/hexincloud.git", "git.example.com/team/hexincloud"),
+    ("http://user:pw@host/a/b/", "host/a/b"),
+    ("git://host/group/sub/repo.git", "host/group/sub/repo"),
+])
+def test_normalize_remote_cases(url, key):
+    assert normalize_remote(url) == key
+
+
+@pytest.mark.parametrize("bad", ["", "C:\\repo", "file:///C:/repo", "/tmp/repo", "relative/path"])
+def test_normalize_remote_rejects_local(bad):
+    with pytest.raises(ProjectError):
+        normalize_remote(bad)
+
+
+def test_validate_key_rejects_unsafe():
+    for bad in ["", "a//b", "../x", "host/CON", "host/a:b", "host/a*b"]:
+        with pytest.raises(ProjectError):
+            validate_key(bad)
+    assert validate_key("GitHub.com/Foo/Bar") == "github.com/foo/bar"
+
+
+def test_workspace_id_stable_and_distinct(tmp_path):
+    a = tmp_path / "hexincloud"
+    b = tmp_path / "hexincloud-dev"
+    a.mkdir()
+    b.mkdir()
+    assert workspace_id(a) == workspace_id(a)
+    assert workspace_id(a).startswith("hexincloud-")
+    assert workspace_id(a) != workspace_id(b)
+
+
+def test_resolve_detects_key_and_paths(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repo = make_repo("repo", "git@github.com:Foo/Bar.git")
+    p = resolve_project(cwd=repo)
+    assert p.key == "github.com/foo/bar"
+    assert p.root == repo.resolve()
+    assert p.assets == repo.resolve() / ".data-tools"
+    assert p.local == home.resolve() / "projects" / "github.com" / "foo" / "bar"
+    assert p.workspace.parent == p.local / "workspaces"
+
+
+def test_detect_from_subdirectory(make_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    repo = make_repo()
+    sub = repo / "src" / "pkg"
+    sub.mkdir(parents=True)
+    assert resolve_project(cwd=sub).root == repo.resolve()
+
+
+def test_resolve_error_outside_git(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    with pytest.raises(ProjectError, match="git"):
+        resolve_project(cwd=tmp_path)
+
+
+def test_resolve_without_remote_raises(make_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    with pytest.raises(ProjectError):
+        resolve_project(cwd=make_repo("local", remote=None))
+
+
+def test_explicit_and_env_overrides(make_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    repo = make_repo()
+    assert resolve_project("DEMO", cwd=repo).local.name == "demo"
+    monkeypatch.setenv("DATA_TOOLS_PROJECT_KEY", "other/repo")
+    assert resolve_project(cwd=repo).key == "other/repo"
+    assert resolve_project("explicit", cwd=repo).key == "explicit"
+    monkeypatch.setenv("DATA_TOOLS_WORKSPACE", "ws-fixed")
+    assert resolve_project(cwd=repo).workspace.name == "ws-fixed"
+
+
+def test_data_tools_home_inside_assets_rejected(make_repo, tmp_path, monkeypatch):
+    repo = make_repo()
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(repo / ".data-tools"))
+    with pytest.raises(ProjectError, match="DATA_TOOLS_HOME"):
+        resolve_project(cwd=repo)
+
+
+def test_registry_roundtrip(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    repo = make_repo()
+    p = resolve_project(cwd=repo)
+    assert (home / "repos.yaml").exists()
+    assert lookup_repo_path(p.key) == repo.resolve()
+    assert resolve_repo_ref(p.key, current=p) == repo.resolve()
+    assert resolve_repo_ref("github.com/demo/missing") is None
+
+
+def test_cli_show_json(project_env, capsys):
+    from scripts import project as project_cli
+
+    assert project_cli.main(["show", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["key"] == project_env.key
+    assert data["root"] == str(project_env.root)
+    assert data["assets"] == str(project_env.assets)
+    assert data["local"] == str(project_env.local)
+    assert data["workspace"] == str(project_env.workspace)
+    assert data["assets_exists"] is True
+
+
+def test_cli_show_outside_git_returns_2(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    assert project_cli.main(["show", "--json"]) == 2
+    assert "[配置]" in capsys.readouterr().out

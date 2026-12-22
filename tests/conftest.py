@@ -1,4 +1,5 @@
 import functools
+import subprocess
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -96,6 +97,42 @@ def page(browser_context):
     page = browser_context.new_page()
     yield page
     page.close()
+
+
+@pytest.fixture
+def make_repo(tmp_path):
+    def _make(name="repo", remote="https://github.com/demo/app.git"):
+        repo = tmp_path / name
+        repo.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["git", "init", "-q"], cwd=repo, check=True, capture_output=True, text=True
+        )
+        if remote:
+            subprocess.run(
+                ["git", "remote", "add", "origin", remote],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        return repo
+
+    return _make
+
+
+@pytest.fixture
+def project_env(make_repo, tmp_path, monkeypatch):
+    from runtime.project import resolve_project
+
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_WORKSPACE", raising=False)
+    repo = make_repo()
+    monkeypatch.chdir(repo)
+    project = resolve_project()
+    for directory in (project.root, project.assets, project.local, project.workspace):
+        directory.mkdir(parents=True, exist_ok=True)
+    return project
 
 
 @pytest.fixture

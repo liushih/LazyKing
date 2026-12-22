@@ -126,7 +126,14 @@ def test_save_credentials_preserves_existing_modules(project_env):
     assert saved["baseline"] == "origin/test"
     assert list(saved["modules"]) == ["order-service", "pay-service"]
     assert saved["jenkins"]["base_url"] == "http://new.example.com"
-    assert saved["jenkins"]["user"] == "newuser"
+    assert saved["jenkins"]["user"] == "${JENKINS_USER}"
+    assert "newuser" not in (project_env.assets / "jenkins.yaml").read_text(encoding="utf-8")
+    assert (
+        yaml.safe_load((project_env.local / "personal.yaml").read_text(encoding="utf-8"))[
+            "JENKINS_USER"
+        ]
+        == "newuser"
+    )
 
 
 def test_save_credentials_env_edge_cases(project_env):
@@ -213,12 +220,18 @@ def test_save_credentials_placeholder_mode_writes_personal_and_preserves_shared(
     assert warnings == []
 
 
-def test_save_credentials_legacy_literal_mode_updates_shared(project_env):
+def test_save_credentials_legacy_literal_mode_migrates_to_placeholder(project_env):
     _write(project_env, FULL_YAML)
     warnings = save_credentials(
         project_env, "http://new.example.com", "newuser", FAKE
     )
-    assert "${JENKINS_USER}" not in (
-        project_env.assets / "jenkins.yaml"
-    ).read_text(encoding="utf-8")
+    shared = (project_env.assets / "jenkins.yaml").read_text(encoding="utf-8")
+    assert "${JENKINS_USER}" in shared
+    assert "newuser" not in shared and "liushihao" not in shared
     assert warnings and "占位符" in warnings[0]
+    assert (
+        yaml.safe_load((project_env.local / "personal.yaml").read_text(encoding="utf-8"))[
+            "JENKINS_USER"
+        ]
+        == "newuser"
+    )

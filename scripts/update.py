@@ -91,6 +91,32 @@ def read_local_version(tools_dir: Path) -> dict:
     return data
 
 
+def _local_commit(tools_dir: Path, meta: dict | None = None) -> str | None:
+    """本地工具目录的 commit：清单里记录了 source_commit 就用它，否则读 git HEAD。"""
+    if meta is None:
+        meta = read_local_version(tools_dir)
+    recorded = meta.get("source_commit")
+    if isinstance(recorded, str) and recorded.strip():
+        return recorded.strip()
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(Path(tools_dir)), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_TIMEOUT_SECONDS,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    commit = proc.stdout.strip()
+    return commit or None
+
+
 def _coerce_bool(value, default: bool) -> bool:
     """把 YAML 里的常见真/假写法统一成 bool；无法识别时用 default。"""
     if isinstance(value, bool):
@@ -336,10 +362,6 @@ def check_update(
     local_version = parse_version(raw_text) if raw_text else None
     local = _version_text(local_version) if local_version is not None else raw_text
 
-    local_commit = meta.get("source_commit")
-    if not isinstance(local_commit, str) or not local_commit:
-        local_commit = None
-
     if not settings["update_check"]:
         return CheckResult(False, local, None, "已禁用更新检查。")
     if not manifest.is_file():
@@ -353,6 +375,8 @@ def check_update(
             None,
             ".claude-plugin/plugin.json 中的 version 缺失或无效，无法检查更新。",
         )
+
+    local_commit = _local_commit(tools_dir, meta)
 
     source = source or settings["source"]
     now = now or datetime.now(timezone.utc)

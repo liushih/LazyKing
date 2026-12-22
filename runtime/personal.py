@@ -75,6 +75,10 @@ KNOWN_PERSONAL = {
         ("zentao", "account"),
         ("zentao", "authors"),
     ),
+    "browser/browser.yaml": (
+        ("login", "username"),
+        ("login", "password"),
+    ),
 }
 BROWSER_SCAN_PATHS = (
     ("envs",),
@@ -106,6 +110,8 @@ def _read_yaml(path: Path, label: str) -> dict | None:
         return None
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PersonalConfigError(f"{label} 无法读取或不是合法 YAML：{path}") from exc
     except yaml.YAMLError as exc:
         raise PersonalConfigError(f"{label} 不是合法 YAML：{path}") from exc
     if data is None:

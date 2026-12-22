@@ -165,6 +165,35 @@ def test_check_update_uses_commit_when_no_tags(tools, monkeypatch):
     assert "update.ps1" in result.message
 
 
+def test_check_update_uses_git_head_when_manifest_has_no_source_commit(tmp_path, monkeypatch, data_home):
+    root = tmp_path / "tools"
+    _write_plugin(root, "1.4.0")
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(root), "config", "user.email", "test@example.com"],
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(root), "config", "user.name", "test"],
+        check=True, capture_output=True,
+    )
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(root), "commit", "-q", "-m", "init"],
+        check=True, capture_output=True,
+    )
+    head = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+        check=True, capture_output=True, text=True, encoding="utf-8",
+    ).stdout.strip()
+    remote_head = "deadbee" if head != "deadbee" else "beef123"
+    monkeypatch.setattr(update, "remote_versions", lambda source: [])
+    monkeypatch.setattr(update, "remote_head", lambda source: remote_head)
+    result = update.check_update(root, source="https://example.com/repo.git")
+    assert result.available is True
+    assert f"main@{remote_head}" in result.message
+
+
 def test_cli_check_returns_10_when_update_available(tools, monkeypatch):
     monkeypatch.setattr(
         update,

@@ -1383,6 +1383,10 @@ def _scan_risks(root: Path, state: _State) -> list[str]:
     except personal.PersonalConfigError as exc:
         _add_warning(state, f"个人配置检查失败：{exc}")
     else:
+        for capability, cap in report.capabilities.items():
+            if cap.status == "invalid":
+                for item in cap.drift:
+                    _add_warning(state, f"个人配置检查失败（{capability}）：{item.message}")
         drifts = list(report.drift)
         for capability in report.capabilities.values():
             drifts.extend(capability.drift)
@@ -1395,6 +1399,29 @@ def _scan_risks(root: Path, state: _State) -> list[str]:
     return risks
 
 
+def _tracked_old_path(root: Path, rel: str, names: set[str]) -> bool:
+    path = Path(rel)
+    if path.parts and path.parts[0] == "data-tools":
+        return True
+    full = root / path
+    if full.is_file():
+        return _has_generated_marker(full)
+    if (
+        len(path.parts) == 4
+        and path.parts[0] in (".claude", ".dsh")
+        and path.parts[1] == "skills"
+        and path.parts[3] == "SKILL.md"
+    ):
+        return path.parts[2] in names
+    if (
+        len(path.parts) == 3
+        and path.parts[:2] == (".cursor", "rules")
+        and path.suffix == ".mdc"
+    ):
+        return path.stem in names
+    return False
+
+
 def _check_tracked(root: Path, result: MigrationResult) -> None:
     proc = _git(
         root,
@@ -1405,8 +1432,15 @@ def _check_tracked(root: Path, result: MigrationResult) -> None:
         ".cursor/rules",
         ".dsh/skills",
     )
-    if proc.returncode == 0 and proc.stdout.strip():
-        paths = [line for line in proc.stdout.splitlines() if line.strip()]
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return
+    names = set(skill_names(TOOLS_DIR))
+    paths = [
+        line
+        for line in proc.stdout.splitlines()
+        if line.strip() and _tracked_old_path(root, line, names)
+    ]
+    if paths:
         result.warnings.append(
             "以下旧路径仍被 git 跟踪，请执行 git rm -r --cached 移出：" + ", ".join(paths)
         )

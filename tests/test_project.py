@@ -73,6 +73,17 @@ def test_normalize_remote_errors_do_not_echo_query_or_path_credentials():
             assert secret not in message
 
 
+@pytest.mark.parametrize("url", [
+    "https://github.com/owner/repo#token=s3cr3t",
+    "https://github.com#token=s3cr3t",
+    "git@github.com:owner/repo#token=s3cr3t",
+])
+def test_normalize_remote_rejects_fragment_without_echo(url):
+    with pytest.raises(ProjectError) as exc_info:
+        normalize_remote(url)
+    assert "s3cr3t" not in str(exc_info.value)
+
+
 def test_normalize_remote_unsupported_scheme_does_not_echo_credentials():
     with pytest.raises(ProjectError) as exc_info:
         normalize_remote("alice:s3cr3t@https://host/x")

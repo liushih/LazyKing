@@ -64,6 +64,8 @@ def normalize_remote(url: str) -> str:
         raise ProjectError("git remote 地址为空，无法识别项目")
     if raw.lower().startswith("file://"):
         raise ProjectError("不支持 file:// 本地 remote：请添加网络 remote，或用 --project 指定项目")
+    if "?" in raw or "#" in raw:
+        raise ProjectError("remote 地址格式不正确：请检查 remote 地址")
     if _DRIVE.match(raw) or raw.startswith(("/", "\\")):
         raise ProjectError("git remote 是本地路径，无法识别项目：请添加网络 remote，或用 --project 指定项目")
     if "://" in raw:

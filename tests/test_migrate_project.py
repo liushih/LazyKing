@@ -1,5 +1,6 @@
 from pathlib import Path
 import shutil
+import subprocess
 
 import pytest
 import yaml
@@ -190,6 +191,44 @@ def test_migrate_backs_up_undecodable_legacy_env(make_repo, tmp_path, monkeypatc
     ws = next((key_dir / "workspaces").iterdir())
     assert (ws / ".migrated" / ".env").exists()
     assert "无法读取或解码" in capsys.readouterr().out
+
+
+def test_migrate_tracked_warning_only_lists_old_entries(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    user_skill = repo / ".claude" / "skills" / "git-workflow" / "SKILL.md"
+    user_skill.parent.mkdir(parents=True)
+    user_skill.write_text("---\nname: git-workflow\n---\n\nmine\n", encoding="utf-8")
+    user_rule = repo / ".cursor" / "rules" / "git-workflow.mdc"
+    user_rule.parent.mkdir(parents=True, exist_ok=True)
+    user_rule.write_text("---\ndescription: mine\n---\n\nmine\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True, text=True
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "-f", "data-tools"],
+        check=True, capture_output=True, text=True,
+    )
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    out = capsys.readouterr().out
+    assert "data-tools/VERSION" in out
+    assert ".claude/skills/db-access/SKILL.md" in out
+    assert ".cursor/rules/db-access.mdc" in out
+    assert ".claude/skills/git-workflow/SKILL.md" not in out
+    assert ".cursor/rules/git-workflow.mdc" not in out
+
+
+def test_migrate_tolerates_non_utf8_shared_yaml(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    payload = b"version: 1\n# \xff\n"
+    (legacy / "adapter.yaml").write_bytes(payload)
+
+    assert main(["--project-dir", str(repo)]) == 0
+
+    assert (repo / ".data-tools" / "adapter.yaml").read_bytes() == payload
+    assert "个人配置检查失败" in capsys.readouterr().out
 
 
 def test_migrate_second_clone_shares_personal(make_repo, tmp_path, monkeypatch):

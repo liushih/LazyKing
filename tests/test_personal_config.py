@@ -215,6 +215,28 @@ def test_check_absent_capability(project):
     assert report.capabilities["git"].status == "absent"
 
 
+def test_check_flags_literal_browser_login_values(tmp_path):
+    project = _project(
+        tmp_path,
+        personal_example="version: 1\nkeys: {}\n",
+        env_example="",
+    )
+    browser = project.assets / "browser"
+    browser.mkdir(parents=True)
+    (browser / "browser.yaml").write_text(
+        "login:\n  url: http://localhost/login\n"
+        "  username: alice\n  password: hunter2\n",
+        encoding="utf-8",
+    )
+    report = personal.check(project, "browser")
+    keys = {
+        d.key
+        for d in report.capabilities["browser"].drift
+        if d.kind == "literal_personal_value"
+    }
+    assert keys == {"login.username", "login.password"}
+
+
 def test_check_invalid_yaml_reports_invalid(tmp_path):
     project = _project(
         tmp_path,
@@ -224,6 +246,20 @@ def test_check_invalid_yaml_reports_invalid(tmp_path):
     (project.assets / "jenkins.yaml").write_text("jenkins: [unclosed\n", encoding="utf-8")
     report = personal.check(project, "jenkins")
     assert report.capabilities["jenkins"].status == "invalid"
+
+
+def test_check_non_utf8_shared_yaml_reports_invalid(tmp_path):
+    project = _project(
+        tmp_path,
+        personal_example="version: 1\nkeys: {}\n",
+        env_example="",
+    )
+    (project.assets / "browser").mkdir()
+    (project.assets / "browser" / "browser.yaml").write_bytes(
+        b"login:\n  username: \xff\n"
+    )
+    report = personal.check(project, "browser")
+    assert report.capabilities["browser"].status == "invalid"
 
 
 def test_check_invalid_personal_yaml_reports_invalid(tmp_path):

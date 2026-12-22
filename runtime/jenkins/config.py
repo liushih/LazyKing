@@ -137,11 +137,12 @@ def save_credentials(
         section.setdefault("base_url", base_url.strip())
         section.setdefault("token_key", token_key)
     else:
+        personal.write_known_value(project, "JENKINS_USER", user.strip())
         section["base_url"] = base_url.strip()
-        section["user"] = user.strip()
+        section["user"] = "${JENKINS_USER}"
         section["token_key"] = token_key
         warnings.append(
-            "共享 jenkins.yaml 的 user 仍是字面值，建议改成占位符 ${JENKINS_USER}"
+            "共享 jenkins.yaml 的 user 字面值已改为占位符 ${JENKINS_USER}"
         )
 
     data.setdefault("baseline", DEFAULT_BASELINE)

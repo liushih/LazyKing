@@ -352,6 +352,45 @@ def test_migrate_legacy_scripts_state_goes_to_workspace_root(make_repo, tmp_path
     assert not (ws / "scripts" / "state.json").exists()
 
 
+def test_migrate_routes_script_runtime_files_out_of_shared(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "scripts" / ".token_dev.json").write_text(
+        '{"access_token": "x"}\n', encoding="utf-8"
+    )
+    (legacy / "scripts" / "t18045_state.json").write_text('{"step": 1}\n', encoding="utf-8")
+    (legacy / "scripts" / "processing_fixture.json").write_text("{}\n", encoding="utf-8")
+    (legacy / "scripts" / "__pycache__").mkdir()
+    (legacy / "scripts" / "__pycache__" / "hook.pyc").write_bytes(b"x")
+    (legacy / ".token-test.json").write_text("{}\n", encoding="utf-8")
+    (legacy / "t18064_state.json").write_text("{}\n", encoding="utf-8")
+    artifacts = repo / ".data-tools" / "artifacts" / "run1"
+    artifacts.mkdir(parents=True)
+    (artifacts / "out.txt").write_text("out\n", encoding="utf-8")
+    verify = repo / ".data-tools" / "verify"
+    verify.mkdir()
+    (verify / "shot.png").write_text("img\n", encoding="utf-8")
+    evidence = legacy / "browser" / "evidence"
+    evidence.mkdir()
+    (evidence / "proof.txt").write_text("proof\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    assets = repo / ".data-tools"
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    ws = next((key_dir / "workspaces").iterdir())
+    assert not (assets / "scripts" / ".token_dev.json").exists()
+    assert not (assets / "scripts" / "t18045_state.json").exists()
+    assert (assets / "scripts" / "processing_fixture.json").exists()
+    assert (key_dir / ".token_dev.json").exists()
+    assert (key_dir / ".token-test.json").exists()
+    assert (ws / "scripts" / "t18045_state.json").read_text(encoding="utf-8") == '{"step": 1}\n'
+    assert (ws / "scripts" / "t18064_state.json").exists()
+    assert (ws / "artifacts" / "run1" / "out.txt").exists()
+    assert (ws / "verify" / "shot.png").exists()
+    assert (ws / "browser" / "evidence" / "proof.txt").exists()
+    assert not (assets / "artifacts").exists()
+    assert not (assets / "verify").exists()
+
+
 def test_migrate_global_legacy_layout(make_repo, tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     home.mkdir()
@@ -438,6 +477,19 @@ def test_migrate_removes_agents_block_and_custom_gitignore_kept(make_repo, tmp_p
     text = guard.read_text(encoding="utf-8")
     assert text.startswith("custom.txt\n.env\n")
     assert "personal.yaml" in text and ".token.json" in text and "ledger.csv" in text
+
+
+def test_migrate_removes_legacy_data_tools_gitignore_lines(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".gitignore").write_text(
+        "node_modules/\n\n### old tool\n.data-tools/\n.claude/skills/data-tools/\n",
+        encoding="utf-8",
+    )
+    assert main(["--project-dir", str(repo)]) == 0
+    ig = (repo / ".gitignore").read_text(encoding="utf-8")
+    assert ".data-tools/" not in ig
+    assert "node_modules/" in ig and ".claude/skills/data-tools/" in ig
+    assert (repo / ".data-tools" / "adapter.yaml").exists()
 
 
 def test_migrate_converts_report_repos_placeholder_and_literal_paths(make_repo, tmp_path, monkeypatch):

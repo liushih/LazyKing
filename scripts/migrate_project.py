@@ -61,9 +61,11 @@ LEGACY_GLOBAL_MARKERS = (
     "ledger.csv",
     "state.json",
 )
-RUNTIME_BROWSER_DIRS = ("state", "reports", "artifacts", "probes", "traces")
+RUNTIME_BROWSER_DIRS = ("state", "reports", "artifacts", "probes", "traces", "evidence")
+EMBEDDED_RUNTIME_DIRS = ("artifacts", "verify")
 PUBLIC_BROWSER_DIRS = ("reports", "artifacts", "probes", "traces")
 TOOLS_DIR = Path(__file__).resolve().parents[1]
+IS_WINDOWS = os.name == "nt"
 EXIT_OK, EXIT_ERROR, EXIT_RISK = 0, 2, 3
 DEPRECATED_PERSONAL_KEYS = ("REPORT_REPOS", "REPO_PATH")
 RISK_DRIFT_KINDS = {
@@ -324,6 +326,59 @@ def _merge_personal_env(src: Path, dest: Path, state: _State) -> None:
     state.mark_changed()
 
 
+def _robocopy_move(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_dir():
+        args = [str(src), str(dest), "/E", "/MOVE", "/IS", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/R:1", "/W:1"]
+    elif src.name == dest.name:
+        args = [str(src.parent), str(dest.parent), src.name, "/MOV", "/IS", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/R:1", "/W:1"]
+    else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        src.unlink()
+        return
+    proc = subprocess.run(
+        ["robocopy", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode >= 8 or src.exists():
+        raise OSError(
+            f"robocopy 移动失败（退出码 {proc.returncode}）：{src} -> {dest}"
+        )
+
+
+def _move_path(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.rename(src, dest)
+        return
+    except OSError:
+        if IS_WINDOWS and src.is_dir():
+            _robocopy_move(src, dest)
+        else:
+            shutil.move(str(src), str(dest))
+
+
+def _is_token_cache(name: str) -> bool:
+    return name.startswith(".token") and name.endswith(".json")
+
+
+def _is_state_file(name: str) -> bool:
+    lower = name.lower()
+    return lower == "state.json" or lower.endswith("_state.json") or "_state_" in lower
+
+
+def _legacy_script_route(path: Path, rel_prefix: str, state: _State) -> tuple[Path, bool] | None:
+    if _is_token_cache(path.name):
+        return state.project.local / path.name, True
+    if _is_state_file(path.name):
+        return state.project.workspace / rel_prefix / path.name, False
+    return None
+
+
 def _move_file(
     src: Path,
     dest: Path,
@@ -354,8 +409,7 @@ def _move_file(
     if state.dry_run:
         _log(f"搬运 {src} -> {dest}", state)
     else:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src), str(dest))
+        _move_path(src, dest)
         _log(f"搬运 {src} -> {dest}", state)
     state.result.moved.append(dest)
     if dest == state.project.assets or state.project.assets in dest.parents:
@@ -384,12 +438,17 @@ def _move_tree_contents(
     state: _State,
     skip_top: tuple[str, ...] = (),
     skip_pycache: bool = False,
+    scripts_mode: bool = False,
     _depth: int = 0,
 ) -> bool:
     if not src_dir.is_dir():
         return False
     moved_any = False
-    can_dir_move = not skip_top and not (skip_pycache and _has_pycache(src_dir))
+    can_dir_move = (
+        not scripts_mode
+        and not skip_top
+        and not (skip_pycache and _has_pycache(src_dir))
+    )
     if can_dir_move and not dest_dir.exists():
         if state.dry_run:
             _log(f"搬运 {src_dir} -> {dest_dir}", state)
@@ -397,8 +456,7 @@ def _move_tree_contents(
             _mark_assets(dest_dir, state)
             state.mark_changed()
             return True
-        dest_dir.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src_dir), str(dest_dir))
+        _move_path(src_dir, dest_dir)
         _log(f"搬运 {src_dir} -> {dest_dir}", state)
         state.result.moved.append(dest_dir)
         _mark_assets(dest_dir, state)
@@ -422,11 +480,23 @@ def _move_tree_contents(
                 rel_prefix=child_rel,
                 state=state,
                 skip_pycache=skip_pycache,
+                scripts_mode=scripts_mode,
                 _depth=_depth + 1,
             ):
                 moved_any = True
         elif child.is_file():
-            if _move_file(child, dest_dir / child.name, rel=child_rel, state=state):
+            route = _legacy_script_route(child, rel_prefix, state) if scripts_mode else None
+            if route is not None:
+                dest, personal_file = route
+                if _move_file(
+                    child,
+                    dest,
+                    rel=child_rel,
+                    state=state,
+                    personal=personal_file,
+                ):
+                    moved_any = True
+            elif _move_file(child, dest_dir / child.name, rel=child_rel, state=state):
                 moved_any = True
     if not state.dry_run and src_dir.is_dir():
         _prune_empty(src_dir)
@@ -592,6 +662,7 @@ def _migrate_legacy_project(
                 state=state,
                 skip_top=skip_top,
                 skip_pycache=True,
+                scripts_mode=(rel == "scripts"),
             )
     for rel in SHARED_BROWSER_FILES:
         path = src / rel
@@ -609,12 +680,29 @@ def _migrate_legacy_project(
                     state=state,
                     personal=name in {"personal.yaml", ".env"},
                 )
+        for path in sorted(src.iterdir()):
+            if path.is_file() and path.name not in PERSONAL_FILES and _is_token_cache(path.name):
+                _move_file(
+                    path,
+                    state.project.local / path.name,
+                    rel=path.name,
+                    state=state,
+                    personal=True,
+                )
 
     workspace = state.project.workspace
     for name in ("ledger.csv", "state.json"):
         path = src / name
         if path.is_file():
             _move_file(path, workspace / name, rel=name, state=state)
+    for path in sorted(src.iterdir()):
+        if path.is_file() and path.name != "state.json" and _is_state_file(path.name):
+            _move_file(
+                path,
+                workspace / "scripts" / path.name,
+                rel=f"scripts/{path.name}",
+                state=state,
+            )
     script_state = src / "scripts" / "state.json"
     if script_state.is_file():
         _move_file(
@@ -779,6 +867,19 @@ def _migrate_identified_legacy(root: Path, home: Path, state: _State) -> None:
         _move_browser_runtime(embedded_browser, state, embedded=True)
         if not state.dry_run:
             _prune_empty(embedded_browser)
+
+    for name in EMBEDDED_RUNTIME_DIRS:
+        runtime_dir = assets / name
+        if runtime_dir.is_dir():
+            _move_tree_contents(
+                runtime_dir,
+                workspace / name,
+                rel_prefix=name,
+                state=state,
+                skip_pycache=True,
+            )
+            if not state.dry_run:
+                _finish_old_dir(runtime_dir, state, label="内嵌旧布局")
 
     # 全局旧布局：reports/<旧ID>、templates/<旧ID>、browser profiles/state（及按 id 分目录的产物）
     global_reports = home / "reports"
@@ -1030,8 +1131,13 @@ def _cleanup_repo(root: Path, state: _State) -> None:
                 r"(?ms)^[ \t]*#[ \t]*data-tools:begin[^\n]*(?:\n|$).*?"
                 r"^[ \t]*#[ \t]*data-tools:end[^\n]*(?:\n|$)"
             )
-            if block.search(text):
-                updated = block.sub("", text)
+            updated = block.sub("", text) if block.search(text) else text
+            lines = updated.splitlines(keepends=True)
+            stripped = [line for line in lines if line.strip() not in {".data-tools/", "/.data-tools/"}]
+            if len(stripped) != len(lines):
+                updated = "".join(stripped)
+            removed = len(stripped) != len(lines) or block.search(text)
+            if removed:
                 updated = updated.rstrip("\n") + "\n" if updated.strip() else ""
                 if state.dry_run:
                     _log(f"将从 {gitignore} 移除 data-tools 块", state)

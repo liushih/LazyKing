@@ -120,6 +120,19 @@ def test_migrate_requires_remote_or_key(make_repo, tmp_path, monkeypatch):
     assert main(["--project-dir", str(repo), "--project-key", "team/demo"]) == 0
 
 
+def test_migrate_legacy_scripts_state_goes_to_workspace_root(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "state.json").unlink()
+    (legacy / "scripts" / "state.json").write_text('{"probe": 1}\n', encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    assert not (repo / ".data-tools" / "scripts" / "state.json").exists()
+    key_dir = tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud"
+    ws = next((key_dir / "workspaces").iterdir())
+    assert (ws / "state.json").read_text(encoding="utf-8") == '{"probe": 1}\n'
+    assert not (ws / "scripts" / "state.json").exists()
+
+
 def test_migrate_global_legacy_layout(make_repo, tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     home.mkdir()

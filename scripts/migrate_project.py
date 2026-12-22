@@ -573,7 +573,7 @@ def _migrate_legacy_project(
     if script_state.is_file():
         _move_file(
             script_state,
-            workspace / "scripts" / "state.json",
+            workspace / "state.json",
             rel="scripts/state.json",
             state=state,
         )

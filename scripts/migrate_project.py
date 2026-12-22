@@ -11,6 +11,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -19,7 +20,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 import yaml  # noqa: E402
 
-from runtime import config  # noqa: E402
+from runtime import config, personal  # noqa: E402
 from runtime.project import (  # noqa: E402
     Project,
     ProjectError,
@@ -28,6 +29,7 @@ from runtime.project import (  # noqa: E402
     validate_key,
     workspace_id,
 )
+from scripts import check_secrets  # noqa: E402
 from scripts.install import BEGIN, END, skill_names  # noqa: E402
 
 SHARED_FILES = (
@@ -49,6 +51,16 @@ RUNTIME_BROWSER_DIRS = ("state", "reports", "artifacts", "probes", "traces")
 PUBLIC_BROWSER_DIRS = ("reports", "artifacts", "probes", "traces")
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 EXIT_OK, EXIT_ERROR, EXIT_RISK = 0, 2, 3
+DEPRECATED_PERSONAL_KEYS = ("REPORT_REPOS", "REPO_PATH")
+RISK_DRIFT_KINDS = {
+    "literal_personal_value",
+    "absolute_path",
+    "undeclared_variable",
+    "duplicate_declaration",
+}
+ENV_EXAMPLE_TEMPLATE = "# 密钥键名清单，复制到 ~/.data-tools/projects/<项目key>/.env 后填写\n"
+PLACEHOLDER_ONLY = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
+LOCAL_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\)")
 
 
 class MigrationError(Exception):
@@ -73,6 +85,7 @@ class _State:
     result: MigrationResult
     changed: bool = False
     assets_planned: bool = False
+    legacy_personal: dict[str, Any] = field(default_factory=dict)
 
     def mark_changed(self) -> None:
         self.changed = True
@@ -928,14 +941,326 @@ def _ensure_guard_gitignore(state: _State) -> None:
     state.mark_changed()
 
 
-def _post_move_transforms(root: Path, state: _State) -> None:
-    """钩子：Task 9 在这里做 report.yaml / git_hosts.yaml / 示例文件转换。"""
+def _load_personal_yaml(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _read_legacy_personal(root: Path, home: Path, state: _State) -> dict[str, Any]:
+    project = state.project
+    sources = [project.local / "personal.yaml"]
+    if state.legacy_id:
+        sources.append(root / ".data-tools" / "projects" / state.legacy_id / "personal.yaml")
+        global_old = home / "projects" / state.legacy_id
+        if not _overlaps(global_old, project.local):
+            sources.append(global_old / "personal.yaml")
+    merged: dict[str, Any] = {}
+    for path in sources:
+        for key, value in _load_personal_yaml(path).items():
+            merged.setdefault(key, value)
+    return merged
+
+
+def _transform_source(dest: Path, state: _State, name: str) -> Path | None:
+    if dest.is_file():
+        return dest
+    if not state.dry_run or not state.legacy_id:
+        return None
+    candidates = (
+        state.project.root / ".data-tools" / "projects" / state.legacy_id / name,
+        state.home / "projects" / state.legacy_id / name,
+    )
+    for candidate in candidates:
+        if name == "personal.yaml" and _overlaps(candidate.parent, state.project.local):
+            continue
+        if candidate.is_file():
+            return candidate
     return None
 
 
+def _as_repo_list(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else [value]
+
+
+def _local_git_key(path_text: str) -> str | None:
+    try:
+        proc = _git(Path(path_text), "remote", "get-url", "origin")
+    except MigrationError:
+        return None
+    if proc.returncode != 0:
+        return None
+    url = proc.stdout.strip()
+    if not url:
+        return None
+    try:
+        return normalize_remote(url)
+    except ProjectError:
+        return None
+
+
+def _convert_repo_entry(entry: Any) -> tuple[str | None, str | None]:
+    text = entry.strip() if isinstance(entry, str) else str(entry).strip()
+    if PLACEHOLDER_ONLY.fullmatch(text):
+        return None, f"report.yaml 的 git.repos 占位符无法解析，已保留原值：{text}"
+    try:
+        return normalize_remote(text), None
+    except ProjectError:
+        pass
+    try:
+        return validate_key(text), None
+    except ProjectError:
+        pass
+    if LOCAL_PATH.match(text):
+        key = _local_git_key(text)
+        if key is not None:
+            return key, None
+    return None, f"report.yaml 的仓库路径无法转换为项目 key，已保留原值：{text}"
+
+
+def _add_warning(state: _State, message: str) -> None:
+    if message not in state.result.warnings:
+        state.result.warnings.append(message)
+
+
+def _convert_report_yaml(assets: Path, state: _State) -> None:
+    dest = assets / "report.yaml"
+    source = _transform_source(dest, state, "report.yaml")
+    if source is None:
+        return
+    try:
+        data = yaml.safe_load(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        _add_warning(state, "report.yaml 无法解析，未转换 git.repos")
+        return
+    if data is None:
+        return
+    if not isinstance(data, dict):
+        _add_warning(state, "report.yaml 顶层不是映射，未转换 git.repos")
+        return
+    git = data.get("git")
+    if not isinstance(git, dict) or "repos" not in git:
+        return
+
+    raw = git["repos"]
+    warnings: list[str] = []
+
+    def expand(items: list[Any]) -> list[Any]:
+        expanded: list[Any] = []
+        for item in items:
+            if isinstance(item, str) and item.strip() in {"${REPORT_REPOS}", "${REPO_PATH}"}:
+                name = item.strip()[2:-1]
+                value = state.legacy_personal.get(name)
+                if value is None:
+                    warnings.append(
+                        f"report.yaml 的 git.repos 引用了 ${{{name}}}，但未找到旧个人值"
+                    )
+                    expanded.append(item)
+                else:
+                    expanded.extend(_as_repo_list(value))
+            else:
+                expanded.append(item)
+        return expanded
+
+    if isinstance(raw, str):
+        baseline = [raw]
+        items = expand(baseline)
+    elif isinstance(raw, list):
+        baseline = list(raw)
+        items = expand(baseline)
+    else:
+        _add_warning(state, "report.yaml 的 git.repos 不是列表或占位符，未转换")
+        return
+
+    converted: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        key, warning = _convert_repo_entry(item)
+        if warning:
+            warnings.append(warning)
+        final = key if key is not None else (
+            item.strip() if isinstance(item, str) else str(item)
+        )
+        if final in seen:
+            continue
+        seen.add(final)
+        converted.append(final)
+
+    if isinstance(raw, str) and items == baseline:
+        new_value: Any = raw
+    else:
+        new_value = converted
+
+    if new_value != raw:
+        git["repos"] = new_value
+        if state.dry_run:
+            _log(f"将转换 {dest} 的 git.repos：{new_value}", state)
+        else:
+            dest.write_text(
+                yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            _log(f"转换 {dest} 的 git.repos：{new_value}", state)
+            state.mark_changed()
+    for warning in warnings:
+        _add_warning(state, warning)
+
+
+def _strip_git_hosts_repo_path(assets: Path, state: _State) -> None:
+    dest = assets / "git_hosts.yaml"
+    source = _transform_source(dest, state, "git_hosts.yaml")
+    if source is None:
+        return
+    try:
+        data = yaml.safe_load(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        _add_warning(state, "git_hosts.yaml 无法解析，未移除 repo_path")
+        return
+    if not isinstance(data, dict) or "repo_path" not in data:
+        return
+    data.pop("repo_path", None)
+    _add_warning(state, "已移除 git_hosts.yaml 的 repo_path（将使用当前仓库根）")
+    if state.dry_run:
+        _log(f"将移除 {dest} 的 repo_path", state)
+    else:
+        dest.write_text(
+            yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+        _log(f"移除 {dest} 的 repo_path", state)
+        state.mark_changed()
+
+
+def _clean_personal_config(state: _State) -> None:
+    if state.dry_run:
+        present = [key for key in DEPRECATED_PERSONAL_KEYS if key in state.legacy_personal]
+        if present:
+            _log(f"将从 personal.yaml 移除废弃键 {', '.join(present)}", state)
+        return
+    path = state.project.local / "personal.yaml"
+    if not path.is_file():
+        return
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        _add_warning(state, "personal.yaml 无法解析，未清理废弃键")
+        return
+    if not isinstance(data, dict):
+        _add_warning(state, "personal.yaml 顶层不是映射，未清理废弃键")
+        return
+    present = [key for key in DEPRECATED_PERSONAL_KEYS if key in data]
+    if not present:
+        return
+    for key in present:
+        data.pop(key, None)
+    path.write_text(
+        yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
+        encoding="utf-8",
+    )
+    _log(f"从 {path} 移除废弃键 {', '.join(present)}", state)
+    state.mark_changed()
+
+
+def _read_example_keys(path: Path) -> set[str] | None:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    raw = data.get("keys")
+    if raw is None:
+        return set()
+    if not isinstance(raw, dict):
+        return None
+    return {str(key) for key in raw}
+
+
+def _ensure_examples(assets: Path, state: _State) -> None:
+    example = assets / "personal.example.yaml"
+    env_example = assets / ".env.example"
+    deprecated = set(DEPRECATED_PERSONAL_KEYS)
+
+    if state.dry_run:
+        example_source = _transform_source(example, state, "personal.example.yaml")
+        if example_source is None:
+            _log(f"将重建 {example}", state)
+        else:
+            keys = _read_example_keys(example_source)
+            if keys is None:
+                _add_warning(state, "personal.example.yaml 无法解析，未自动重建")
+            elif deprecated & keys:
+                _log(f"将重建 {example}", state)
+        if _transform_source(env_example, state, ".env.example") is None:
+            _log(f"将写入 {env_example}", state)
+        return
+
+    needs_rebuild = not example.exists()
+    if example.exists():
+        keys = _read_example_keys(example)
+        if keys is None:
+            _add_warning(state, "personal.example.yaml 无法解析，未自动重建")
+        elif deprecated & keys:
+            needs_rebuild = True
+            example.unlink()
+    if needs_rebuild:
+        personal.write_example(state.project, force=True)
+        _log(f"重建 {example}", state)
+        state.mark_changed()
+
+    if not env_example.exists():
+        assets.mkdir(parents=True, exist_ok=True)
+        env_example.write_text(ENV_EXAMPLE_TEMPLATE, encoding="utf-8")
+        _log(f"写入 {env_example}", state)
+        state.mark_changed()
+
+
+def _post_move_transforms(root: Path, state: _State) -> None:
+    """搬运完成后转换 report.yaml、清理 repo_path 与废弃个人键、重建示例文件。"""
+    assets = state.project.assets
+    if not assets.is_dir() and not state.assets_planned:
+        return
+    _convert_report_yaml(assets, state)
+    _strip_git_hosts_repo_path(assets, state)
+    _clean_personal_config(state)
+    _ensure_examples(assets, state)
+
+
 def _scan_risks(root: Path, state: _State) -> list[str]:
-    """钩子：Task 9 在这里做共享资产安全检查，返回风险项。"""
-    return []
+    """对即将提交的共享资产做个人值漂移检查与敏感信息模式扫描。"""
+    if state.dry_run:
+        return []
+    project = state.project
+    assets = project.assets
+    if not assets.is_dir():
+        return []
+    risks: list[str] = []
+    seen: set[str] = set()
+
+    def add(text: str) -> None:
+        if text not in seen:
+            seen.add(text)
+            risks.append(text)
+
+    try:
+        report = personal.check(project)
+    except personal.PersonalConfigError as exc:
+        _add_warning(state, f"个人配置检查失败：{exc}")
+    else:
+        drifts = list(report.drift)
+        for capability in report.capabilities.values():
+            drifts.extend(capability.drift)
+        for item in drifts:
+            if item.kind in RISK_DRIFT_KINDS:
+                add(f"{item.file}: {item.message}")
+
+    for path, lineno, label in check_secrets.scan([assets]):
+        add(f"{path}:{lineno}: {label}")
+    return risks
 
 
 def _check_tracked(root: Path, result: MigrationResult) -> None:
@@ -1016,6 +1341,7 @@ def _run(
     elif candidates:
         state.legacy_id = candidates[0]
 
+    state.legacy_personal = _read_legacy_personal(root, home, state)
     _migrate_identified_legacy(root, home, state)
     _merge_configs(root, home, state)
     _post_move_transforms(root, state)
@@ -1076,9 +1402,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[警告] {warning}")
     for conflict in result.conflicts:
         print(f"[冲突] {conflict}")
-    if result.risks:
+    if result.risks and not args.dry_run:
         for risk in result.risks:
             print(f"[风险] {risk}")
+        print("发现需要先处理的共享文件问题，处理干净前不要提交 .data-tools/。")
         return EXIT_RISK
     if not args.dry_run and changed:
         print("下一步：检查 git status，把 .data-tools/ 下的共享资产提交并推送。")

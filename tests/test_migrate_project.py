@@ -9,6 +9,8 @@ def _old_repo(make_repo, tmp_path, monkeypatch, name="repo"):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_WORKSPACE", raising=False)
     repo = make_repo(name, "https://git.example.com/team/hexincloud.git")
     legacy = repo / ".data-tools" / "projects" / "oldid"
     (legacy / "scripts").mkdir(parents=True)
@@ -274,3 +276,55 @@ def test_migrate_removes_agents_block_and_custom_gitignore_kept(make_repo, tmp_p
     text = guard.read_text(encoding="utf-8")
     assert text.startswith("custom.txt\n.env\n")
     assert "personal.yaml" in text and ".token.json" in text and "ledger.csv" in text
+
+
+def test_migrate_converts_report_repos_placeholder_and_literal_paths(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    other = make_repo("other", "git@git.example.com:team/other.git")
+    legacy = repo / ".data-tools" / "projects" / "oldid"
+    (legacy / "report.yaml").write_text(
+        "git:\n  repos: ${REPORT_REPOS}\n  authors: ${GIT_AUTHORS}\n", encoding="utf-8")
+    (legacy / "personal.yaml").write_text(
+        f"REPORT_REPOS: ['{other.as_posix()}']\nGIT_AUTHORS: [tester]\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    report = yaml.safe_load((repo / ".data-tools" / "report.yaml").read_text(encoding="utf-8"))
+    assert report["git"]["repos"] == ["git.example.com/team/other"]
+    personal = yaml.safe_load((tmp_path / "home" / "projects" / "git.example.com" / "team" / "hexincloud" / "personal.yaml").read_text(encoding="utf-8"))
+    assert "REPORT_REPOS" not in personal and "REPO_PATH" not in personal
+
+
+def test_migrate_removes_repo_path_from_git_hosts(make_repo, tmp_path, monkeypatch):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".data-tools" / "projects" / "oldid" / "git_hosts.yaml").write_text(
+        "user_tag: ${USER_TAG}\nrepo_path: ${REPO_PATH}\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    data = yaml.safe_load((repo / ".data-tools" / "git_hosts.yaml").read_text(encoding="utf-8"))
+    assert "repo_path" not in data and data["user_tag"] == "${USER_TAG}"
+
+
+def test_migrate_reports_drift_and_withholds_commit_hint(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".data-tools" / "projects" / "oldid" / "git_hosts.yaml").write_text(
+        "user_tag: lsh\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 3
+    out = capsys.readouterr().out
+    assert "user_tag" in out
+    assert "git add" not in out and "提交并推送" not in out
+
+
+def test_migrate_flags_secret_pattern(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    line = "token" + ': "abcdefgh"'
+    (repo / ".data-tools" / "projects" / "oldid" / "adapter.yaml").write_text(
+        "version: 1\nnote: '" + line + "'\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 3
+    assert "疑似明文凭据" in capsys.readouterr().out
+
+
+def test_migrate_clean_repo_prints_next_step(make_repo, tmp_path, monkeypatch, capsys):
+    repo = _old_repo(make_repo, tmp_path, monkeypatch)
+    (repo / ".data-tools" / "projects" / "oldid" / "personal.example.yaml").write_text(
+        "version: 1\nkeys:\n  USER_TAG: {}\n", encoding="utf-8")
+    (repo / ".data-tools" / "projects" / "oldid" / ".env.example").write_text("TOKEN=\n", encoding="utf-8")
+    assert main(["--project-dir", str(repo)]) == 0
+    assert ".data-tools/" in capsys.readouterr().out

@@ -71,7 +71,6 @@ KNOWN_PERSONAL = {
     "git_hosts.yaml": (("user_tag",), ("repo_path",)),
     "jenkins.yaml": (("jenkins", "user"),),
     "report.yaml": (
-        ("git", "repos"),
         ("git", "authors"),
         ("zentao", "account"),
         ("zentao", "authors"),

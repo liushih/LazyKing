@@ -58,17 +58,26 @@ def main(argv: list[str] | None = None, connect_fn=None) -> int:
         key, _, value = item.partition("=")
         params[key] = value
 
+    read_only = not args.commit
+    db_type = env.get("db_type", "postgres")
+    if read_only and db_type == "doris":
+        try:
+            db.check_read_only_sql(sql)
+        except db.DbError as exc:
+            print(f"[只读] {exc}")
+            return 2
+
     connect = connect_fn or db.connect
     conn = connect(
         load_env(project.local / ".env"),
         prefix,
         database,
-        read_only=not args.commit,
-        db_type=env.get("db_type", "postgres"),
+        read_only=read_only,
+        db_type=db_type,
     )
     try:
         rows, count = db.execute(conn, sql, params or None)
-        if args.commit:
+        if args.commit and db_type != "doris":
             conn.commit()
     finally:
         conn.close()

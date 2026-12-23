@@ -1,7 +1,7 @@
 ---
 name: db-access
 description: >-
-  用自然语言查询或修改 PostgreSQL / MySQL 数据库、Redis、MongoDB。用户说「查一下」「连 dev 库」
+  用自然语言查询或修改 PostgreSQL / MySQL / Doris 数据库、Redis、MongoDB。用户说「查一下」「连 dev 库」
   「把 X 改成 Y」「看下 redis 的 key」「查 mongo 里的日志」时使用。
   写操作前回显环境与命令，回显不阻塞执行。
 ---
@@ -12,6 +12,7 @@ description: >-
 
 - SQL：查、查一下、连、SQL、select、count
 - MySQL：适配层环境写了 `db_type: mysql` 时，`query.py` 自动连 MySQL，命令与 PostgreSQL 相同
+- Doris：适配层环境写了 `db_type: doris` 时走 MySQL 协议连 Doris FE，默认只读只允许 SELECT/SHOW/DESC/EXPLAIN/WITH；写操作加 `--commit`（仅 dev/test）
 - 修改数据：改、更新、删除、insert、update、delete
 - 改结构：建表、加字段、alter、drop table（执行时带上 `--commit`）
 - Redis：缓存、key、redis、hash、GET/SET
@@ -33,7 +34,7 @@ description: >-
 
 1. 读 `<assets>/adapter.yaml` 的 `envs.<环境>` 与 `<local>/.env`
 2. 确认目标环境（dev / test / prod）；用户未说明时问一次
-3. 确认存储类型（PostgreSQL / MySQL / Redis / MongoDB）；用户说法不明确时问一次
+3. 确认存储类型（PostgreSQL / MySQL / Doris / Redis / MongoDB）；用户说法不明确时问一次
 4. 写操作前回显：环境、库或集合、命令、预计影响范围
 
 ## 路径
@@ -71,6 +72,14 @@ description: >-
 ```
 
 不加 `--commit` 时会话以只读事务打开，写语句会被服务器拒绝；prod 拒绝 `--commit`。
+
+**Doris**
+
+适配层 `envs.<环境>` 写 `db_type: doris`，连接键名与 MySQL 相同（FE 查询端口，常见 9030），走 MySQL 协议。不加 `--commit` 时由工具做 SQL 只读校验，只允许 `SELECT` / `SHOW` / `DESC` / `DESCRIBE` / `EXPLAIN` / `WITH`（支持分号分隔的多条只读语句），其余语句在连接前直接拒绝。Doris 的 DML/DDL 自动提交，`--commit` 只表示允许写语句，不会额外提交事务；prod 仍禁止 `--commit`。
+
+```bash
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/query.py" --env dev --sql "show tables from dw"
+```
 
 **Redis**
 

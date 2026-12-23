@@ -2,7 +2,7 @@ import psycopg
 import pymysql
 import pytest
 
-from runtime.db import DbError, connect, execute
+from runtime.db import DbError, check_read_only_sql, connect, execute
 
 
 class _Cursor:
@@ -109,3 +109,52 @@ def test_mysql_writable_omits_read_only_command(monkeypatch):
 def test_unknown_db_type_raises():
     with pytest.raises(DbError, match="oracle"):
         connect(_mysql_env(), "DEV", "db1", db_type="oracle")
+
+
+def test_doris_connect_uses_mysql_protocol_without_transaction_read_only(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(pymysql, "connect", lambda **kw: seen.update(kw) or object())
+    connect(_mysql_env(), "DEV", "dw", read_only=True, db_type="doris")
+    assert seen["host"] == "h"
+    assert seen["port"] == 3306
+    assert seen["database"] == "dw"
+    assert seen["charset"] == "utf8mb4"
+    assert seen["autocommit"] is True
+    assert "init_command" not in seen
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select 1",
+        "  -- 注释\n SELECT * FROM t WHERE name = ';'",
+        "/* leading */ show tables",
+        "(SELECT 1) UNION ALL (SELECT 2)",
+        "desc t",
+        "explain select 1",
+        "with x as (select 1) select * from x",
+        "select 'a;drop table t';",
+        "select 1;\nselect 2",
+    ],
+)
+def test_doris_read_only_sql_allows_only_read_statements(sql):
+    check_read_only_sql(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "insert into t values (1)",
+        "update t set a = 1",
+        "delete from t",
+        "drop table t",
+        "create table t (id int)",
+        "set global x = 1",
+        "select 1; drop table t",
+        "/* c */ delete from t",
+        "truncate table t",
+    ],
+)
+def test_doris_read_only_sql_rejects_write_statements(sql):
+    with pytest.raises(DbError, match="只读模式"):
+        check_read_only_sql(sql)

@@ -1,5 +1,5 @@
 # 浏览器测试配置模板（共享资产）
-# 复制到 <仓库>/.data-tools/browser/browser.yaml，随业务仓库提交。
+# 复制到 <assets>/browser/browser.yaml（外部资产包或旧布局 .data-tools/）。
 # 团队地址写字面值；个人非敏感值写 ${变量} 并在 ~/.data-tools/projects/<项目key>/personal.yaml 填，
 # 密码令牌写 ~/.data-tools/projects/<项目key>/.env；不要在共享文件里写个人值、密钥或本机绝对路径。
 # base_url 是前端页面根地址，不是接口网关。

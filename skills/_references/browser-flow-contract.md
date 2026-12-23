@@ -1,6 +1,6 @@
 # 浏览器流程契约
 
-`browser-test` 读取两个共享文件：`<assets>/browser/browser.yaml` 和 `<assets>/browser/flows/<名称>.yaml`（`<assets>` 是当前业务仓库根的 `.data-tools/`）。本文件是两者的完整写法。
+`browser-test` 读取两个共享文件：`<assets>/browser/browser.yaml` 和 `<assets>/browser/flows/<名称>.yaml`（`<assets>` 是 `project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`）。本文件是两者的完整写法。
 
 ## 1. browser.yaml
 

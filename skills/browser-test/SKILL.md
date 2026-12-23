@@ -51,7 +51,7 @@ description: >-
 
 `<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：
 
-- 共享资产在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl，提交进业务仓库 git。
+- 共享资产在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl；`<assets>` 是 `project.py show --json` 的 `assets`（外部资产包由维护人打包分发，旧布局 `.data-tools/` 提交进业务仓库 git）。
 - 个人值与密钥在 `<local>/personal.yaml`、`<local>/.env`，不进任何 git。
 - profile 与运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`state/`；同项目不同 clone 各自独立（workspace 按工作副本隔离），不进任何 git。
 - `browser.yaml` 的 `defaults.profile` 可覆盖默认 profile 路径；未写时用 `<workspace>/browser/profiles/<env>`。
@@ -142,7 +142,7 @@ description: >-
 
 ## 记忆规则
 
-- 共享文件（`<assets>/browser/browser.yaml`、`<assets>/browser/flows/*.yaml`、`<assets>/browser/controls.md`、`<assets>/browser/pitfalls.md` 与 `<assets>/scripts/`）写完后按 `git-workflow` 提交进业务仓库，不要用 `git add -f` 绕过 `.data-tools/.gitignore`。
+- 共享文件（`<assets>/browser/browser.yaml`、`<assets>/browser/flows/*.yaml`、`<assets>/browser/controls.md`、`<assets>/browser/pitfalls.md` 与 `<assets>/scripts/`）写完后：外部资产包（`assets_source: pack`）由维护人用 `scripts/project.py pack` 打包分发；旧布局 `.data-tools/` 按 `git-workflow` 提交进业务仓库，不要用 `git add -f` 绕过 `.gitignore`。运行产物不进业务仓库，也不进资产包。
 - profile 与运行产物在 `<workspace>/browser/`，只在本机、不进业务仓库、不进任何 git；同项目不同 clone 各自独立。
 - 凭据只放 `<local>/.env`；个人非敏感值放 `<local>/personal.yaml`；新增键时按是否密钥更新 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`。
 - 稳定后再删旧脚本或旧技能，避免知识丢失。

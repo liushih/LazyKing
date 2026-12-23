@@ -38,7 +38,7 @@ description: >-
 
 ## 路径
 
-`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前业务仓库根的 `.data-tools/`（适配层与共享配置）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
 
 ## 执行
 

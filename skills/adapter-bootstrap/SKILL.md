@@ -35,7 +35,7 @@ description: >-
 
 `<TOOLS_DIR>` 按第 0 步解析。其余路径由第 0 步 `project.py show --json` 得到：
 
-- `<assets>`：当前业务仓库根目录的 `.data-tools/`，项目共享资产（`adapter.yaml`、`pitfalls.md`、`scripts/`、模板与示例），提交进业务仓库 git。
+- `<assets>`：当前项目的共享资产目录（`project.py show --json` 的 `assets`；推荐外部资产包 `<assets_dir>/<key>/`，也兼容旧布局 `<仓库>/.data-tools/`），放 `adapter.yaml`、`pitfalls.md`、`scripts/`、模板与示例。
 - `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`，不进任何 git。
 - `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`，放台账、报告与浏览器运行产物。
 
@@ -48,7 +48,7 @@ description: >-
 5. 每条坑按四段（现象 / 原因 / 绕法 / 适用）追加到 `<assets>/pitfalls.md`；追加前先读现有条目，按「现象」去重
 6. 用同一批次号重跑，确认幂等
 7. 接入完成后按变量是否密钥更新 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`，只写键名与说明，不写值
-8. 共享文件（`<assets>/adapter.yaml`、`<assets>/pitfalls.md`、`<assets>/scripts/` 等）写完后按 `git-workflow` 提交进业务仓库；`<local>/personal.yaml` 与 `<local>/.env` 只在本机，不提交进任何 git。`personal.example.yaml`、`.env.example` 属于 `<assets>/` 下的共享资产，只写键名与说明。不要用 `git add -f` 绕过 `.data-tools/.gitignore`。
+8. 共享文件（`<assets>/adapter.yaml`、`<assets>/pitfalls.md`、`<assets>/scripts/` 等）写完后：外部资产包（`assets_source: pack`）由维护人用 `scripts/project.py pack` 打包分发；旧布局 `.data-tools/` 按 `git-workflow` 提交进业务仓库。`<local>/personal.yaml` 与 `<local>/.env` 只在本机，不提交进任何 git 或资产包。`personal.example.yaml`、`.env.example` 属于共享资产，只写键名与说明。
 
 ## 失败处理
 

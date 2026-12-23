@@ -40,7 +40,7 @@ description: >-
 
 `<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：
 
-- `<assets>`：当前业务仓库根的 `.data-tools/`，共享资产：`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/`；提交进业务仓库 git。
+- `<assets>`：当前项目的共享资产目录（`project.py show --json` 的 `assets`；推荐外部资产包 `<assets_dir>/<key>/`，也兼容旧布局 `<仓库>/.data-tools/`），放 `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/`。
 - `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，个人值写 `<local>/personal.yaml`，密钥写 `<local>/.env`，不进任何 git。
 - `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`，运行产物不进任何 git。
 

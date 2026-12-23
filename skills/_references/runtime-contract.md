@@ -7,8 +7,8 @@
 - `<TOOLS_DIR>`：本机全局安装的 LazyKing 工具目录。渲染后的技能入口已替换为实际路径；仍是字面占位符时按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析，仍找不到就提示运行 LazyKing 的 `setup.ps1`。详见 `project-layout.md`。
 - 项目身份与路径由 `scripts/project.py show --json` 打印，技能与运行时共用同一套解析：
   - `key`：由当前仓库 git remote 归一化得到的项目 key；需要覆盖时用 `--project <key>` 或 `DATA_TOOLS_PROJECT_KEY`。
-  - `<assets>` = `<root>/.data-tools/`：项目共享资产，读 `adapter.yaml`、`impl` 脚本、`pitfalls.md`；提交进业务仓库 git。
-  - `<local>` = `~/.data-tools/projects/<key>/`：本机私有目录，读 `personal.yaml`、`.env`、`.token.json`；`DATA_TOOLS_HOME` 可覆盖本机私有根，不再用于查找仓库内 `.data-tools/`。
+  - `<assets>` = `project.py show --json` 的 `assets`：项目共享资产，读 `pack.yaml`（外部包）、`adapter.yaml`、`impl` 脚本、`pitfalls.md`；外部资产包优先，旧布局 `.data-tools/` 兜底。
+  - `<local>` = `~/.data-tools/projects/<key>/`：本机私有目录，读 `personal.yaml`、`.env`、`.token.json`；`DATA_TOOLS_HOME` 可覆盖本机私有根。
   - `<workspace>` = `<local>/workspaces/<工作副本id>/`：本机工作副本运行目录，写 `ledger.csv`、`state.json`、`reports/`、`browser/` 运行产物；`DATA_TOOLS_WORKSPACE` 可覆盖工作副本 id。
 
 目录布局、Python 检查、bootstrap 与 update 细节见 `project-layout.md`。

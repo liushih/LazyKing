@@ -34,6 +34,10 @@ class ProjectError(config.ConfigError):
     pass
 
 
+PACK_FILE = "pack.yaml"
+PACK_VERSION = 1
+
+
 @dataclass(frozen=True)
 class Project:
     key: str
@@ -41,6 +45,7 @@ class Project:
     assets: Path
     local: Path
     workspace: Path
+    assets_source: str = "repo"
 
 
 def _validate_segment(segment: str) -> None:
@@ -176,36 +181,248 @@ def _workspace_name(root: Path) -> str:
     return workspace_id(root)
 
 
-def _build_project(root: Path, key: str) -> Project:
-    root = Path(root).resolve()
-    assets = root / ".data-tools"
-    local_home = config.data_home().resolve()
-    assets_resolved = assets.resolve()
-    if local_home == assets_resolved or assets_resolved in local_home.parents:
+def load_pack_manifest(pack_dir: Path) -> dict:
+    pack_dir = Path(pack_dir)
+    path = pack_dir / PACK_FILE
+    if not path.is_file():
+        raise ProjectError(f"项目包缺少 {PACK_FILE}：{pack_dir}")
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ProjectError(f"项目包清单无法读取或不是合法 YAML：{path}") from exc
+    if not isinstance(raw, dict):
+        raise ProjectError(f"项目包清单顶层必须是映射：{path}")
+    if raw.get("version") != PACK_VERSION:
+        raise ProjectError(f"不支持的项目包清单版本：{raw.get('version')!r}（{path}）")
+    key = raw.get("key")
+    if not isinstance(key, str) or not key.strip():
+        raise ProjectError(f"项目包清单缺少 key：{path}")
+    try:
+        key = validate_key(key.strip())
+    except ProjectError as exc:
+        raise ProjectError(f"项目包清单 key 无效（{path}）：{exc}") from exc
+    raw_remotes = raw.get("remotes")
+    if raw_remotes is None:
+        raw_remotes = []
+    if not isinstance(raw_remotes, list) or any(not isinstance(item, str) for item in raw_remotes):
+        raise ProjectError(f"项目包清单 remotes 必须是字符串列表：{path}")
+    remotes: list[str] = []
+    remote_keys: list[str] = []
+    for item in raw_remotes:
+        text = item.strip()
+        if "://" in text:
+            rest = text.split("://", 1)[1]
+            authority = rest.split("/", 1)[0]
+            if "@" in authority:
+                raise ProjectError(f"项目包清单 remote 不能包含账号或凭据（{path}）")
+        elif "@" in text and ":" in text.split("@", 1)[0]:
+            raise ProjectError(f"项目包清单 remote 不能包含账号或凭据（{path}）")
+        try:
+            normalized = normalize_remote(text)
+        except ProjectError as exc:
+            raise ProjectError(f"项目包清单 remote 无效（{path}）：{exc}") from exc
+        remotes.append(text)
+        remote_keys.append(normalized)
+    name = raw.get("name")
+    if name is not None and not isinstance(name, str):
+        raise ProjectError(f"项目包清单 name 必须是字符串：{path}")
+    display_name = (name or "").strip() if isinstance(name, str) else ""
+    return {
+        "version": PACK_VERSION,
+        "key": key,
+        "name": display_name or key,
+        "remotes": remotes,
+        "remote_keys": remote_keys,
+    }
+
+
+def find_pack_dir(cwd: Path | None = None) -> Path | None:
+    start = Path(cwd) if cwd is not None else Path.cwd()
+    if start.is_file():
+        start = start.parent
+    try:
+        start = start.resolve()
+    except OSError:
+        return None
+    for base in (start, *start.parents):
+        if (base / PACK_FILE).is_file():
+            return base
+    return None
+
+
+def _pack_dirs(root: Path | None = None) -> list[Path]:
+    base = Path(root) if root is not None else config.assets_root()
+    if base is None or not base.is_dir():
+        return []
+    found: list[Path] = []
+    for manifest in base.rglob(PACK_FILE):
+        if not manifest.is_file():
+            continue
+        pack_dir = manifest.parent
+        try:
+            load_pack_manifest(pack_dir)
+        except ProjectError:
+            continue
+        found.append(pack_dir)
+    return sorted(found, key=str)
+
+
+def list_packs(root: Path | None = None) -> list[dict]:
+    base = Path(root) if root is not None else config.assets_root()
+    if base is None or not base.is_dir():
+        return []
+    items: list[dict] = []
+    for pack_dir in _pack_dirs(base):
+        try:
+            manifest = load_pack_manifest(pack_dir)
+        except ProjectError:
+            continue
+        items.append({**manifest, "path": str(pack_dir)})
+    return sorted(items, key=lambda item: item["key"])
+
+
+def find_pack_by_remote(remote_key: str) -> tuple[Path, dict] | None:
+    matches: list[tuple[Path, dict]] = []
+    for pack_dir in _pack_dirs():
+        try:
+            manifest = load_pack_manifest(pack_dir)
+        except ProjectError:
+            continue
+        if remote_key in manifest["remote_keys"] or remote_key == manifest["key"]:
+            matches.append((pack_dir, manifest))
+    if not matches:
+        return None
+    if len(matches) > 1:
+        keys = "、".join(manifest["key"] for _, manifest in matches)
         raise ProjectError(
-            "DATA_TOOLS_HOME 不能指向仓库的 .data-tools/ 共享资产目录；"
+            f"多个项目包声明了同一个 remote（{remote_key}）：{keys}；请用 --project <key> 显式指定"
+        )
+    return matches[0]
+
+
+def _assets_for(key: str, repo_root: Path | None) -> tuple[Path, str]:
+    assets_root = config.assets_root()
+    if assets_root is not None:
+        candidate = assets_root.joinpath(*key.split("/"))
+        if (candidate / PACK_FILE).is_file():
+            return candidate, "pack"
+        if repo_root is not None and (repo_root / ".data-tools").is_dir():
+            return repo_root / ".data-tools", "repo"
+        return candidate, "pack"
+    if repo_root is None:
+        raise ProjectError(
+            "未配置测试资产目录：请先运行 scripts/project.py set-assets-dir <目录>，"
+            "或设置环境变量 DATA_TOOLS_ASSETS_DIR"
+        )
+    return repo_root / ".data-tools", "repo"
+
+
+def _build_project(
+    root: Path,
+    key: str,
+    assets: Path | None = None,
+    assets_source: str | None = None,
+) -> Project:
+    root = Path(root).resolve()
+    key = validate_key(key)
+    if assets is None:
+        assets, assets_source = _assets_for(key, root)
+    assets = Path(assets).resolve()
+    if assets_source is None:
+        assets_source = "repo" if assets == root / ".data-tools" else "pack"
+    local_home = config.data_home().resolve()
+    if local_home == assets or assets in local_home.parents:
+        raise ProjectError(
+            "DATA_TOOLS_HOME 不能指向仓库的 .data-tools/ 或测试资产包目录；"
             "请改到独立目录，例如 <仓库>/.data-tools-local"
         )
+    assets_root = config.assets_root()
+    if assets_root is not None:
+        root_resolved = assets_root.resolve()
+        if local_home == root_resolved or root_resolved in local_home.parents or local_home in root_resolved.parents:
+            raise ProjectError(
+                "DATA_TOOLS_HOME 不能与测试资产目录 assets_dir 相同或互相包含；请改到独立目录"
+            )
     local = local_home.joinpath("projects", *key.split("/"))
     workspace = local / "workspaces" / _workspace_name(root)
-    return Project(key=key, root=root, assets=assets, local=local, workspace=workspace)
+    return Project(
+        key=key,
+        root=root,
+        assets=assets,
+        local=local,
+        workspace=workspace,
+        assets_source=assets_source,
+    )
+
+
+def _resolve_project(explicit: str | None, cwd: Path | None, *, register: bool) -> Project:
+    where = Path(cwd) if cwd is not None else Path.cwd()
+    if where.is_file():
+        where = where.parent
+    override = explicit if explicit else os.getenv("DATA_TOOLS_PROJECT_KEY")
+    try:
+        repo_root = _git_root(where)
+    except ProjectError:
+        repo_root = None
+    pack_dir = find_pack_dir(where)
+
+    if override:
+        key = validate_key(override)
+        matched_pack = False
+        if pack_dir is not None:
+            try:
+                manifest = load_pack_manifest(pack_dir)
+            except ProjectError:
+                manifest = None
+            if manifest is not None and manifest["key"] == key:
+                assets = pack_dir
+                source = "pack"
+                root = repo_root if repo_root is not None else pack_dir
+                matched_pack = True
+        if not matched_pack:
+            if repo_root is not None:
+                root = repo_root
+                assets, source = _assets_for(key, repo_root)
+            else:
+                assets, source = _assets_for(key, None)
+                root = assets if (assets / PACK_FILE).is_file() else where.resolve()
+        project = _build_project(root, key, assets, source)
+    elif pack_dir is not None:
+        manifest = load_pack_manifest(pack_dir)
+        key = manifest["key"]
+        root = repo_root if repo_root is not None else pack_dir
+        project = _build_project(root, key, pack_dir, "pack")
+    elif repo_root is not None:
+        remote_key = _auto_key(repo_root)
+        match = find_pack_by_remote(remote_key)
+        if match is not None:
+            pdir, manifest = match
+            key = manifest["key"]
+            assets = pdir
+            source = "pack"
+        else:
+            key = remote_key
+            assets, source = _assets_for(key, repo_root)
+        project = _build_project(repo_root, key, assets, source)
+    else:
+        raise ProjectError(
+            "不在 git 仓库或项目包内：请在业务仓库 / 项目包目录里运行，"
+            "或用 --project 指定项目；也可先配置测试资产目录 assets_dir"
+        )
+    if register and repo_root is not None:
+        try:
+            register_repo(project.key, project.root)
+        except OSError:
+            pass
+    return project
 
 
 def detect_project(cwd: Path | None = None) -> Project:
-    root = _git_root(cwd)
-    return _build_project(root, _auto_key(root))
+    return _resolve_project(None, cwd, register=False)
 
 
 def resolve_project(explicit: str | None = None, cwd: Path | None = None) -> Project:
-    root = _git_root(cwd)
-    override = explicit if explicit else os.getenv("DATA_TOOLS_PROJECT_KEY")
-    key = validate_key(override) if override else _auto_key(root)
-    project = _build_project(root, key)
-    try:
-        register_repo(project.key, project.root)
-    except OSError:
-        pass
-    return project
+    return _resolve_project(explicit, cwd, register=True)
 
 
 def _registry_path() -> Path:

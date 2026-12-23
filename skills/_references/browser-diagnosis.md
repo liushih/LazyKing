@@ -60,6 +60,6 @@ run 失败
 
 ## 记忆边界
 
-- 共享文件（`<assets>/browser/browser.yaml`、`<assets>/browser/flows/*.yaml`、`<assets>/browser/controls.md`、`<assets>/browser/pitfalls.md` 与 `<assets>/scripts/`）写完后按 `git-workflow` 提交进业务仓库，不要用 `git add -f` 绕过 `.data-tools/.gitignore`。
+- 共享文件（`<assets>/browser/browser.yaml`、`<assets>/browser/flows/*.yaml`、`<assets>/browser/controls.md`、`<assets>/browser/pitfalls.md` 与 `<assets>/scripts/`）写完后：外部资产包（`assets_source: pack`）由维护人用 `scripts/project.py pack` 打包分发；旧布局 `.data-tools/` 按 `git-workflow` 提交进业务仓库，不要用 `git add -f` 绕过 `.gitignore`。运行产物不进业务仓库，也不进资产包。
 - 运行产物（profile、报告、诊断包、探索快照、trace、断点状态）在 `<workspace>/browser/`，只在本机、不进任何 git；同项目不同 clone 各自独立。
 - 凭据只放 `<local>/.env`，个人非敏感值放 `<local>/personal.yaml`。

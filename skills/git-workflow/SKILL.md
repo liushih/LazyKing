@@ -45,15 +45,15 @@ description: >-
 
 ## 路径
 
-`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前业务仓库根的 `.data-tools/`（`git_hosts.yaml` 等共享配置）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`，放 `git_hosts.yaml` 等共享配置）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`）；`<workspace>` 是本机工作副本运行目录。
 
 `git_hosts.yaml` 的 `repo_path` 可省略，缺省或为空时用当前仓库根；运行时不再支持 `${REPO_PATH}` 占位符。
 
 ## 提交范围
 
-- 业务仓库 `<assets>/`（`.data-tools/`）下的共享资产正常提交：`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`scripts/`、`templates/`、`browser/` 配置与流程等。
+- 共享资产（外部资产包 `<assets_dir>/<key>/` 或旧布局 `<assets>/`）只提交团队事实与 `${KEY}` 占位符：`pack.yaml`、`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`scripts/`、`templates/`、`browser/` 配置与流程等；外部包用 `scripts/project.py pack` 打包分发，旧布局 `.data-tools/` 正常 git 提交。
 - `<local>/` 下的 `personal.yaml`、`.env`、`.token.json` 以及 `<workspace>/` 下的台账、报告、`state.json`、浏览器 profile/诊断包不进业务仓库 git，也不会出现在工作区。
-- `.data-tools/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。
+- 旧布局 `.data-tools/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`，不要用 `git add -f` 绕过；外部资产包用 `project.py pack` 的排除过滤，`import-pack` 会拒绝含个人/运行文件的压缩包。
 
 ## 执行
 

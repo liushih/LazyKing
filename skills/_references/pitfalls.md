@@ -1,6 +1,6 @@
 # 通用坑库
 
-跨项目复现的问题写这里。项目特有的坑写 `<assets>/pitfalls.md`（`<assets>` 是当前业务仓库根的 `.data-tools/`，共享资产，随业务仓库提交）。
+跨项目复现的问题写这里。项目特有的坑写 `<assets>/pitfalls.md`（`<assets>` 是 `project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`）。
 
 ## 格式
 

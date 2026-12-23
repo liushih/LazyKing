@@ -29,7 +29,7 @@ description: >-
 
 ### 项目路径与业务上下文（不猜）
 
-本技能不绑定具体仓库。第 0 步先拿到 `key`、`<assets>`、`<local>`、`<workspace>`（`<assets>` 是当前业务仓库根的 `.data-tools/`，`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`，`<workspace>` 是本机工作副本目录），再确认下面这些值；用户没说清就问，不猜。
+本技能不绑定具体仓库。第 0 步先拿到 `key`、`<assets>`、`<local>`、`<workspace>`（`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`），`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`，`<workspace>` 是本机工作副本目录），再确认下面这些值；用户没说清就问，不猜。
 
 | 项 | 占位符 | 用途 |
 |---|---|---|

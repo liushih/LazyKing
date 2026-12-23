@@ -1,6 +1,6 @@
 # 项目坑库（共享模板）
 
-复制到 <仓库>/.data-tools/pitfalls.md 后追加，随业务仓库提交（git-workflow）。
+复制到 <assets>/pitfalls.md 后追加（外部资产包由维护人打包分发；旧布局 .data-tools/ 随业务仓库提交）。
 只写业务坑，不写凭据、个人账号或本机绝对路径。
 
 只追加，不删除。每条带 id，供 skill 引用。

@@ -1,6 +1,6 @@
 # 贡献约定
 
-本仓库是**通用工具**，服务于多个项目。进入 LazyKing 仓库的内容必须与具体项目无关；业务项目的规则、脚本、个人配置与运行数据分开存放：共享项目资产随业务仓库 git，个人与运行数据只留本机。
+本仓库是**通用工具**，服务于多个项目。进入 LazyKing 仓库的内容必须与具体项目无关；业务项目的规则、脚本、个人配置与运行数据分开存放：共享测试资产放在可配置的外部资产包目录（`assets_dir/<项目key>/`，含 `pack.yaml`），兼容旧的业务仓库 `.data-tools/` 布局；个人与运行数据只留本机。
 
 ## 一、仓库边界
 
@@ -10,22 +10,23 @@
 | `skills/` 规则与模板 | 是 | — | 用 `<项目key>`、`<业务对象>` 等占位符 |
 | `tests/`、`docs/superpowers/` | 是 | — | 测试、设计与计划 |
 | 插件与市场清单 | 是 | — | `.claude-plugin/`、`.cursor-plugin/`、`.codex-plugin/` |
-| 业务仓库 `.data-tools/` 下非密共享资产 | 否 | 是 | `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程等非运行文件 |
-| 个人与运行数据 | 否 | 否 | `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`state.json`、`reports/`、浏览器运行产物、`~/.data-tools/` |
+| 项目共享测试资产包 `<assets_dir>/<项目key>/`（含 `pack.yaml`） | 否 | 否（独立于业务仓库；可打包分享） | `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程等非运行文件 |
+| 业务仓库 `.data-tools/`（旧布局兼容） | 否 | 可选 | 未配置外部资产包时的兜底共享目录；规则同样适用于其中所有文件 |
+| 个人与运行数据 | 否 | 否 | `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`state.json`、`reports/`、浏览器运行产物、`~/.data-tools/`；也不得进入共享资产包 |
 | `data-tools/` 工具副本、生成的技能入口 | 否 | 否 | 已废弃：工具全局装在本机一份，迁移工具会清理历史残留 |
 
 判断标准：
 
 - **LazyKing 仓库**：换一个项目，这份代码还能用，不需要改。
-- **业务仓库**：`.data-tools/` 下的非密共享资产随业务仓库 git 共享，团队 pull 即可使用；个人配置、密钥与运行数据只在本机，物理上位于 `~/.data-tools/`，不进任何 git。
+- **项目资产**：共享测试资产放在 `<assets_dir>/<项目key>/`（可通过 `scripts/project.py set-assets-dir` 配置），团队成员用 `project.py pack` / `import-pack` 分发；旧布局 `.data-tools/` 继续兼容。个人配置、密钥与运行数据只在本机 `~/.data-tools/`，不进任何 git，也不进资产包。
 
 ## 二、业务仓库集成的硬规则
 
-1. **共享资产只放团队事实与 `${KEY}` 占位符**：不得把密码、令牌、个人账号、个人标识或个人本机绝对路径写进 `.data-tools/` 下的共享文件。`report.yaml` 的 `git.repos` 写项目 key（如 `git.example.com/team/hexincloud`），不写本机路径；`git_hosts.yaml` 不再写 `repo_path`，缺省用当前仓库根。
-2. **`.data-tools/.gitignore` 作为防误提交保险**：忽略 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`。不得用 `git add -f` 绕过。
-3. **个人与运行数据不进任何 git**：`personal.yaml`、`.env`、`.token.json` 放在 `~/.data-tools/projects/<项目key>/`（或 `DATA_TOOLS_HOME` 指向的独立本地目录）；台账、报告、浏览器 profile 与诊断包放在该项目的 `workspaces/<工作副本id>/` 下。
+1. **共享资产只放团队事实与 `${KEY}` 占位符**：不得把密码、令牌、个人账号、个人标识或个人本机绝对路径写进资产包或旧 `.data-tools/` 下的共享文件。`pack.yaml` 的 `remotes` 只写仓库地址，不能带账号密码；`report.yaml` 的 `git.repos` 写项目 key（如 `git.example.com/team/hexincloud`），不写本机路径；`git_hosts.yaml` 不再写 `repo_path`，缺省用当前仓库根或项目注册表。
+2. **打包与防误提交**：对外分享一律用 `scripts/project.py pack`，它会跳过 `personal.yaml`、`.env`、`.token*.json`、`ledger.csv`、`state.json`、`*_state*.json`、`reports/`、`browser/{profiles,reports,artifacts,probes,state,traces,evidence}/`、`__pycache__`、`*.pyc`、`*.log`；`import-pack` 会拒绝含这些个人/运行文件的压缩包并校验 `pack.yaml`。旧布局的 `.data-tools/.gitignore` 仍作为防误提交保险，不得用 `git add -f` 绕过。
+3. **个人与运行数据不进任何 git，也不进资产包**：`personal.yaml`、`.env`、`.token.json` 放在 `~/.data-tools/projects/<项目key>/`（或 `DATA_TOOLS_HOME` 指向的独立本地目录）；台账、报告、浏览器 profile 与诊断包放在该项目的 `workspaces/<工作副本id>/` 下。
 4. **不把工具副本或技能入口放进业务仓库**：工具在本机全局安装一份（`setup.ps1` + `install.ps1 -Target all -Scope global`），技能入口写到各 AI 工具的用户目录。业务仓库不再有 `data-tools/`、`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/` 或 `AGENTS.md` 的 data-tools 块。
-5. **共享文件由 AI 按技能写入，用户通过 `git-workflow` 提交并推送**；工具不自动 `git add`/`commit`/`push`。
+5. **共享文件由 AI 按技能写入；旧布局由用户通过 `git-workflow` 提交并推送，外部资产包由维护人用 `project.py pack` 打包分发**；工具不自动 `git add`/`commit`/`push`。
 
 历史遗留提示：如果旧布局曾把 `data-tools/` 工具副本、生成的技能入口或旧的 `/.data-tools/` 忽略规则提交进业务仓库，迁移工具 `scripts/migrate_project.py` 会识别并提示；用 `git rm -r --cached -- <路径>` 移出版本库后提交，本地文件保留。不要用 `git add -f` 绕过。
 
@@ -33,26 +34,37 @@
 
 ## 三、团队文件怎么放
 
-**共享文件随业务仓库 git**，放在业务仓库根目录的 `.data-tools/`（项目资产目录）：
+**共享文件放项目资产包**（推荐）或旧布局业务仓库 `.data-tools/`：
+
+```text
+<assets_dir>/<项目key>/              # 由 ~/.data-tools/config.yaml 的 assets_dir 或 DATA_TOOLS_ASSETS_DIR 指定
+├── pack.yaml                         # 清单：version: 1、key、name、remotes
+├── adapter.yaml、pitfalls.md、report.yaml、git_hosts.yaml、jenkins.yaml
+├── personal.example.yaml、.env.example
+├── scripts/、templates/
+└── browser/                          # browser.yaml、flows/、controls.md、pitfalls.md
+```
+
+`pack.yaml` 的 `key` 可以是短 key（如 `hexincloud`、`legacy-erp`、`overseas-wms`），`remotes` 写对应的 git remote；同一 remote 只能在一个包中声明。`project.py show --json` 的 `assets_source` 为 `pack`（外部包）或 `repo`（旧布局兜底）。
 
 | 文件 | 说明 |
 | --- | --- |
-| `.data-tools/adapter.yaml` | 业务规则，`${VAR}` 占位。 |
-| `.data-tools/pitfalls.md` | 造数/接口坑库。 |
-| `.data-tools/report.yaml`、`git_hosts.yaml`、`jenkins.yaml` | 报告、代码托管与发版配置；只写团队事实与 `${KEY}` 占位符，不写个人值。 |
-| `.data-tools/personal.example.yaml` | 个人键清单（键名、说明、默认值来源），不写值。 |
-| `.data-tools/.env.example` | 密钥键名清单，不写值。 |
-| `.data-tools/scripts/` | `impl` 步骤代码，包括 `chain.py`、`hexin_client.py` 等复杂业务模块与认证脚本。 |
-| `.data-tools/templates/` | 报告模板 `*.md`。 |
-| `.data-tools/browser/` | `browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md` 等共享配置与流程。 |
+| `adapter.yaml` | 业务规则，`${VAR}` 占位。 |
+| `pitfalls.md` | 造数/接口坑库。 |
+| `report.yaml`、`git_hosts.yaml`、`jenkins.yaml` | 报告、代码托管与发版配置；只写团队事实与 `${KEY}` 占位符，不写个人值。 |
+| `personal.example.yaml` | 个人键清单（键名、说明、默认值来源），不写值。 |
+| `.env.example` | 密钥键名清单，不写值。 |
+| `scripts/` | `impl` 步骤代码，包括 `chain.py`、`hexin_client.py` 等复杂业务模块与认证脚本。 |
+| `templates/` | 报告模板 `*.md`。 |
+| `browser/` | `browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md` 等共享配置与流程。 |
 
-**个人值与密钥放本机私有目录**：`~/.data-tools/projects/<项目key>/`（项目 key 由 git remote 归一化得到，如 `github.com/owner/repo`；可用 `DATA_TOOLS_HOME` 指向独立本地目录，但不能指向或落在当前仓库的 `.data-tools/` 里）。同项目的所有 clone 共用这里的 `personal.yaml`、`.env`、`.token.json`。
+**个人值与密钥放本机私有目录**：`~/.data-tools/projects/<项目key>/`（项目 key 来自 `pack.yaml` 的短 key，旧布局由 git remote 归一化得到；可用 `DATA_TOOLS_HOME` 指向独立本地目录，但不能指向或落在共享资产目录 `.data-tools/` 或资产包里）。同项目的所有 clone 共用这里的 `personal.yaml`、`.env`、`.token.json`。
 
-划分规则：身份（`USER_TAG`）、个人账号（`JENKINS_USER`、`ZENTAO_ACCOUNT`）、作者列表（`GIT_AUTHORS`、`ZENTAO_AUTHORS`）、浏览器登录账号进 `<local>/personal.yaml`；服务器地址、项目/产品 ID、模块映射、分支规则、流程步骤、浏览器地址与流程留共享 `.data-tools/`；密码与令牌进 `<local>/.env`。不再有 `REPO_PATH`、`REPORT_REPOS` 这类本机路径键。
+划分规则：身份（`USER_TAG`）、个人账号（`JENKINS_USER`、`ZENTAO_ACCOUNT`）、作者列表（`GIT_AUTHORS`、`ZENTAO_AUTHORS`）、浏览器登录账号进 `<local>/personal.yaml`；服务器地址、项目/产品 ID、模块映射、分支规则、流程步骤、浏览器地址与流程留共享资产包/旧 `.data-tools/`；密码与令牌进 `<local>/.env`。不再有 `REPO_PATH`、`REPORT_REPOS` 这类本机路径键。
 
 **同项目多份 clone 的隔离**：运行数据放在 `~/.data-tools/projects/<项目key>/workspaces/<工作副本id>/`（默认 `<仓库目录名>-<哈希>`）。同项目的两份 clone 共用个人配置与密钥，台账、报告、浏览器登录态和运行产物各自独立，互不清理。可用 `DATA_TOOLS_WORKSPACE` 显式指定工作副本 id。
 
-业务脚本不要依赖旧工具（如 `hexin-data-gen`、`hexin-db-tools`）；需要的模块放到 `.data-tools/scripts/`，凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
+业务脚本不要依赖旧工具（如 `hexin-data-gen`、`hexin-db-tools`）；需要的模块放到共享资产的 `scripts/`，凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。脚本定位资产目录应使用 `project.py show --json` 给出的 `<assets>`，不要假设位于业务仓库下。
 
 **一律不进任何 git**
 
@@ -68,7 +80,7 @@
 - `*.log` 等日志。
 - 迁移产生的 `.migrated/` 备份也在本机 `workspaces/<工作副本id>/` 下，不提交。
 
-共享配置里只写变量名或 token 键名，值一律放各人的 `<local>/.env` 或 `<local>/personal.yaml`；`.data-tools/.gitignore` 只是兜底保险，不能替代码审阅。
+共享配置里只写变量名或 token 键名，值一律放各人的 `<local>/.env` 或 `<local>/personal.yaml`；旧布局的 `.data-tools/.gitignore` 只是兜底保险，不能替代码审阅；外部资产包以 `project.py pack` 的过滤与 `check_secrets.py`/`config.py check` 审阅为准。
 
 ## 四、版本与发布
 
@@ -99,4 +111,4 @@
 
 ## 六、历史遗留
 
-`hexin-db-tools/`、`hexin-data-gen/`、`hexin-e2e/` 是早期的 hexincloud 专用工具，目前仍在仓库中，是待整理的历史遗留，**不作为新代码的参考**。新增的业务相关内容应放到业务仓库的 `.data-tools/`（共享，提交进业务仓库 git）或 `~/.data-tools/projects/<项目key>/`（个人，不提交）中。
+`hexin-db-tools/`、`hexin-data-gen/`、`hexin-e2e/` 是早期的 hexincloud 专用工具，目前仍在仓库中，是待整理的历史遗留，**不作为新代码的参考**。新增的业务相关内容应放到项目资产包（共享，推荐）或旧布局业务仓库 `.data-tools/`，个人内容放 `~/.data-tools/projects/<项目key>/`（不提交）中。

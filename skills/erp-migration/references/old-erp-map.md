@@ -1,6 +1,6 @@
 # 旧 ERP 模块索引（模板）
 
-本文件是全局工具里的模板，不要在全局工具目录里填本项目数据：把本模板复制到当前业务仓库的 `<assets>/erp-migration/old-erp-map.md`（`<assets>` 即 `<仓库>/.data-tools/`，随业务仓库提交）后填写。文件还是模板时，先按下面各表填完再开始取证。
+本文件是全局工具里的模板，不要在全局工具目录里填本项目数据：把本模板复制到 `<assets>/erp-migration/old-erp-map.md`（`<assets>` 是 `project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`）后填写。文件还是模板时，先按下面各表填完再开始取证。
 
 动手前用 `ls modules/<模块>` 核一眼目录形态，本文件不是真相。
 

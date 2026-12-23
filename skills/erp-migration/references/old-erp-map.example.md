@@ -1,7 +1,7 @@
 # 旧 ERP 模块索引示例
 
 > 本文件是格式示例，不是任何项目的模块清单。不要从这里挑模块名，也不要把它当成本项目的事实。
-> 本项目自己的索引写到当前业务仓库的 `<assets>/erp-migration/old-erp-map.md`（`<assets>` 即 `<仓库>/.data-tools/`，随业务仓库提交），不要写进全局工具目录 `skills/erp-migration/references/`。
+> 本项目自己的索引写到 `<assets>/erp-migration/old-erp-map.md`（`<assets>` 是 `project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`），不要写进全局工具目录 `skills/erp-migration/references/`。
 
 ## 示例：旧 ERP（hexin）
 

@@ -1,8 +1,8 @@
 # 项目布局与路径解析
 
-全局安装的 LazyKing 工具、业务仓库里的共享项目资产、本机私有数据三者的目录约定，以及技能共用的「第 0 步：环境检查」细节。
+全局安装的 LazyKing 工具、项目共享测试资产包、本机私有数据三者的目录约定，以及技能共用的「第 0 步：环境检查」细节。
 
-**工具装在本机一份，不再复制进业务仓库；业务仓库 `<仓库>/.data-tools/` 的共享资产提交进业务仓库 git；个人配置、密钥、台账、报告与浏览器运行产物只在本机 `~/.data-tools/`，不进入任何 git。**
+**工具装在本机一份，不再复制进业务仓库；共享测试资产放在可配置的 `assets_dir/<key>/` 资产包（含 `pack.yaml`），可通过 `project.py pack` / `import-pack` 分发；旧布局 `<仓库>/.data-tools/` 仍兼容。个人配置、密钥、台账、报告与浏览器运行产物只在本机 `~/.data-tools/`，不进入任何 git 或资产包。**
 
 ## 目录布局
 
@@ -18,9 +18,9 @@
 ├── install.ps1                       # 写入各 AI 工具的用户级全局入口
 └── .venv/                            # 本机生成，不提交
 
-<业务仓库>/
-└── .data-tools/                      # 项目资产目录：团队共享，提交进业务仓库 git
-    ├── .gitignore                    # 保险：忽略误放的私密文件
+<assets_dir>/                           # 本机配置的测试资产根目录（config.yaml 的 assets_dir 或 DATA_TOOLS_ASSETS_DIR）
+└── <key>/                            # 项目共享测试资产包，例：hexincloud / legacy-erp / overseas-wms
+    ├── pack.yaml                     # 清单：version: 1、key、name、remotes（git remote 列表）
     ├── adapter.yaml                  # 业务规则，${VAR} 占位
     ├── pitfalls.md                   # 造数/接口坑库
     ├── report.yaml                   # 报告配置：团队事实 + 项目 key 列表
@@ -36,11 +36,16 @@
         ├── controls.md               # 控件操作记录（失败后累积，团队共享）
         └── pitfalls.md               # 浏览器坑库（团队共享）
 
+<业务仓库>/.data-tools/                 # 旧布局兼容：未找到对应外部资产包时兜底使用
+    ├── .gitignore                    # 保险：忽略误放的私密文件（仅旧布局）
+    └── ...                           # 同上共享资产结构
+
 ~/.data-tools/                        # 本机私有根，可用 DATA_TOOLS_HOME 覆盖
-├── config.yaml                       # 本机配置：tools_dir、data_tools 更新设置
+├── config.yaml                       # 本机配置：tools_dir、assets_dir、data_tools 更新设置
 ├── .update-check.json                # 更新检查缓存
 ├── repos.yaml                        # 本机仓库注册表：项目 key → 本机仓库根路径列表
-└── projects/<项目key>/                # 例：projects/git.example.com/team/hexincloud/
+├── backups/                          # 仅本机迁移备份（可选）
+└── projects/<项目key>/                # 例：projects/hexincloud/
     ├── personal.yaml                 # 个人非敏感值（同项目所有副本共用）
     ├── .env                          # 账号密码、令牌（同项目所有副本共用）
     ├── .token.json                   # 禅道等 token 缓存
@@ -59,39 +64,43 @@
 
 ## 项目身份与四个路径
 
-项目身份由当前 git 仓库的 remote 归一化得到（如 `github.com/owner/repo`），与磁盘位置无关。工作副本 id 默认是 `<仓库目录名>-<哈希>`，同一目录固定，同项目不同 clone 各用各的 workspace；`DATA_TOOLS_PROJECT_KEY`、`DATA_TOOLS_WORKSPACE` 可显式覆盖。
+项目身份由当前 git 仓库的 remote 与 `pack.yaml` 的 `remotes` 映射得到（支持短 key，如 `hexincloud`、`legacy-erp`、`overseas-wms`；没有 pack.yaml 时兼容归一化 key `github.com/owner/repo`），与磁盘位置无关。也可以直接在资产包目录内运行。工作副本 id 默认是 `<仓库目录名>-<哈希>`（无仓库时按资产包目录计算），同一目录固定，同项目不同 clone 各用各的 workspace；`DATA_TOOLS_PROJECT_KEY`、`DATA_TOOLS_WORKSPACE` 可显式覆盖。
+
+解析优先级：`--project <key>` > `DATA_TOOLS_PROJECT_KEY` > 当前目录/上级目录的 `pack.yaml` > git remote 匹配 `pack.yaml` 的 `remotes` > 旧布局 remote 归一化 key > 显式 key 对应配置资产包。共享资产优先使用 `<assets_dir>/<key>/`（含 `pack.yaml`），没有配置或没有对应包时兼容 `<仓库>/.data-tools/`。
 
 `scripts/project.py show --json` 打印解析结果，技能和排障都以它为准：
 
 ```json
 {
-  "key": "git.example.com/team/hexincloud",
-  "root": "D:/project/hexincloud",
-  "assets": "D:/project/hexincloud/.data-tools",
-  "local": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud",
-  "workspace": "C:/Users/liush/.data-tools/projects/git.example.com/team/hexincloud/workspaces/hexincloud-3f9a1c",
-  "assets_exists": true
+  "key": "hexincloud",
+  "root": "D:/project/hexin/hexincloud",
+  "assets": "D:/data-tools-assets/hexincloud",
+  "local": "C:/Users/liush/.data-tools/projects/hexincloud",
+  "workspace": "C:/Users/liush/.data-tools/projects/hexincloud/workspaces/hexincloud-a4eeaad9",
+  "assets_exists": true,
+  "assets_source": "pack",
+  "pack_manifest": "D:/data-tools-assets/hexincloud/pack.yaml"
 }
 ```
 
 | 概念 | 占位符 | 路径 | 用途 |
 |---|---|---|---|
-| 仓库根 | `<root>` | 当前 git checkout 根 | 业务仓库 |
-| 项目资产 | `<assets>` | `<root>/.data-tools/` | 共享规则、脚本、模板；提交进业务仓库 git |
+| 仓库根 | `<root>` | 当前 git checkout 根；无仓库时是资产包目录 | 业务仓库 / 资产包 |
+| 项目资产 | `<assets>` | `<assets_dir>/<key>/`（旧布局 `<root>/.data-tools/`） | 共享规则、脚本、模板；`assets_source` 为 `pack` 或 `repo` |
 | 项目私有 | `<local>` | `~/.data-tools/projects/<项目key>/` | 个人值、密钥、token；不进任何 git |
 | 工作副本 | `<workspace>` | `<local>/workspaces/<工作副本id>/` | 台账、报告、浏览器运行产物；不进任何 git |
 
-命令默认自动识别当前仓库的项目；需要覆盖时才传 `--project <key>`。不在 git 仓库、没有可用网络 remote 或 remote 不合法时按 `project.py` 的报错处理（补 remote 或显式传 `--project <key>`）。
+命令默认自动识别当前仓库或资产包的项目；需要覆盖时才传 `--project <key>`。不在 git 仓库、没有可用网络 remote、不在资产包内且没有配置 `assets_dir` 时按 `project.py` 的报错处理（补 remote、配置 assets_dir 或显式传 `--project <key>`）。
 
-`DATA_TOOLS_HOME` 只覆盖本机私有根 `~/.data-tools`，不再用于查找仓库内 `.data-tools/`。私有根不能指向当前仓库的 `.data-tools/` 共享资产目录；沙箱只允许写工作区时可指向仓库外或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`）。
+`DATA_TOOLS_HOME` 只覆盖本机私有根 `~/.data-tools`。私有根不能指向共享资产目录（旧布局 `.data-tools/` 或测试资产包）；沙箱只允许写工作区时可指向仓库外或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`）。
 
 ## 共享与私有的边界
 
-- 共享资产（`<assets>/`）：`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置、流程、`controls.md`、`pitfalls.md`。只放团队事实与 `${VAR}` 占位符，不写密码、令牌、个人账号或本机绝对路径；由 AI 按技能写入，用户通过 `git-workflow` 提交并推送。
-- 个人配置（`<local>/`）：`personal.yaml`（非敏感个人值）、`.env`（密钥）、`.token.json`（token 缓存）。同项目所有 clone 共用，只在本机，不提交进任何 git。
-- 运行产物（`<workspace>/`）：`ledger.csv`、`state.json`、`reports/`（含 `.collect/`、`.audience`、`.role`）、`browser/` 下的 profile、reports、artifacts、probes、traces、state。按工作副本隔离，同项目多个 clone 并行互不干扰，不提交进任何 git。
-- `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。
-- 复杂业务的 impl 模块（如登录客户端、链路封装）放 `<assets>/scripts/`，随业务仓库共享；不要写死旧工具路径。凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
+- 共享资产（`<assets>/`）：`pack.yaml`（外部资产包清单，旧布局可无）、`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置、流程、`controls.md`、`pitfalls.md`。只放团队事实与 `${VAR}` 占位符，不写密码、令牌、个人账号、个人标识或本机绝对路径；由 AI 按技能写入。外部资产包由维护人通过 `project.py pack` 打包分发（自动排除个人/运行文件）；旧布局由用户通过 `git-workflow` 提交并推送。
+- 个人配置（`<local>/`）：`personal.yaml`（非敏感个人值）、`.env`（密钥）、`.token.json`（token 缓存）。同项目所有 clone 共用，只在本机，不提交进任何 git 或资产包。
+- 运行产物（`<workspace>/`）：`ledger.csv`、`state.json`、`reports/`（含 `.collect/`、`.audience`、`.role`）、`browser/` 下的 profile、reports、artifacts、probes、traces、state。按工作副本隔离，同项目多个 clone 并行互不干扰，不提交进任何 git 或资产包。
+- 旧布局的 `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。外部资产包用 `project.py pack` 的过滤与 `import-pack` 的校验。
+- 复杂业务的 impl 模块（如登录客户端、链路封装）放 `<assets>/scripts/`；不要写死旧工具路径，也不假设资产目录在业务仓库内。凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
 
 ## 全局安装与技能入口
 
@@ -178,11 +187,11 @@ powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/bootstrap.ps1
 
 ## 浏览器测试的数据边界
 
-- 共享在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl；提交进业务仓库 git。
-- 本机运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`state/`；不提交进任何 git。
+- 共享在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl；外部资产包由维护人打包分发，旧布局提交进业务仓库 git。
+- 本机运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`state/`；不提交进任何 git 或资产包。
 - profile 默认路径 `<workspace>/browser/profiles/<env>`，同项目不同 clone 各自独立；`browser.yaml` 的 `defaults.profile` 可覆盖。
 - `browser.yaml` 只写团队地址和 `${VAR}`；新增键时按是否密钥更新 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`。
 
 ## adapter-bootstrap 的额外约定
 
-接入完成后，按变量是否密钥维护 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`；只写键名与说明，不写值。写好的共享文件按 `git-workflow` 提交进业务仓库；`personal.yaml`、`.env` 只留在 `<local>`，不提交。新增或改名变量时先更新对应 example，再让用户运行 `project-setup` 或填 `<local>/.env`。
+接入完成后，按变量是否密钥维护 `<assets>/.env.example` 或 `<assets>/personal.example.yaml`；只写键名与说明，不写值。写好的共享文件若在旧布局 `.data-tools/` 中按 `git-workflow` 提交进业务仓库；若在外部资产包中由维护人用 `project.py pack` 分发；`personal.yaml`、`.env` 只留在 `<local>`，不提交也不进包。新增或改名变量时先更新对应 example，再让用户运行 `project-setup` 或填 `<local>/.env`。

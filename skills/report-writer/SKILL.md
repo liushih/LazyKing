@@ -45,7 +45,7 @@ description: >-
 
 `<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：
 
-- `<assets>`：当前业务仓库根的 `.data-tools/`，共享资产：`report.yaml`、报告模板 `<assets>/templates/<类型>.md`；提交进业务仓库 git。
+- `<assets>`：当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`），放 `report.yaml`、报告模板 `<assets>/templates/<类型>.md`。
 - `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`。
 - `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`；报告产物、采集缓存 `.collect/` 以及 `.audience`、`.role` 都写 `<workspace>/reports/`。
 

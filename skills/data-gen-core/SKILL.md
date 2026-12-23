@@ -43,7 +43,7 @@ description: >-
 
 ## 路径
 
-`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前业务仓库根的 `.data-tools/`（共享资产，进业务仓库 git）；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`、`.token.json`，不进任何 git）；`<workspace>` 是 `<local>/workspaces/<workspace-id>/`（台账、报告、运行状态）。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包 `<assets_dir>/<key>/` 或旧布局 `<仓库>/.data-tools/`），`assets_source` 为 `pack` 或 `repo`；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`、`.token.json`，不进任何 git）；`<workspace>` 是 `<local>/workspaces/<workspace-id>/`（台账、报告、运行状态）。
 
 规则细节按需读取：`<TOOLS_DIR>/skills/_references/adapter-contract.md`（字段与步骤写法）、`runtime-contract.md`（占位符、重试、verify）。
 

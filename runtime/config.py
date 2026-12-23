@@ -51,6 +51,50 @@ def data_home() -> Path:
     return Path.home() / ".data-tools"
 
 
+def global_config_path() -> Path:
+    return data_home() / "config.yaml"
+
+
+def load_global_config() -> dict[str, Any]:
+    path = global_config_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_global_config(data: dict[str, Any]) -> Path:
+    path = global_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    return path
+
+
+def assets_root() -> Path | None:
+    """测试资产包根目录：DATA_TOOLS_ASSETS_DIR 优先于 ~/.data-tools/config.yaml 的 assets_dir。"""
+    env = os.getenv("DATA_TOOLS_ASSETS_DIR")
+    if env and env.strip():
+        return Path(env).expanduser().resolve()
+    raw = load_global_config().get("assets_dir")
+    if isinstance(raw, str) and raw.strip():
+        return Path(raw).expanduser().resolve()
+    return None
+
+
+def set_assets_dir(value: str | Path) -> Path:
+    path = Path(value).expanduser().resolve()
+    data = load_global_config()
+    data["assets_dir"] = str(path)
+    save_global_config(data)
+    return path
+
+
 def load_env(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if not path.exists():

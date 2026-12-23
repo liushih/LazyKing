@@ -1,5 +1,5 @@
 # 适配层模板（共享资产）
-# 复制到 <仓库>/.data-tools/adapter.yaml；个人值与密钥写 ~/.data-tools/projects/<项目key>/personal.yaml 与 .env。
+# 复制到项目的 <assets>/adapter.yaml（外部资产包或旧布局 <仓库>/.data-tools/）；个人值与密钥写 ~/.data-tools/projects/<项目key>/personal.yaml 与 .env。
 # 共享文件只写团队事实与 ${变量}：团队共用的地址直接写字面值；个人非敏感值写 ${变量} 并在 personal.yaml 填，
 # 密码令牌在 .env 填，不要写个人值、密钥或本机绝对路径。
 #

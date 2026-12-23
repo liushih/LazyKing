@@ -1,4 +1,4 @@
-"""项目身份与路径解析命令行入口。"""
+"""项目身份、路径解析与测试资产包管理命令行入口。"""
 
 from __future__ import annotations
 
@@ -12,25 +12,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from runtime.project import ProjectError, resolve_project  # noqa: E402
+from runtime import config  # noqa: E402
+from runtime.pack import PackError, import_pack, pack_assets  # noqa: E402
+from runtime.project import ProjectError, list_packs, resolve_project  # noqa: E402
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="查看当前项目身份与路径")
+    parser = argparse.ArgumentParser(description="查看项目身份、管理路径与测试资产包")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
     show = sub.add_parser("show", help="显示当前项目的 key 与路径")
     show.add_argument("--json", action="store_true")
     show.add_argument("--project", default=None)
+
+    set_dir = sub.add_parser("set-assets-dir", help="配置测试资产包根目录")
+    set_dir.add_argument("path")
+
+    list_cmd = sub.add_parser("list", help="列出已配置目录下的项目包")
+    list_cmd.add_argument("--json", action="store_true")
+    list_cmd.add_argument("--assets-dir", default=None)
+
+    pack = sub.add_parser("pack", help="把当前项目共享资产打包成 zip")
+    pack.add_argument("--project", default=None)
+    pack.add_argument("--output", default=None)
+
+    import_cmd = sub.add_parser("import-pack", help="导入别人分享的项目资产包")
+    import_cmd.add_argument("archive")
+    import_cmd.add_argument("--assets-dir", default=None)
+    import_cmd.add_argument("--replace", action="store_true")
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
+def _cmd_show(args: argparse.Namespace) -> int:
     try:
         project = resolve_project(args.project)
     except ProjectError as exc:
         print(f"[配置] {exc}")
         return 2
+    manifest = project.assets / "pack.yaml"
     if args.json:
         payload = {
             "key": project.key,
@@ -39,15 +58,99 @@ def main(argv: list[str] | None = None) -> int:
             "local": str(project.local),
             "workspace": str(project.workspace),
             "assets_exists": project.assets.is_dir(),
+            "assets_source": project.assets_source,
+            "pack_manifest": str(manifest) if manifest.is_file() else None,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(f"key: {project.key}")
         print(f"root: {project.root}")
-        print(f"assets: {project.assets}")
+        print(f"assets: {project.assets} ({project.assets_source})")
         print(f"local: {project.local}")
         print(f"workspace: {project.workspace}")
+        if manifest.is_file():
+            print(f"pack: {manifest}")
     return 0
+
+
+def _cmd_set_assets_dir(args: argparse.Namespace) -> int:
+    path = config.set_assets_dir(args.path)
+    path.mkdir(parents=True, exist_ok=True)
+    print(f"assets_dir: {path}")
+    return 0
+
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
+    if root is None:
+        print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或设置 DATA_TOOLS_ASSETS_DIR")
+        return 2
+    packs = list_packs(root)
+    home = config.data_home().resolve()
+    if args.json:
+        payload = []
+        for item in packs:
+            local = home.joinpath("projects", *item["key"].split("/"))
+            payload.append(
+                {
+                    "key": item["key"],
+                    "name": item["name"],
+                    "path": item["path"],
+                    "remotes": item["remotes"],
+                    "local": str(local),
+                    "local_exists": local.is_dir(),
+                }
+            )
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif not packs:
+        print(f"未找到项目包：{root}（每个项目目录需包含 pack.yaml）")
+    else:
+        for item in packs:
+            remotes = "、".join(item["remotes"]) if item["remotes"] else "未声明"
+            print(f"{item['key']}  {item['name']}")
+            print(f"  path: {item['path']}")
+            print(f"  remotes: {remotes}")
+    return 0
+
+
+def _cmd_pack(args: argparse.Namespace) -> int:
+    try:
+        project = resolve_project(args.project)
+        output = Path(args.output) if args.output else Path.cwd() / (
+            project.key.replace("/", "-") + "-test-assets.zip"
+        )
+        result = pack_assets(project.assets, output)
+    except (ProjectError, PackError) as exc:
+        print(f"[错误] {exc}")
+        return 2
+    print(f"已打包：{result['output']}（{result['files']} 个文件，跳过 {result['skipped']} 个个人/运行文件）")
+    return 0
+
+
+def _cmd_import_pack(args: argparse.Namespace) -> int:
+    root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
+    if root is None:
+        print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或加 --assets-dir <目录>")
+        return 2
+    try:
+        dest = import_pack(Path(args.archive), root, replace=args.replace)
+    except PackError as exc:
+        print(f"[错误] {exc}")
+        return 2
+    print(f"已导入：{dest}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    handlers = {
+        "show": _cmd_show,
+        "set-assets-dir": _cmd_set_assets_dir,
+        "list": _cmd_list,
+        "pack": _cmd_pack,
+        "import-pack": _cmd_import_pack,
+    }
+    return handlers[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@
 
 项目身份由当前 git 仓库的 remote 与 `pack.yaml` 的 `remotes` 映射得到（支持短 key，如 `hexincloud`、`legacy-erp`、`overseas-wms`；没有 pack.yaml 时兼容归一化 key `github.com/owner/repo`），与磁盘位置无关。也可以直接在资产包目录内运行。工作副本 id 默认是 `<仓库目录名>-<哈希>`（无仓库时按资产包目录计算），同一目录固定，同项目不同 clone 各用各的 workspace；`DATA_TOOLS_PROJECT_KEY`、`DATA_TOOLS_WORKSPACE` 可显式覆盖。
 
-解析优先级：`--project <key>` > `DATA_TOOLS_PROJECT_KEY` > 当前目录/上级目录的 `pack.yaml` > git remote 匹配 `pack.yaml` 的 `remotes` > 旧布局 remote 归一化 key > 显式 key 对应配置资产包。共享资产优先使用 `<assets_dir>/<key>/`（含 `pack.yaml`），没有配置或没有对应包时兼容 `<仓库>/.data-tools/`。
+解析优先级：`--project <key>` > `DATA_TOOLS_PROJECT_KEY`。未显式指定时，在 git 仓库内优先用 git remote 匹配 `pack.yaml` 的 `remotes`，再回退旧布局 remote 归一化 key；不在 git 仓库，或当前就在配置的 `<assets_dir>/<key>/` 项目包内时才直接采用当前/上级目录的 `pack.yaml`。显式 key 对应 `<assets_dir>/<key>/`。共享资产优先使用 `<assets_dir>/<key>/`（含 `pack.yaml`），没有配置或没有对应包时兼容 `<仓库>/.data-tools/`。
 
 `scripts/project.py show --json` 打印解析结果，技能和排障都以它为准：
 

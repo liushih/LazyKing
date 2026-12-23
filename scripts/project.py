@@ -46,8 +46,11 @@ def _build_parser() -> argparse.ArgumentParser:
 def _cmd_show(args: argparse.Namespace) -> int:
     try:
         project = resolve_project(args.project)
-    except ProjectError as exc:
+    except config.ConfigError as exc:
         print(f"[配置] {exc}")
+        return 2
+    except OSError as exc:
+        print(f"[错误] {exc}")
         return 2
     manifest = project.assets / "pack.yaml"
     if args.json:
@@ -74,22 +77,39 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 
 def _cmd_set_assets_dir(args: argparse.Namespace) -> int:
-    path = config.set_assets_dir(args.path)
-    path.mkdir(parents=True, exist_ok=True)
+    try:
+        path = config.set_assets_dir(args.path)
+        path.mkdir(parents=True, exist_ok=True)
+    except config.ConfigError as exc:
+        print(f"[配置] {exc}")
+        return 2
+    except OSError as exc:
+        print(f"[错误] {exc}")
+        return 2
     print(f"assets_dir: {path}")
     return 0
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
-    root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
-    if root is None:
-        print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或设置 DATA_TOOLS_ASSETS_DIR")
+    try:
+        root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
+        if root is None:
+            print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或设置 DATA_TOOLS_ASSETS_DIR")
+            return 2
+        packs = list_packs(root)
+        home = config.data_home().resolve()
+    except config.ConfigError as exc:
+        print(f"[配置] {exc}")
         return 2
-    packs = list_packs(root)
-    home = config.data_home().resolve()
+    except OSError as exc:
+        print(f"[错误] {exc}")
+        return 2
     if args.json:
         payload = []
         for item in packs:
+            if item.get("error") is not None:
+                payload.append({"path": item["path"], "error": item["error"]})
+                continue
             local = home.joinpath("projects", *item["key"].split("/"))
             payload.append(
                 {
@@ -106,6 +126,10 @@ def _cmd_list(args: argparse.Namespace) -> int:
         print(f"未找到项目包：{root}（每个项目目录需包含 pack.yaml）")
     else:
         for item in packs:
+            if item.get("error") is not None:
+                print(f"[无效] {item['path']}")
+                print(f"  原因: {item['error']}")
+                continue
             remotes = "、".join(item["remotes"]) if item["remotes"] else "未声明"
             print(f"{item['key']}  {item['name']}")
             print(f"  path: {item['path']}")
@@ -120,7 +144,7 @@ def _cmd_pack(args: argparse.Namespace) -> int:
             project.key.replace("/", "-") + "-test-assets.zip"
         )
         result = pack_assets(project.assets, output)
-    except (ProjectError, PackError) as exc:
+    except (config.ConfigError, PackError, OSError) as exc:
         print(f"[错误] {exc}")
         return 2
     print(f"已打包：{result['output']}（{result['files']} 个文件，跳过 {result['skipped']} 个个人/运行文件）")
@@ -128,13 +152,20 @@ def _cmd_pack(args: argparse.Namespace) -> int:
 
 
 def _cmd_import_pack(args: argparse.Namespace) -> int:
-    root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
+    try:
+        root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
+    except config.ConfigError as exc:
+        print(f"[配置] {exc}")
+        return 2
+    except OSError as exc:
+        print(f"[错误] {exc}")
+        return 2
     if root is None:
         print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或加 --assets-dir <目录>")
         return 2
     try:
         dest = import_pack(Path(args.archive), root, replace=args.replace)
-    except PackError as exc:
+    except (PackError, OSError) as exc:
         print(f"[错误] {exc}")
         return 2
     print(f"已导入：{dest}")

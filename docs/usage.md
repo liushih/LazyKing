@@ -383,7 +383,7 @@ DEV_MONGO_URI
 | `git@github.com:Foo/Bar.git` | `github.com/foo/bar` |
 | `ssh://git@git.example.com:2222/team/hexincloud.git` | `git.example.com/team/hexincloud` |
 
-优先级：`--project <key>` > 环境变量 `DATA_TOOLS_PROJECT_KEY` > 当前目录所在的项目包（`pack.yaml`） > git remote 匹配 `pack.yaml` 的 `remotes` > 旧布局的 remote 归一化 key。自动识别优先用 `origin`，没有 `origin` 时只有一个 remote 就用它；多个 remote 且没有 `origin`、不在 git 仓库/项目包、remote 是本地路径或 `file://`、remote 地址不合法时都会报错并提示补网络 remote、指定项目或配置资产包。显式值支持短 key（如 `hexincloud`、`legacy-erp`、`overseas-wms`），对应 `<assets_dir>/<key>/`；没有配置 `assets_dir` 时仍回退当前仓库根的 `.data-tools/`。
+优先级：`--project <key>` > 环境变量 `DATA_TOOLS_PROJECT_KEY`。未显式指定时，在 git 仓库内优先用 git remote 匹配 `pack.yaml` 的 `remotes`，再回退旧布局的 remote 归一化 key；不在 git 仓库，或当前就在配置的 `<assets_dir>/<key>/` 项目包内时才直接采用所在目录/上级目录的 `pack.yaml`。自动识别优先用 `origin`，没有 `origin` 时只有一个 remote 就用它；多个 remote 且没有 `origin`、不在 git 仓库/项目包、remote 是本地路径或 `file://`、remote 地址不合法时都会报错并提示补网络 remote、指定项目或配置资产包。显式值支持短 key（如 `hexincloud`、`legacy-erp`、`overseas-wms`），对应 `<assets_dir>/<key>/`；没有配置 `assets_dir` 时仍回退当前仓库根的 `.data-tools/`。
 
 配置项目包根目录：
 
@@ -391,7 +391,7 @@ DEV_MONGO_URI
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" set-assets-dir D:\data-tools-assets
 ```
 
-等价于写入 `~/.data-tools/config.yaml` 的 `assets_dir`，也可用环境变量 `DATA_TOOLS_ASSETS_DIR` 覆盖。`project.py list --json` 列出已发现的 `<assets_dir>/<key>/pack.yaml` 及本机 `<local>` 是否已存在。
+等价于写入 `~/.data-tools/config.yaml` 的 `assets_dir`，也可用环境变量 `DATA_TOOLS_ASSETS_DIR` 覆盖。`project.py list --json` 列出已发现的 `<assets_dir>/<key>/pack.yaml` 及本机 `<local>` 是否已存在；清单无效的目录会标记为错误，自动匹配时也会提示具体原因。
 
 工作副本 id 默认是 `<仓库目录名>-<哈希>`：取仓库根目录名（非法字符替换为 `_`）加上解析后的仓库绝对路径 SHA-1 前 8 位。同一目录固定，同项目不同 clone 得到不同 id；`DATA_TOOLS_WORKSPACE` 可显式覆盖（必须是单段目录名）。
 

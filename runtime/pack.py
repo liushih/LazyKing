@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 from .project import PACK_FILE, ProjectError, load_pack_manifest
@@ -21,6 +22,9 @@ _BROWSER_RUNTIME_DIRS = {
     "evidence",
 }
 _STATE_NAME = re.compile(r"(?:^|_)state(?:_[^/]*)?\.json$", re.IGNORECASE)
+_MAX_IMPORT_ENTRIES = 5000
+_MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024
+_MAX_IMPORT_TOTAL_BYTES = 200 * 1024 * 1024
 
 
 class PackError(Exception):
@@ -73,20 +77,22 @@ def pack_assets(assets: Path, output: Path) -> dict:
     output = Path(output).expanduser().resolve()
     if output.exists() and output.is_dir():
         raise PackError(f"输出路径是目录，请指定 zip 文件：{output}")
-    output.parent.mkdir(parents=True, exist_ok=True)
-
-    members: list[tuple[str, Path]] = []
-    skipped = 0
-    for path in sorted(assets.rglob("*"), key=lambda item: item.as_posix()):
-        if not path.is_file() or path.is_symlink():
-            continue
-        if path.resolve() == output:
-            continue
-        rel = PurePosixPath(path.relative_to(assets).as_posix())
-        if not is_shared_pack_path(rel):
-            skipped += 1
-            continue
-        members.append((rel.as_posix(), path))
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        members: list[tuple[str, Path]] = []
+        skipped = 0
+        for path in sorted(assets.rglob("*"), key=lambda item: item.as_posix()):
+            if not path.is_file() or path.is_symlink():
+                continue
+            if path.resolve() == output:
+                continue
+            rel = PurePosixPath(path.relative_to(assets).as_posix())
+            if not is_shared_pack_path(rel):
+                skipped += 1
+                continue
+            members.append((rel.as_posix(), path))
+    except OSError as exc:
+        raise PackError(f"打包失败：{exc}") from exc
 
     fd = None
     tmp_path: Path | None = None
@@ -139,16 +145,30 @@ def import_pack(archive: Path, assets_root: Path, *, replace: bool = False) -> P
     if not archive.is_file():
         raise PackError(f"找不到资产包压缩文件：{archive}")
     assets_root = Path(assets_root).expanduser().resolve()
-    assets_root.mkdir(parents=True, exist_ok=True)
-    temp_dir = Path(tempfile.mkdtemp(prefix=".pack-import-", dir=str(assets_root)))
+    temp_dir: Path | None = None
     moved = False
     try:
+        assets_root.mkdir(parents=True, exist_ok=True)
+        temp_dir = Path(tempfile.mkdtemp(prefix=".pack-import-", dir=str(assets_root)))
         with zipfile.ZipFile(archive, "r") as zf:
+            infos = zf.infolist()
+            if len(infos) > _MAX_IMPORT_ENTRIES:
+                raise PackError(
+                    f"压缩包文件数量超过导入限制（{len(infos)} > {_MAX_IMPORT_ENTRIES}）"
+                )
             entries: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
-            for info in zf.infolist():
+            declared_total = 0
+            for info in infos:
                 rel = _safe_member_path(info.filename)
                 if info.is_dir():
                     continue
+                if info.flag_bits & 0x1:
+                    raise PackError(f"压缩包包含加密文件，无法导入：{info.filename}")
+                if info.file_size > _MAX_IMPORT_FILE_BYTES:
+                    raise PackError(f"压缩包文件过大，超过导入限制：{info.filename}")
+                declared_total += info.file_size
+                if declared_total > _MAX_IMPORT_TOTAL_BYTES:
+                    raise PackError("压缩包解压后总大小超过导入限制")
                 entries.append((info, rel))
             if not entries:
                 raise PackError(f"压缩包为空，缺少 {PACK_FILE}")
@@ -183,11 +203,36 @@ def import_pack(archive: Path, assets_root: Path, *, replace: bool = False) -> P
                 files.append((info, stripped))
             if not any(rel.as_posix() == PACK_FILE for _, rel in files):
                 raise PackError(f"压缩包缺少 {PACK_FILE}")
+            seen: set[PurePosixPath] = set()
+            for _, rel in files:
+                if rel in seen:
+                    raise PackError(f"压缩包包含重复路径：{rel.as_posix()}")
+                seen.add(rel)
+            for rel in seen:
+                for parent in rel.parents:
+                    if parent in seen:
+                        raise PackError(
+                            f"压缩包路径冲突：{parent.as_posix()} 既是文件又是目录"
+                        )
+            extracted_total = 0
             for info, rel in files:
                 target = temp_dir.joinpath(*rel.parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
+                file_bytes = 0
                 with zf.open(info, "r") as source, target.open("wb") as output:
-                    shutil.copyfileobj(source, output)
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        file_bytes += len(chunk)
+                        if file_bytes > _MAX_IMPORT_FILE_BYTES:
+                            raise PackError(
+                                f"压缩包文件过大，超过导入限制：{rel.as_posix()}"
+                            )
+                        extracted_total += len(chunk)
+                        if extracted_total > _MAX_IMPORT_TOTAL_BYTES:
+                            raise PackError("压缩包解压后总大小超过导入限制")
+                        output.write(chunk)
         try:
             manifest = load_pack_manifest(temp_dir)
         except ProjectError as exc:
@@ -207,8 +252,12 @@ def import_pack(archive: Path, assets_root: Path, *, replace: bool = False) -> P
         shutil.move(str(temp_dir), str(dest))
         moved = True
         return dest
+    except PackError:
+        raise
     except zipfile.BadZipFile as exc:
         raise PackError(f"不是合法的 zip 压缩包：{archive}") from exc
+    except (OSError, RuntimeError, zlib.error) as exc:
+        raise PackError(f"导入资产包失败：{exc}") from exc
     finally:
-        if not moved and temp_dir.exists():
+        if temp_dir is not None and not moved and temp_dir.exists():
             shutil.rmtree(temp_dir, ignore_errors=True)

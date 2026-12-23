@@ -250,47 +250,79 @@ def find_pack_dir(cwd: Path | None = None) -> Path | None:
     return None
 
 
-def _pack_dirs(root: Path | None = None) -> list[Path]:
+def _trusted_pack_dir(pack_dir: Path | None, repo_root: Path | None) -> Path | None:
+    if pack_dir is None:
+        return None
+    if repo_root is None:
+        return pack_dir
+    assets_root = config.assets_root()
+    if assets_root is None:
+        return None
+    try:
+        pack_resolved = pack_dir.resolve()
+        assets_resolved = assets_root.resolve()
+    except OSError:
+        return None
+    if pack_resolved == repo_root or pack_resolved in repo_root.parents:
+        return None
+    if assets_resolved in pack_resolved.parents:
+        return pack_resolved
+    return None
+
+
+def _scan_packs(
+    root: Path | None = None,
+) -> tuple[list[tuple[Path, dict]], list[tuple[Path, ProjectError]]]:
     base = Path(root) if root is not None else config.assets_root()
     if base is None or not base.is_dir():
-        return []
-    found: list[Path] = []
+        return [], []
+    valid: list[tuple[Path, dict]] = []
+    invalid: list[tuple[Path, ProjectError]] = []
     for manifest in base.rglob(PACK_FILE):
         if not manifest.is_file():
             continue
         pack_dir = manifest.parent
         try:
-            load_pack_manifest(pack_dir)
-        except ProjectError:
+            loaded = load_pack_manifest(pack_dir)
+        except ProjectError as exc:
+            invalid.append((pack_dir, exc))
             continue
-        found.append(pack_dir)
-    return sorted(found, key=str)
+        valid.append((pack_dir, loaded))
+    valid.sort(key=lambda item: str(item[0]))
+    invalid.sort(key=lambda item: str(item[0]))
+    return valid, invalid
 
 
 def list_packs(root: Path | None = None) -> list[dict]:
-    base = Path(root) if root is not None else config.assets_root()
-    if base is None or not base.is_dir():
-        return []
-    items: list[dict] = []
-    for pack_dir in _pack_dirs(base):
-        try:
-            manifest = load_pack_manifest(pack_dir)
-        except ProjectError:
-            continue
-        items.append({**manifest, "path": str(pack_dir)})
-    return sorted(items, key=lambda item: item["key"])
+    valid, invalid = _scan_packs(root)
+    items: list[dict] = [{**manifest, "path": str(pack_dir)} for pack_dir, manifest in valid]
+    for pack_dir, exc in invalid:
+        items.append(
+            {
+                "key": None,
+                "name": "",
+                "remotes": [],
+                "path": str(pack_dir),
+                "error": str(exc),
+            }
+        )
+    return sorted(
+        items,
+        key=lambda item: (item["key"] is None, str(item["key"] or item["path"])),
+    )
 
 
 def find_pack_by_remote(remote_key: str) -> tuple[Path, dict] | None:
-    matches: list[tuple[Path, dict]] = []
-    for pack_dir in _pack_dirs():
-        try:
-            manifest = load_pack_manifest(pack_dir)
-        except ProjectError:
-            continue
-        if remote_key in manifest["remote_keys"] or remote_key == manifest["key"]:
-            matches.append((pack_dir, manifest))
+    valid, invalid = _scan_packs()
+    matches = [
+        (pack_dir, manifest)
+        for pack_dir, manifest in valid
+        if remote_key in manifest["remote_keys"] or remote_key == manifest["key"]
+    ]
     if not matches:
+        if invalid:
+            details = "；".join(f"{pack_dir}：{exc}" for pack_dir, exc in invalid)
+            raise ProjectError(f"测试资产包清单无效，无法匹配 remote（{remote_key}）：{details}")
         return None
     if len(matches) > 1:
         keys = "、".join(manifest["key"] for _, manifest in matches)
@@ -305,6 +337,7 @@ def _assets_for(key: str, repo_root: Path | None) -> tuple[Path, str]:
     if assets_root is not None:
         candidate = assets_root.joinpath(*key.split("/"))
         if (candidate / PACK_FILE).is_file():
+            load_pack_manifest(candidate)
             return candidate, "pack"
         if repo_root is not None and (repo_root / ".data-tools").is_dir():
             return repo_root / ".data-tools", "repo"
@@ -364,7 +397,7 @@ def _resolve_project(explicit: str | None, cwd: Path | None, *, register: bool) 
         repo_root = _git_root(where)
     except ProjectError:
         repo_root = None
-    pack_dir = find_pack_dir(where)
+    pack_dir = _trusted_pack_dir(find_pack_dir(where), repo_root)
 
     if override:
         key = validate_key(override)

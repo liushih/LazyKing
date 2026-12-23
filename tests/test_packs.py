@@ -297,3 +297,210 @@ def test_import_pack_accepts_manually_zipped_project_folder(tmp_path):
         zf.writestr("other/file.txt", "x")
     with pytest.raises(PackError, match="只包含一个项目包目录"):
         import_pack(extra, tmp_path / "target2")
+
+
+def test_set_assets_dir_refuses_to_overwrite_malformed_global_config(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    config_path = home / "config.yaml"
+    original = "tools_dir: D:/tools\ndata_tools:\n  check_interval_hours: 24\nbroken: [oops\n"
+    config_path.write_text(original, encoding="utf-8")
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+
+    with pytest.raises(config.ConfigError, match="config.yaml"):
+        config.assets_root()
+    with pytest.raises(config.ConfigError, match="config.yaml"):
+        config.set_assets_dir(tmp_path / "assets")
+    assert config_path.read_text(encoding="utf-8") == original
+
+
+def test_cli_set_assets_dir_reports_malformed_config_without_overwrite(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+
+    home = tmp_path / "home"
+    home.mkdir()
+    config_path = home / "config.yaml"
+    original = "tools_dir: D:/tools\nbroken: [oops\n"
+    config_path.write_text(original, encoding="utf-8")
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+
+    assert project_cli.main(["set-assets-dir", str(tmp_path / "assets")]) == 2
+    out = capsys.readouterr().out
+    assert "[配置]" in out and "config.yaml" in out
+    assert config_path.read_text(encoding="utf-8") == original
+
+
+def test_cli_reports_filesystem_error_from_set_assets_dir(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+
+    home_file = tmp_path / "home-file"
+    home_file.write_text("not a directory", encoding="utf-8")
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home_file))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+
+    assert project_cli.main(["set-assets-dir", str(tmp_path / "assets")]) == 2
+    assert "[错误]" in capsys.readouterr().out
+
+
+def test_import_pack_rejects_oversized_files_and_archives(tmp_path, monkeypatch):
+    import runtime.pack as pack_module
+
+    archive = tmp_path / "big.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("pack.yaml", "version: 1\nkey: demo\n")
+        zf.writestr("big.txt", "x" * 128)
+
+    monkeypatch.setattr(pack_module, "_MAX_IMPORT_FILE_BYTES", 64)
+    with pytest.raises(PackError, match="大小|过大|限制"):
+        import_pack(archive, tmp_path / "target1")
+
+    monkeypatch.setattr(pack_module, "_MAX_IMPORT_FILE_BYTES", 1024)
+    monkeypatch.setattr(pack_module, "_MAX_IMPORT_TOTAL_BYTES", 128)
+    with pytest.raises(PackError, match="大小|过大|限制"):
+        import_pack(archive, tmp_path / "target2")
+
+
+def test_import_pack_rejects_too_many_entries(tmp_path, monkeypatch):
+    import runtime.pack as pack_module
+
+    archive = tmp_path / "many.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("pack.yaml", "version: 1\nkey: demo\n")
+        for index in range(4):
+            zf.writestr(f"file{index}.txt", "x")
+    monkeypatch.setattr(pack_module, "_MAX_IMPORT_ENTRIES", 3)
+
+    with pytest.raises(PackError, match="数量|过多|限制"):
+        import_pack(archive, tmp_path / "target")
+
+
+def test_import_pack_rejects_conflicting_and_duplicate_entries(tmp_path):
+    conflict = tmp_path / "conflict.zip"
+    with zipfile.ZipFile(conflict, "w") as zf:
+        zf.writestr("demo/pack.yaml", "version: 1\nkey: demo\n")
+        zf.writestr("demo/a", "file")
+        zf.writestr("demo/a/b", "nested")
+    with pytest.raises(PackError, match="路径冲突"):
+        import_pack(conflict, tmp_path / "target1")
+
+    duplicate = tmp_path / "duplicate.zip"
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        with zipfile.ZipFile(duplicate, "w") as zf:
+            zf.writestr("pack.yaml", "version: 1\nkey: demo\n")
+            zf.writestr("adapter.yaml", "first")
+            zf.writestr("adapter.yaml", "second")
+    with pytest.raises(PackError, match="重复路径"):
+        import_pack(duplicate, tmp_path / "target2")
+
+
+def test_import_pack_wraps_filesystem_errors(tmp_path, monkeypatch):
+    import runtime.pack as pack_module
+
+    source = _write_pack(tmp_path / "source", "demo", ["https://host/demo.git"])
+    archive = tmp_path / "demo.zip"
+    pack_assets(source, archive)
+
+    def failing_move(*args, **kwargs):
+        raise OSError("磁盘已满")
+
+    monkeypatch.setattr(pack_module.shutil, "move", failing_move)
+    with pytest.raises(PackError, match="磁盘已满"):
+        import_pack(archive, tmp_path / "target")
+    assert not (tmp_path / "target" / "demo").exists()
+
+
+def test_cli_import_pack_reports_filesystem_errors(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+    import runtime.pack as pack_module
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    assets_root = tmp_path / "assets"
+    config.set_assets_dir(assets_root)
+
+    source = _write_pack(tmp_path / "source", "demo", ["https://host/demo.git"])
+    archive = tmp_path / "demo.zip"
+    pack_assets(source, archive)
+
+    def failing_move(*args, **kwargs):
+        raise OSError("磁盘已满")
+
+    monkeypatch.setattr(pack_module.shutil, "move", failing_move)
+    assert project_cli.main(["import-pack", str(archive)]) == 2
+    out = capsys.readouterr().out
+    assert "[错误]" in out and "磁盘已满" in out
+
+
+def test_git_repo_remote_wins_over_pack_yaml_in_repo_or_parent(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    assets_root = tmp_path / "assets"
+    external = _write_pack(
+        assets_root, "hexincloud", ["http://git.example.com/hexincloud/hexincloud.git"]
+    )
+    config.set_assets_dir(assets_root)
+    repo = make_repo("main", "http://git.example.com/hexincloud/hexincloud.git")
+    (repo / "pack.yaml").write_text(
+        yaml.safe_dump({"version": 1, "key": "stray", "name": "stray"}, allow_unicode=True),
+        encoding="utf-8",
+    )
+    nested = repo / "sub"
+    nested.mkdir()
+
+    for cwd in (repo, nested):
+        project = resolve_project(cwd=cwd)
+        assert project.key == "hexincloud"
+        assert project.assets == external.resolve()
+        assert project.assets_source == "pack"
+        assert project.root == repo.resolve()
+
+
+def test_invalid_pack_manifest_is_listed_and_not_silently_ignored(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    assets_root = tmp_path / "assets"
+    config.set_assets_dir(assets_root)
+    broken = assets_root / "broken"
+    broken.mkdir(parents=True)
+    (broken / "pack.yaml").write_text("version: 99\nkey: broken\n", encoding="utf-8")
+
+    items = list_packs()
+    assert len(items) == 1
+    assert items[0]["path"] == str(broken.resolve())
+    assert "版本" in items[0]["error"]
+
+    repo = make_repo("other", "https://host/other.git")
+    with pytest.raises(ProjectError, match="清单无效|无效"):
+        resolve_project(cwd=repo)
+
+
+def test_cli_list_marks_invalid_pack(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    assets_root = tmp_path / "assets"
+    config.set_assets_dir(assets_root)
+    broken = assets_root / "broken"
+    broken.mkdir(parents=True)
+    (broken / "pack.yaml").write_text("version: 99\nkey: broken\n", encoding="utf-8")
+
+    assert project_cli.main(["list"]) == 0
+    out = capsys.readouterr().out
+    assert "[无效]" in out and "版本" in out
+
+    assert project_cli.main(["list", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload[0]["path"] == str(broken.resolve())
+    assert "版本" in payload[0]["error"]

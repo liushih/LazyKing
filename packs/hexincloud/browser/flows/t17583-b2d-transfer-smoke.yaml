@@ -1,0 +1,29 @@
+version: 1
+flow: t17583-b2d-transfer-smoke
+description: T-17583 回归：B2D 核单装箱/已封箱页签与调拨出库列表不受影响
+env: dev
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到核单装箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    expect_visible: {role: button, name: 开始装箱, exact: true}
+
+  - name: 切到已封箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('已封箱')"}
+    wait_response: {url_contains: outboundStatus=SEALED}
+    expect_visible: {testid: b2d-sealed-to-wait-send}
+
+  - name: 打开调拨出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundTransfer
+    wait_url: {contains: /wms/outbound/outboundTransfer}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到调拨核单装箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    expect_visible: {role: button, name: 开始装箱, exact: true}

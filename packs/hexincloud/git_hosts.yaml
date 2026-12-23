@@ -1,0 +1,16 @@
+user_tag: ${USER_TAG}
+host:
+  kind: gitlab
+  base_url: http://git.hexincorp.cn:36359
+  project_path: hexincloud/hexincloud
+  token_key: GITLAB_TOKEN_HEXINCLOUD
+branches:
+  dev: dev
+  test: test
+  uat: uat
+  prod: prod
+rules:
+  default_branch_target: test
+  forbid_commit_paths:
+  - pom.xml
+  - vite.config.ts

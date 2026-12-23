@@ -1,0 +1,37 @@
+version: 1
+flow: demo-lack-resume-qc
+description: 演示缺货恢复正常后旧质检单关联已解除、可再次通知质检（WOS26112501028）
+env: test
+vars:
+  out_no: {default: WOS26112501028, description: 出库单号}
+  old_qc: {default: QA261125001009, description: 上一轮质检单号}
+  new_qc: {default: QA261125001015, description: 本轮新质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 列表中已有本轮新建的质检单
+    use_row: {text: "${new_qc}"}
+    as: new_qc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 新质检单状态为待分配
+    expect_text: {locator: {css: "table >> nth=0"}, contains: 待分配}
+
+  - name: 打开新质检单详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${new_qc}
+    wait_visible: {text: 单据信息}
+    timeout: 60000
+
+  - name: 详情页显示这是第二次质检
+    expect_text: {locator: {css: "body"}, contains: "${new_qc}"}
+
+  - name: 返回包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+
+  - name: 演示结束
+    impl: scripts/ui_probe.py:dump_named

@@ -1,0 +1,17 @@
+version: 1
+flow: requisition-create-start
+description: 打开新增领用申请并选择部门领用
+env: dev
+steps:
+  - name: 打开新增申请
+    goto: ${BASE_URL}/requisitionChild/form
+    wait_url: {contains: /requisitionChild/form}
+    wait_visible: {text: 领用类型, exact: true}
+
+  - name: 打开领用类型
+    click: {css: ".requisition-form-grid .el-select"}
+    wait_visible: {role: option, name: 部门领用, exact: true}
+
+  - name: 选择部门领用
+    click: {role: option, name: 部门领用, exact: true}
+    wait_visible: {text: 是否研发, exact: true}

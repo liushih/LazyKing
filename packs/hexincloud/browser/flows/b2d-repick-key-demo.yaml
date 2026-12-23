@@ -1,0 +1,20 @@
+version: 1
+flow: b2d-repick-key-demo
+description: B2D 补拣重检关键界面演示：QA2 待分配、出库质检列、提交加工被拦（观看模式高亮关键数据）
+env: dev
+steps:
+  - name: 质检列表高亮补拣重检单
+    impl: scripts/b2d_key_demo.py:qa2_list
+    timeout: 180000
+
+  - name: 质检详情关键字段
+    impl: scripts/b2d_key_demo.py:qa2_detail
+    timeout: 180000
+
+  - name: 出库核单装箱质检列
+    impl: scripts/b2d_key_demo.py:outbound_qc_cell
+    timeout: 180000
+
+  - name: 提交加工被质检拦截
+    impl: scripts/b2d_key_demo.py:submit_block
+    timeout: 180000

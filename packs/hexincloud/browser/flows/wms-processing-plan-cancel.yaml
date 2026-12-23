@@ -1,0 +1,11 @@
+version: 1
+flow: wms-processing-plan-cancel
+description: 加工计划作废（含作废原因）
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  reason: {default: 演示-作废, description: 作废原因}
+steps:
+  - name: 作废计划
+    impl: scripts/processing_demo.py:plan_cancel
+    timeout: 180000

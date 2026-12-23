@@ -1,0 +1,106 @@
+version: 1
+flow: t18045-processing-statement-workflow
+description: T-18045 委外加工对账单 UI 状态流转（确认对账/提交关账/审核通过）
+env: test
+vars:
+  bill_d2: {default: "CPS26122101009", description: 未对账对账单号}
+  bill_e: {default: "CPS26122101010", description: 已对账对账单号}
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+    expect_count: {locator: {css: "#processing-statement-table table tbody tr"}, min: 1}
+
+  - name: 定位未对账行
+    use_row: {text: "${bill_d2}"}
+    as: row_d2
+    wait_visible: true
+
+  - name: 打开未对账行更多菜单
+    click: {in: row_d2, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('确认对账')"}
+
+  - name: 点击行内确认对账
+    click: {css: "#erp-row-action-menu-root button:has-text('确认对账')"}
+    wait_visible: {css: ".el-message-box"}
+
+  - name: 确认对账弹窗出现
+    expect_text: {locator: {css: ".el-message-box"}, contains: 执行「确认对账」}
+
+  - name: 确认提交确认对账
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: {url_contains: /oms/processingStatement/confirm, status: 200}
+
+  - name: 列表行状态变为已对账
+    wait_visible: {css: "#processing-statement-table tr:has-text('${bill_d2}'):has-text('已对账')"}
+
+  - name: 定位已对账行
+    use_row: {text: "${bill_e}"}
+    as: row_e
+    wait_visible: true
+
+  - name: 打开已对账行更多菜单
+    click: {in: row_e, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('提交关账')"}
+
+  - name: 点击行内提交关账
+    click: {css: "#erp-row-action-menu-root button:has-text('提交关账')"}
+    wait_visible: {css: ".statement-close-approve-modal"}
+
+  - name: 提交关账弹窗展示对账单号
+    expect_text: {locator: {css: ".statement-close-approve-modal"}, contains: "${bill_e}"}
+
+  - name: 点击提交关账按钮
+    click: {css: ".statement-close-approve-modal .query-btn-primary"}
+    wait_visible: {css: ".el-message-box"}
+
+  - name: 确认提交关账提示
+    expect_text: {locator: {css: ".el-message-box"}, contains: 提交后进入关账审批流程}
+
+  - name: 确认提交关账
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: {url_contains: /oms/processingStatement/submit, status: 200}
+    wait_hidden: {css: ".statement-close-approve-modal"}
+
+  - name: 列表行状态变为关账审批中
+    wait_visible: {css: "#processing-statement-table tr:has-text('${bill_e}'):has-text('关账审批中')"}
+
+  - name: 重新定位审批中行
+    use_row: {text: "${bill_e}"}
+    as: row_e
+    wait_visible: true
+
+  - name: 打开审批中行更多菜单
+    click: {in: row_e, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('审核')"}
+
+  - name: 点击行内审核
+    click: {css: "#erp-row-action-menu-root button:has-text('审核')"}
+    wait_visible: {css: ".statement-close-approve-modal"}
+
+  - name: 审核弹窗展示标题与对账单号
+    expect_text: {locator: {css: ".statement-close-approve-modal"}, contains: 关账审核}
+
+  - name: 审核弹窗展示对账单号
+    expect_text: {locator: {css: ".statement-close-approve-modal"}, contains: "${bill_e}"}
+
+  - name: 填写审批意见
+    fill: {placeholder: 选填，最多 350 字；驳回时建议填写原因}
+    value: "UI审批通过T18045"
+
+  - name: 点击通过
+    click: {css: ".statement-close-approve-modal .query-btn-primary"}
+    wait_visible: {css: ".el-message-box"}
+
+  - name: 确认通过提示
+    expect_text: {locator: {css: ".el-message-box"}, contains: "确定通过对账单「${bill_e}」的关账审批"}
+
+  - name: 确认提交审批通过
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: {url_contains: /oms/processingStatement/close/approve, status: 200}
+    wait_hidden: {css: ".statement-close-approve-modal"}
+
+  - name: 列表行状态变为已关账
+    wait_visible: {css: "#processing-statement-table tr:has-text('${bill_e}'):has-text('已关账')"}

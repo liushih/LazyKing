@@ -1,0 +1,16 @@
+version: 1
+flow: wms-processing-download-smoke
+description: 打印/导出下载冒烟（只验触发，不校验文件）
+env: dev
+vars:
+  page_path: {required: true, description: 页面路径，如 /wms/processingOutbound}
+  menu: {required: true, description: 下拉按钮文案，如 打印 / 导出}
+  targets: {required: true, description: 逗号分隔的菜单项}
+steps:
+  - name: 打开页面
+    goto: ${BASE_URL}/${page_path}
+    timeout: 60000
+
+  - name: 逐项点击
+    impl: scripts/processing_demo.py:smoke_downloads
+    timeout: 240000

@@ -1,0 +1,9 @@
+version: 1
+flow: package-qc-data-permission-setup
+description: T-16603 数据权限用例准备。给测试账号配置只允许一个店铺。
+env: dev
+vars:
+  store_id: {default: "19561", description: 用户店铺数据权限}
+steps:
+  - name: 配置用户店铺范围
+    impl: scripts/package_qc_data_permission_check.py:setup_user_scope

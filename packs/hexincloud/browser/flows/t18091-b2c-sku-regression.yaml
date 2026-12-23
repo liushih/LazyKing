@@ -1,0 +1,10 @@
+version: 1
+flow: t18091-b2c-sku-regression
+description: T-18091 B2C 出库列表行打印SKU回归
+env: test
+vars:
+  out_no_1: {default: "", description: B2C 出库单号；留空取列表首行}
+steps:
+  - name: B2C 打印SKU弹窗回归
+    impl: scripts/t18091_sku_print.py:b2c_regression
+    timeout: 180000

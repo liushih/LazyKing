@@ -1,0 +1,11 @@
+version: 1
+flow: t18022-dialog-validation
+description: T-18022 弹窗结构、必填/质检/附件校验与重开重置
+env: test
+vars:
+  scenario: {default: structure, description: structure}
+  order_nos: {required: true, description: 用于打开弹窗的订单}
+steps:
+  - name: 校验弹窗结构与表单
+    impl: scripts/t18022_validation.py:run
+    timeout: 180000

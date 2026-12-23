@@ -1,0 +1,41 @@
+version: 1
+flow: test-batch-submit-probe
+description: test 环境：列表批量提交待执行单，按无疵品完成
+env: test
+vars:
+  qc_no: {default: QA261201001010, description: 质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 按质检单号查询
+    fill: {css: "[data-query-field-key=qcOrderNo] input"}
+    value: "${qc_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}", checkbox: "input.standard-checkbox"}
+    as: qc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 勾选质检单
+    check: {in: qc_row, css: "input.standard-checkbox"}
+
+  - name: 点批量提交
+    click: {text: 批量提交, exact: true, last: true}
+    timeout: 60000
+
+  - name: 确认提交
+    click: {role: button, name: 确定, exact: true, last: true}
+    optional: true
+    timeout: 5000
+
+  - name: 提交成功
+    expect_text: {locator: {css: "body"}, contains: ZZZ-NOT-EXIST}

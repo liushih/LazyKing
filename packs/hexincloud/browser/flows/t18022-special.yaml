@@ -1,0 +1,14 @@
+version: 1
+flow: t18022-special
+description: T-18022 提交保护、日志失败、网络待核实与接口护栏
+env: test
+vars:
+  scenario: {required: true, description: loading / network / guards}
+  order_nos: {default: "", description: 订单号}
+  warehouse: {default: 厦门普货仓}
+  type: {default: 印LOGO}
+  remark: {default: "T18022 special"}
+steps:
+  - name: 执行特殊场景
+    impl: scripts/t18022_special.py:run
+    timeout: 180000

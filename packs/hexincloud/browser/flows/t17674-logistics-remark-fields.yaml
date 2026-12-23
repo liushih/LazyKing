@@ -1,0 +1,135 @@
+version: 1
+flow: t17674-logistics-remark-fields
+description: T-17674 物流方式新增「物流方式归属」「第三方快递账号」：列表新列、编辑填写与 64 字上限、保存后列表回显、按新字段查询与标签、详情只读回显、导出任务提交
+env: test
+vars:
+  record_name: {default: "QA-Q03-SRC-202612071218", description: 用于验证的物流方式名称}
+  affiliation: {default: "T17674归属-20261208", description: 物流方式归属测试值}
+  account: {default: "T17674-EXPRESS-20261208", description: 第三方快递账号测试值}
+steps:
+  - name: 打开物流方式列表
+    goto: ${BASE_URL}/logistics/logisticsMode/type
+    wait_url: {contains: /logisticsMode/type}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 校验列表新增两列
+    impl: scripts/t17674_steps.py:check_header_cells
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeAffiliation\"] input"}
+
+  - name: 填写物流方式名称
+    fill: {placeholder: 请输入物流方式名称}
+    value: ${record_name}
+
+  - name: 查询目标物流方式
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 定位目标行
+    use_row: {text: "${record_name}", row_css: ".logistics-type-table tbody tr"}
+    as: row
+    wait_visible: true
+
+  - name: 打开编辑页
+    click: {in: row, css: "button.table-link"}
+    wait_visible: {testid: logistics-type-edit-page}
+    wait_visible: {css: ".lm-form-row--remark"}
+
+  - name: 校验备注字段并填写
+    impl: scripts/t17674_steps.py:check_remark_form
+
+  - name: 保存
+    click: {testid: logistics-type-save-btn}
+    wait_response: {url_contains: /masterdata/logisticsType, status: 200}
+
+  - name: 回到列表重新查询
+    wait_visible: {testid: logistics-type-list}
+
+  - name: 重新填写物流方式名称
+    fill: {placeholder: 请输入物流方式名称}
+    value: ${record_name}
+
+  - name: 刷新列表
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 列表展示两个新字段值
+    impl: scripts/t17674_steps.py:check_list_row
+
+  - name: 清空名称筛选
+    click: {css: ".filter-clear-btn[aria-label=\"清空物流方式名称\"]"}
+    optional: true
+
+  - name: 填写物流方式归属
+    fill: {placeholder: 请输入物流方式归属}
+    value: ${affiliation}
+
+  - name: 按物流方式归属查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_visible: {css: ".query-chip:has-text('物流方式归属：${affiliation}')"}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 归属筛选命中目标行
+    use_row: {text: "${affiliation}", row_css: ".logistics-type-table tbody tr"}
+    wait_visible: true
+
+  - name: 点击归属标签清空筛选
+    click: {css: ".query-chip:has-text('物流方式归属：${affiliation}')"}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+
+  - name: 填写第三方快递账号
+    fill: {placeholder: 请输入第三方快递账号}
+    value: ${account}
+
+  - name: 按第三方快递账号查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_visible: {css: ".query-chip:has-text('第三方快递账号：${account}')"}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 账号筛选命中目标行
+    use_row: {text: "${account}", row_css: ".logistics-type-table tbody tr"}
+    as: account_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: account_row, role: button, name: 更多}
+    wait_visible: {css: "#erp-row-action-menu-root .erp-row-action-menu-portal"}
+
+  - name: 打开查看详情
+    click: {css: "#erp-row-action-menu-root button:has-text('查看')"}
+    wait_visible: {testid: logistics-type-edit-page}
+
+  - name: 详情页只读回显两个新字段
+    impl: scripts/t17674_steps.py:check_detail
+
+  - name: 从详情返回列表
+    click: {role: button, name: 返回, exact: true, last: true}
+    wait_visible: {testid: logistics-type-list}
+
+  - name: 重置查询条件
+    click: {role: button, name: 重置, exact: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeName\"] input"}
+
+  - name: 再次展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeAffiliation\"] input"}
+
+  - name: 导出前填写物流方式归属
+    fill: {placeholder: 请输入物流方式归属}
+    value: ${affiliation}
+
+  - name: 按归属筛选后导出
+    click: {role: button, name: 导出, exact: true}
+    wait_response: {url_contains: /masterdata/logisticsType/export, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 导出任务已提交}
+
+  - name: 关闭导出进度弹层
+    press: Escape
+    optional: true

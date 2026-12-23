@@ -1,0 +1,13 @@
+version: 1
+flow: t18022-single
+description: T-18022 单条创建加工计划回归（A2/A3）
+env: test
+vars:
+  order_nos: {required: true, description: 单个订单号}
+  warehouse: {default: 厦门普货仓}
+  type: {default: 印LOGO}
+  remark: {default: "T18022A2单条回归"}
+steps:
+  - name: 打开单条创建并提交
+    impl: scripts/t18022_single.py:run
+    timeout: 180000

@@ -1,0 +1,37 @@
+version: 1
+flow: test-package-qc-print-gate
+description: test 环境：待绑定单打印报告应提示暂未提交质检单
+env: test
+vars:
+  qc_no: {default: QA261201001011, description: 质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 按质检单号查询
+    fill: {css: "[data-query-field-key=qcOrderNo] input"}
+    value: "${qc_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}", checkbox: "input.standard-checkbox"}
+    as: qc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 勾选质检单
+    check: {in: qc_row, css: "input.standard-checkbox"}
+
+  - name: 点打印报告
+    click: {text: 打印报告, exact: true, last: true}
+    timeout: 60000
+
+  - name: 提示暂未提交
+    expect_text: {locator: {css: ".el-message"}, contains: 暂未提交质检单}
+    timeout: 60000

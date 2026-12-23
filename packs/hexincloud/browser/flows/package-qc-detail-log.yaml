@@ -1,0 +1,18 @@
+version: 1
+flow: package-qc-detail-log
+description: 包裹质检详情页打开完整操作日志
+env: dev
+vars:
+  qc_id: {default: "908594844451180588", description: 质检单 id}
+  qc_no: {default: QA261112001020, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {text: "质检部备注", exact: false}
+
+  - name: 打开完整操作日志
+    click: {role: button, name: 查看完整操作日志}
+    wait_visible: {css: ".biz-key-oper-log-drawer"}
+
+  - name: 日志内容包含提交记录
+    wait_text: {locator: {css: ".biz-key-oper-log-drawer"}, contains: 提交质检结果}

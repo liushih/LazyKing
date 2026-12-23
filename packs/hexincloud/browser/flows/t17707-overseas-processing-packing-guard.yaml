@@ -1,0 +1,14 @@
+version: 1
+flow: t17707-overseas-processing-packing-guard
+description: T-17707 海外仓加工出库在一键装箱完成/清空装箱数据时被拦截
+env: dev
+vars:
+  out_no: {required: true, description: 海外仓加工出库单号}
+steps:
+  - name: 一键装箱完成被拦截
+    impl: scripts/t17707_steps.py:complete_packing_guard
+    timeout: 120000
+
+  - name: 清空装箱数据被拦截
+    impl: scripts/t17707_steps.py:clear_packing_guard
+    timeout: 120000

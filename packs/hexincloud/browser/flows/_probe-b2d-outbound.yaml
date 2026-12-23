@@ -1,0 +1,25 @@
+version: 1
+flow: _probe-b2d-outbound
+description: 探测 B2D 出库待发货页签行文本
+env: dev
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 等待页签
+    wait_visible: {css: ".picking-plan-status-tabs"}
+    timeout: 120000
+
+  - name: 切到待发货
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待发货')"}
+    wait_response: /wms/pickingPlan/list
+    timeout: 120000
+
+  - name: 等待表格行
+    wait_visible: {css: "table tbody tr:has-text('WOS26120401002')"}
+    timeout: 120000
+
+  - name: 打印行文本
+    impl: scripts/qc_qa2_probe.py:dump

@@ -1,0 +1,36 @@
+version: 1
+flow: package-inner-check-finish
+description: 包裹转仓库内单按包裹称重，完成核单
+env: dev
+vars:
+  package_no: {required: true, description: 包裹单号}
+steps:
+  - name: 打开分拣大屏
+    goto: ${BASE_URL}/ops/checkTaskScreen
+    wait_url: {contains: /ops/checkTaskScreen}
+    wait_visible: {role: button, name: 按包裹}
+
+  - name: 切到按包裹
+    click: {role: button, name: 按包裹}
+    wait_visible: {css: "#cts-scan-input"}
+
+  - name: 输入包裹号
+    fill: {css: "#cts-scan-input"}
+    value: ${package_no}
+
+  - name: 确认扫描
+    click: {role: button, name: 确认扫描}
+    wait_text: {locator: {css: ".status-value.blue"}, contains: "${package_no}"}
+
+  - name: 填写重量
+    fill: {css: "input.weight-input"}
+    value: "0.5"
+
+  - name: 关掉打印驱动提示
+    click: {role: button, name: 我知道了}
+    optional: true
+
+  - name: 确认手动重量
+    click: {role: button, name: 确认手动重量}
+    wait_response: {url_contains: /checkTask/submitWeight}
+    wait_text: {locator: {css: ".result-banner"}, contains: 称重提交成功}

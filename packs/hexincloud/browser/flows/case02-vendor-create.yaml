@@ -1,0 +1,162 @@
+version: 1
+flow: case02-vendor-create
+description: 用例02 采购基础数据新增成品供应商
+env: test
+vars:
+  name: {default: 1208测试供应商-刘师豪, description: 供应商名称}
+  short_code: {default: LSH, description: 供应商简码}
+  contact: {default: 刘师豪, description: 联系人}
+  phone: {default: 13800138000, description: 联系电话}
+steps:
+  - name: 打开供应商新增
+    goto: ${BASE_URL}/masterdata/vendorChild/form?from=/masterdata/procure/vendor
+    wait_visible: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商名称\")) input"}
+
+  - name: 填写供应商名称
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商名称\")) input"}
+    value: "${name}"
+
+  - name: 展开供应商类型
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商类型\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择成品供应商
+    click: {role: option, name: 成品供应商, exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商类型\"))"}, contains: 成品供应商}
+
+  - name: 展开所属公司
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"所属公司\")) .el-select__wrapper"}
+    wait_visible: {role: option, name: 厦门和新国际贸易有限公司, exact: true}
+
+  - name: 选择所属公司
+    click: {role: option, name: 厦门和新国际贸易有限公司, exact: true}
+
+  - name: 关闭所属公司下拉
+    press: Escape
+
+  - name: 填写供应商简码
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商简码\")) input"}
+    value: "${short_code}"
+
+  - name: 展开主营合作品类
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"主营合作品类\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择主营合作品类
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 关闭主营合作品类下拉
+    press: Escape
+
+  - name: 展开主营类目
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"主营类目\")) .el-select__wrapper"}
+    wait_visible: {role: option, name: 1208测试材料-谢佳润, exact: true}
+
+  - name: 选择主营类目
+    click: {role: option, name: 1208测试材料-谢佳润, exact: true}
+
+  - name: 关闭主营类目下拉
+    press: Escape
+
+  - name: 展开国家
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"国家/地区:\")) .el-select__wrapper"}
+
+  - name: 搜索国家
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"国家/地区:\")) input.el-select__input"}
+    value: 中国
+    wait_visible: {role: option, name: 中国China, exact: true}
+
+  - name: 选择国家
+    click: {role: option, name: 中国China, exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"国家/地区:\"))"}, contains: 中国}
+
+  - name: 展开州省
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"州/省:\")) .el-select__wrapper"}
+
+  - name: 搜索州省
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"州/省:\")) input.el-select__input"}
+    value: 福建省
+    wait_visible: {role: option, name: 福建省Fujian, exact: true}
+
+  - name: 选择州省
+    click: {role: option, name: 福建省Fujian, exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"州/省:\"))"}, contains: 福建}
+
+  - name: 展开城市
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"城市:\")) .el-select__wrapper"}
+
+  - name: 搜索城市
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"城市:\")) input.el-select__input"}
+    value: 厦门市
+    wait_visible: {role: option, name: 厦门市Xiamen, exact: true}
+
+  - name: 选择城市
+    click: {role: option, name: 厦门市Xiamen, exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"城市:\"))"}, contains: 厦门}
+
+  - name: 展开采购员
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"采购员\")) .el-select__wrapper"}
+
+  - name: 搜索采购员
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"采购员\")) input.el-select__input"}
+    value: "${contact}"
+    wait_visible: {css: ".el-select-dropdown__item:visible:has-text(\"${contact}\")"}
+
+  - name: 选择采购员
+    click: {css: ".el-select-dropdown__item:visible:has-text(\"${contact}\")", last: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"采购员\"))"}, contains: "${contact}"}
+
+  - name: 展开结算币种
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"结算币种\")) .el-select__wrapper"}
+    wait_visible: {role: option, name: 人民币, exact: true}
+
+  - name: 选择结算币种
+    click: {role: option, name: 人民币, exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"结算币种\"))"}, contains: 人民币}
+
+  - name: 展开采购类型
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"采购类型\")) .el-select__wrapper"}
+    wait_visible: {role: option, name: 线下采购, exact: true}
+
+  - name: 选择采购类型
+    click: {role: option, name: 线下采购, exact: true}
+
+  - name: 关闭采购类型下拉
+    press: Escape
+
+  - name: 展开开发员
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"开发员\")) .el-select__wrapper"}
+
+  - name: 搜索开发员
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"开发员\")) input.el-select__input"}
+    value: "${contact}"
+    wait_visible: {css: ".el-select-dropdown__item:visible:has-text(\"${contact}\")"}
+
+  - name: 选择开发员
+    click: {css: ".el-select-dropdown__item:visible:has-text(\"${contact}\")", last: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"开发员\"))"}, contains: "${contact}"}
+
+  - name: 填写联系人
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"联系人\")) input"}
+    value: "${contact}"
+
+  - name: 填写联系电话
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"联系电话\")) input"}
+    value: "${phone}"
+
+  - name: 填写开票抬头
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"发票公司名称\")) input"}
+    value: 厦门和新国际贸易有限公司
+
+  - name: 填写税号
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"税号\")) input"}
+    value: "123456789012345"
+
+  - name: 勾选立即支付
+    click: {css: ".vendor-settlement-option:has(.vendor-settlement-option__label:text-is(\"立即支付\")) .el-checkbox"}
+    wait_visible: {css: ".vendor-settlement-option:has(.vendor-settlement-option__label:text-is(\"立即支付\")) .el-checkbox.is-checked"}
+
+  - name: 保存供应商
+    click: {role: button, name: 保存}
+    wait_text: {locator: {css: "body"}, contains: 保存成功}
+    expect_text: {locator: {css: "body"}, contains: "${name}"}

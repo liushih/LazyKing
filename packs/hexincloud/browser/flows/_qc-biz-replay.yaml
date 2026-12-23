@@ -1,0 +1,38 @@
+version: 1
+flow: _qc-biz-replay
+description: 复放包裹质检业务确认，捕获成功/报错提示文本（test 环境验证 QA261125001008/010）
+env: test
+vars:
+  qc_no: {required: true, description: 质检单号}
+  mode: {required: true, description: 确认方式：ship_none / ship_qualified}
+steps:
+  - name: 打开包裹质检列表（触发登录）
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 解析质检单并打开详情页
+    impl: scripts/verify_biz_confirm.py:open_qc_detail
+
+  - name: 等待详情页的业务确认按钮
+    wait_visible: {role: button, name: 业务确认}
+    timeout: 60000
+
+  - name: 打开业务确认弹窗
+    click: {role: button, name: 业务确认}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 业务确认}
+
+  - name: 展开确认方式
+    click: {css: "section.standard-modal:visible .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择确认方式
+    impl: scripts/verify_biz_confirm.py:choose_mode
+
+  - name: 提交业务确认
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    allow_api_error: true
+
+  - name: 捕获提示文本
+    impl: scripts/verify_biz_confirm.py:capture_toast

@@ -1,0 +1,21 @@
+version: 1
+flow: _explore-qc-before
+description: 探索：加工计划新建弹窗里设置加工前质检=需要
+env: dev
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+
+  - name: 设置前检为需要
+    impl: scripts/ui_probe.py:debug_qc_before
+    timeout: 60000
+
+  - name: 落盘
+    impl: scripts/ui_probe.py:dump_named

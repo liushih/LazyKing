@@ -1,0 +1,35 @@
+version: 1
+flow: b2d-wos26120401059-qa2-test
+description: test 环境回归：WOS26120401059 手工补建的加工前重检单 QA261204001029 在包裹质检列表正常展示（加工前 / 质检完成）
+env: test
+vars:
+  qa1: {default: QA261204001010, description: 首检单（已完成，500 件）}
+  qa2: {default: QA261204001029, description: 补拣重检单（手工补建，200 件）}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位补拣重检单
+    use_row: {text: "${qa2}"}
+    as: qa2_row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 重检单为加工前
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa2}')"}, contains: 加工前}
+
+  - name: 重检单质检完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa2}')"}, contains: 质检完成}
+
+  - name: 定位首检单
+    use_row: {text: "${qa1}"}
+    as: qa1_row
+    wait_visible: true
+
+  - name: 首检单为加工前且完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa1}')"}, contains: 加工前}
+
+  - name: 首检单质检完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa1}')"}, contains: 质检完成}

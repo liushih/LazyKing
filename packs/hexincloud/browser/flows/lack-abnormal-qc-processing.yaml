@@ -1,0 +1,48 @@
+version: 1
+flow: lack-abnormal-qc-processing
+description: 缺货异常列表按「质检异常处理」筛选，校验加工前质检缺货行的类型、数量与出库单号
+env: test
+vars:
+  sku: {default: MT220122-BK1-S, description: 加工前质检缺货 SKU}
+  out_no: {default: JGCK202612021005, description: 加工出库单号}
+  lack_qty: {default: "4", description: 缺货数量}
+steps:
+  - name: 打开缺货异常列表
+    goto: ${BASE_URL}/masterdata/lackAbnormal
+    wait_url: {contains: /masterdata/lackAbnormal}
+    wait_response: {url_contains: /wms/lackAbnormal/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field:has(.filter-label:text-is(\"缺货类型\")) .el-select"}
+
+  - name: 打开缺货类型下拉
+    click: {css: ".filter-field:has(.filter-label:text-is(\"缺货类型\")) .el-select"}
+    wait_visible: {role: option, name: 质检异常处理, exact: true}
+
+  - name: 选择质检异常处理
+    click: {role: option, name: 质检异常处理, exact: true}
+
+  - name: 填写 SKU
+    fill: {css: ".filter-field:has(.filter-label:text-is(\"SKU\")) input"}
+    value: ${sku}
+
+  - name: 查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /wms/lackAbnormal/list, status: 200}
+    expect_count: {locator: {css: "table.order-table tbody tr"}, min: 1}
+
+  - name: 定位缺货行
+    use_row: {text: "${sku}"}
+    as: row
+    wait_visible: true
+
+  - name: 核对缺货类型
+    expect_text: {locator: {in: row, css: "td:nth-child(16)"}, equals: 质检异常处理}
+
+  - name: 核对缺货数量
+    expect_text: {locator: {in: row, css: "td:nth-child(12)"}, contains: "${lack_qty}"}
+
+  - name: 核对出库计划单号
+    expect_text: {locator: {in: row, css: "td:nth-child(15)"}, contains: "${out_no}"}

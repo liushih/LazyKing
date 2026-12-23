@@ -1,0 +1,13 @@
+version: 1
+flow: wms-processing-inbound-outbound-dropdown
+description: 新增加工入库弹窗：出库单输入框 → 弹窗分页选择（单选、单号查询）
+env: test
+steps:
+  - name: 打开加工入库
+    goto: ${BASE_URL}/wms/processingInbound
+    wait_url: {contains: /wms/processingInbound}
+    wait_response: /wms/processingInbound/list
+
+  - name: 打开新增入库并测下拉耗时
+    impl: scripts/measure_inbound_outbound_dropdown.py:run
+    timeout: 90000

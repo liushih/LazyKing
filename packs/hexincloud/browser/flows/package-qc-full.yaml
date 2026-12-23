@@ -1,0 +1,31 @@
+version: 1
+flow: package-qc-full
+description: T-16603 包裹质检完整链路（不含加工）：分配 → 执行 → 提交 → 疵品绑定 → 仓储确认 → 业务确认
+env: dev
+vars:
+  qc_no: {default: QA261112001015, description: 本轮测试质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择第一位质检员
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}

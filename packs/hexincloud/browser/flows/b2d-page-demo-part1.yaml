@@ -1,0 +1,23 @@
+version: 1
+flow: b2d-page-demo-part1
+description: 页面操作演示①：补拣重检单自动生成 + 出库核单装箱质检列 + 提交加工被拦
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 质检列表：自动生成的 QA2
+    impl: scripts/b2d_page_demo.py:qa2_new_list
+    timeout: 180000
+
+  - name: 质检详情：来源与数量
+    impl: scripts/b2d_page_demo.py:qa2_detail
+    timeout: 180000
+
+  - name: 出库核单装箱：质检列未完成
+    impl: scripts/b2d_page_demo.py:outbound_qc
+    timeout: 180000
+
+  - name: 提交加工：被加工前质检拦截
+    impl: scripts/b2d_page_demo.py:submit_processing
+    timeout: 240000

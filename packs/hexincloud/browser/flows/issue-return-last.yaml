@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-last
+description: 补整批审核、缺质检单和非当前质检员
+env: dev
+steps:
+  - name: 补这三项
+    impl: scripts/issue_return_last.py:submit_only

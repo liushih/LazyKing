@@ -1,0 +1,9 @@
+version: 1
+flow: package-qc-data-permission
+description: T-16603 包裹列表数据权限。受限账号只能看到角色店铺范围内的包裹。
+env: dev
+vars:
+  expected_user: {default: "13998804413", description: 受限账号登录名}
+steps:
+  - name: 核对列表数据权限
+    impl: scripts/package_qc_data_permission_check.py:check_data_permission

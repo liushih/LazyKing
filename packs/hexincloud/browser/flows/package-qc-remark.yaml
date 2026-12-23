@@ -1,0 +1,34 @@
+version: 1
+flow: package-qc-remark
+description: 包裹质检详情保存备注与质检部备注
+env: dev
+vars:
+  qc_no: {default: QA261112001040, description: 质检单号}
+  remark: {default: T-16603 备注测试, description: 备注}
+  dept_remark: {default: T-16603 质检部备注测试, description: 质检部备注}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 填写备注
+    fill: {css: "textarea.package-qc-remark >> nth=0"}
+    value: "${remark}"
+
+  - name: 填写质检部备注
+    fill: {css: "textarea.package-qc-remark >> nth=1"}
+    value: "${dept_remark}"
+
+  - name: 保存备注
+    click: {role: button, name: 保存备注}
+    wait_response: /oms/packageQc/editRemark

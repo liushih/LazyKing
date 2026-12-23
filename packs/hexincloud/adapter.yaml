@@ -1,0 +1,174 @@
+version: 1
+project: hexincloud
+
+envs:
+  overseas_ro:
+    read_only_db_prefix: OVERSEAS_RO
+    database: wms_trial
+    db_type: postgres
+  dev:
+    base_url: "http://192.168.66.11/dev-api"
+    redis_prefix: DEV_REDIS
+    DEV_REDIS_HOST: ${DEV_REDIS_HOST}
+    DEV_REDIS_PORT: ${DEV_REDIS_PORT}
+    DEV_REDIS_DB: ${DEV_REDIS_DB}
+    DEV_REDIS_PASSWORD: ${DEV_REDIS_PASSWORD}
+    db_prefix: DEV
+    database: hexin_wms
+    # B2C 换 SKU：333125（SY220002-BU3p-S-2）存在未复核缺货异常，暂不可占用库存；
+    # 333018 也曾触发库存占用失败。改用 dev 仓 565 有货且无异常的 MT200067-SK3-L2。
+    sku_id: 202309
+    sku: "MT200067-SK3-L2"
+    sku_name: "美体裤"
+    # 领用出库：WMS研发部（1844462）授权仓，责任人取配置内的账号
+    requisition_warehouse_id: 565
+    requisition_company_id: 46
+    requisition_dept_id: 1844462
+    requisition_responsible_user_id: 624175565
+    requisition_sku_id: 286524
+    requisition_sku: "MT240027-WH1-L"
+    requisition_quantity: 2
+  test:
+    base_url: "http://192.168.66.12/dev-api"
+    db_prefix: TEST
+    database: hexin_wms
+    # test 仓 565 有库存的 SKU（dev 用的 333018 在 test 无库存）
+    sku_id: 202309
+    sku: "MT200067-SK3-L2"
+    sku_name: "美体裤"
+    warehouse_id: 565
+    # 领用出库：test 环境未验证，沿用 dev 的授权组织，执行前先跑一条确认
+    requisition_warehouse_id: 565
+    requisition_company_id: 46
+    requisition_dept_id: 1844462
+    requisition_responsible_user_id: 624175565
+    requisition_sku_id: 286524
+    requisition_sku: "MT240027-WH1-L"
+    requisition_quantity: 2
+  # UAT：仅用于数据库访问（192.168.69.81），API 地址未确认，base_url 留空
+  uat:
+    db_prefix: UAT
+    database: hexin_wms
+  uat_ro:
+    db_prefix: UAT_RO
+    database: hexin_wms
+
+# 阶段一：登录与业务链路由 scripts/chain_b2d.py 内部完成，
+# runtime 只负责批量、台账与续跑。阶段二再迁成声明式步骤。
+auth:
+  type: none
+
+entities:
+  b2d_order_low_stock:
+    description: 低库存 B2D 待审订单。订单量等于该仓可用量，拣完可用为 0，用于包裹质检「库存不够」分支；停在 wait_review 且不生成包裹。
+    stop_at: wait_review
+    id_rule: "LS{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2d_low_stock.py:run
+  b2c_outbound:
+    description: B2C 直发出库，造到已发货
+    stop_at: SEND
+    id_rule: "BC{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2c.py:run
+
+  b2d_outbound_wait_pick:
+    description: B2D 手工单出库，造到待拣货（stop_at 可覆盖）
+    stop_at: WAIT_PICK
+    id_rule: "BD{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2d.py:run
+
+  b2d_outbound_plan:
+    description: B2D 出库计划单，造到待发货且提货单已上传（只差点转已发货）
+    stop_at: UPLOADED
+    id_rule: "PL{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2d_plan.py:run
+    verify:
+      # B2D 的跟踪号 = LZ + 外部单号（fill_tracking 写入），按它回查出库单
+      sql: "select out_status from wms_order_out where tracking_no = 'LZ' || %(no)s and del_flag = '0'"
+      expect: WAIT_SEND
+
+  b2c_group_pack:
+    description: B2C 组包，封箱+组包后造到组包单待发货且提货单已上传（店铺须是组包线能匹配的平台，见 P16）
+    stop_at: UPLOADED
+    id_rule: "GP{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2c_group.py:run
+    verify:
+      # 组包链路的跟踪号 = 外部单号（_select_group_logistics 写入）
+      sql: "select out_status from wms_order_out where tracking_no = %(no)s and del_flag = '0'"
+      expect: WAIT_SEND
+
+  oversea_transfer_outbound:
+    description: 海外仓调拨出库（页面 outbound/outboundTransfer），造到待发货且提货单已上传（只差点转已发货；批次号写在需求单备注里）
+    stop_at: UPLOADED
+    id_rule: "OS{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_oversea_transfer.py:run
+    verify:
+      sql: >-
+        select o.out_status from wms_order_out o
+        join wms_transfer_demand d on d.demand_no = o.relation_main_no
+        where d.remark = %(no)s and o.del_flag = '0'
+      expect: WAIT_SEND
+
+  official_transfer_outbound:
+    description: 官方仓调拨出库（页面 outboundOps/officialTransferOutbound，注意不是 outboundTransfer），造到待发货且物流、提货单、箱唛都备好（只差确认发货；批次号写在调拨单备注里）
+    stop_at: UPLOADED
+    id_rule: "TF{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_transfer_out.py:run
+    verify:
+      sql: >-
+        select o.out_status from wms_order_out o
+        join wms_official_transfer t on t.transfer_no = o.relation_main_no
+        where t.remark = %(no)s and o.del_flag = '0'
+      expect: WAIT_SEND
+
+  b2d_pickup_order:
+    description: B2D 提货单，造到 UPLOADED
+    stop_at: UPLOADED
+    id_rule: "PB{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_b2d.py:run
+
+  production_qc:
+    description: 生产质检，连采购单一起造（保存→下单→审批→申请质检→分配质检员），停在待执行
+    stop_at: to_execute
+    id_rule: "QC{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_production_qc.py:run
+
+  order_meeting_info:
+    description: 订货会编辑信息。把五项评估写到当前账号能改的未结束单据上，供详情页评分。stop_at 取 YES5/YES4/YES3/YES2/YES1/YES0
+    stop_at: YES3
+    id_rule: "OM{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_order_meeting.py:run
+
+  requisition_outbound:
+    description: 部门领用出库（现场交接）：申请人建单→admin 审批→出库→登记交接凭证→拣货→核单→确认交付，造到已发放。申请用途写 adapter-{批次号}
+    stop_at: SHIPPED
+    id_rule: "LQ{run_id}{idx:04d}"
+    steps:
+      - id: chain
+        impl: scripts/chain_requisition_outbound.py:run
+    verify:
+      sql: >-
+        select o.out_status from wms_order_out o
+        join wms_requisition_document d on d.wms_id = o.id and d.kind = 'OUTBOUND'
+        join wms_requisition a on a.id = d.application_id
+        where a.payload->>'purpose' = 'adapter-' || %(no)s and o.del_flag = '0'
+      expect: SEND

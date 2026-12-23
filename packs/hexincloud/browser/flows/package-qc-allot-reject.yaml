@@ -1,0 +1,8 @@
+version: 1
+flow: package-qc-allot-reject
+description: T-16603 包裹质检调拨需求单驳回。驳回后状态与意见落库。
+env: dev
+vars: {}
+steps:
+  - name: 驳回调拨需求单
+    impl: scripts/package_qc_allot_reject_check.py:reject_demand

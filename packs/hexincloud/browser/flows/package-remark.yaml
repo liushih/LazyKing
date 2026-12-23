@@ -1,0 +1,151 @@
+version: 1
+flow: package-remark
+description: T-16613 包裹备注回归。更多菜单无状态限制，弹窗字段与勾选同步出库单，详情展示备注。
+env: dev
+vars:
+  pending_no: {default: BO20261104001016, description: 待处理包裹}
+  shipped_no: {default: BO20261104001017, description: 已发货且有出库单的包裹}
+  cancelled_no: {default: BO20261104001015, description: 已作废包裹}
+  remark_only: {default: PKG-ONLY-16613, description: 不勾选覆盖时写入的备注}
+  remark_cover: {default: PKG-COVER-16613, description: 勾选覆盖时写入的备注}
+  out_before: {default: b2c data, description: 出库单原包裹备注}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 查出待处理包裹
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${pending_no}"
+
+  - name: 搜索待处理包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${pending_no}", exact: true}
+
+  - name: 定位待处理行
+    use_row: {text: "${pending_no}"}
+    as: pending_row
+    wait_visible: true
+
+  - name: 打开待处理更多
+    click: {in: pending_row, role: button, name: 更多}
+    wait_visible: {testid: package-remark-menu}
+
+  - name: 待处理可打开包裹备注
+    click: {testid: package-remark-menu}
+    wait_response: /packageRemark
+    wait_visible: {testid: package-remark-dialog}
+    expect_text: {locator: {testid: package-remark-dialog}, contains: "包裹号：${pending_no}"}
+
+  - name: 关闭待处理弹窗
+    click: {testid: package-remark-cancel}
+    wait_hidden: {testid: package-remark-dialog}
+
+  - name: 查出已发货包裹
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${shipped_no}"
+
+  - name: 搜索已发货包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${shipped_no}", exact: true}
+
+  - name: 定位已发货行
+    use_row: {text: "${shipped_no}"}
+    as: shipped_row
+    wait_visible: true
+
+  - name: 打开已发货更多
+    click: {in: shipped_row, role: button, name: 更多}
+    wait_visible: {testid: package-remark-menu}
+
+  - name: 已发货可打开包裹备注
+    click: {testid: package-remark-menu}
+    wait_response: /packageRemark
+    wait_visible: {testid: package-remark-dialog}
+    expect_text: {locator: {testid: package-remark-time}, contains: 最新一次备注时间}
+    expect_text: {locator: {testid: package-remark-dialog}, contains: 覆盖更新已关联的出库单}
+
+  - name: 空备注被拦住
+    click: {testid: package-remark-submit}
+    expect_text: {locator: {testid: package-remark-dialog}, contains: 请输入备注内容}
+
+  - name: 取消覆盖出库单
+    click: {testid: package-remark-cover-outbound}
+
+  - name: 填写只改包裹的备注
+    fill: {testid: package-remark-content}
+    value: "${remark_only}"
+
+  - name: 保存且不同步出库单
+    click: {testid: package-remark-submit}
+    wait_response: /oms/package/packageRemark
+    wait_text: {locator: {css: ".el-message", last: true}, contains: 包裹备注已保存}
+    wait_hidden: {testid: package-remark-dialog}
+
+  - name: 核对出库单备注未变
+    impl: scripts/package_remark_assert.py:assert_only
+
+  - name: 再次定位已发货行
+    use_row: {text: "${shipped_no}"}
+    as: shipped_row
+    wait_visible: true
+
+  - name: 再次打开已发货更多
+    click: {in: shipped_row, role: button, name: 更多}
+    wait_visible: {testid: package-remark-menu}
+
+  - name: 再次打开包裹备注
+    click: {testid: package-remark-menu}
+    wait_response: /packageRemark
+    wait_visible: {testid: package-remark-current}
+    expect_text: {locator: {testid: package-remark-current}, contains: "${remark_only}"}
+    expect_text: {locator: {testid: package-remark-time}, contains: "2026-"}
+
+  - name: 填写覆盖出库单的备注
+    fill: {testid: package-remark-content}
+    value: "${remark_cover}"
+
+  - name: 保存并覆盖出库单
+    click: {testid: package-remark-submit}
+    wait_response: /oms/package/packageRemark
+    wait_text: {locator: {css: ".el-message", last: true}, contains: 覆盖更新已关联的出库单}
+
+  - name: 核对出库单备注已覆盖
+    impl: scripts/package_remark_assert.py:assert_cover
+
+  - name: 打开包裹详情
+    click: {in: shipped_row, role: button, name: 详情}
+
+  - name: 详情展示包裹备注
+    wait_visible: {text: 包裹备注, exact: true}
+    expect_text: {locator: {css: ".erp-standard-page"}, contains: "${remark_cover}"}
+
+  - name: 回到列表查已作废包裹
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_response: /oms/package/list
+
+  - name: 填已作废包裹号
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${cancelled_no}"
+
+  - name: 搜索已作废包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${cancelled_no}", exact: true}
+
+  - name: 定位已作废行
+    use_row: {text: "${cancelled_no}"}
+    as: cancelled_row
+    wait_visible: true
+
+  - name: 打开已作废更多
+    click: {in: cancelled_row, role: button, name: 更多}
+    wait_visible: {testid: package-remark-menu}
+
+  - name: 已作废可打开包裹备注
+    click: {testid: package-remark-menu}
+    wait_visible: {testid: package-remark-dialog}
+    expect_text: {locator: {testid: package-remark-dialog}, contains: "包裹号：${cancelled_no}"}

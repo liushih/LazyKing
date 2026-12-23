@@ -1,0 +1,67 @@
+version: 1
+flow: delivery-gate-demo
+description: #76 提货单门禁演示：只演示提货单与出库/加工计划/库存的衔接，每步落数据快照
+env: dev
+vars:
+  out_no: {required: true, description: 演示出库单（待出库、无提货单）}
+steps:
+  - name: 打开加工出库
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 切到待出库页签
+    impl: scripts/processing_demo.py:open_wait_send_tab
+    timeout: 60000
+
+  - name: 按单号筛选
+    fill: {css: 'label[data-query-field-key="outNo"] input'}
+    value: "${out_no}"
+
+  - name: 搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位演示单
+    use_row: {text: "${out_no}"}
+    as: row
+    wait_visible: true
+    timeout: 30000
+
+  - name: 快照D0-待出库
+    impl: scripts/delivery_gate_demo.py:snap_d0
+
+  - name: 无提货单时转已出库
+    impl: scripts/delivery_gate_demo.py:ship_without_delivery
+    timeout: 120000
+
+  - name: 快照D1-被拦
+    impl: scripts/delivery_gate_demo.py:snap_d1
+
+  - name: 生成提货单
+    impl: scripts/delivery_gate_demo.py:generate_delivery
+    timeout: 120000
+
+  - name: 快照D2-已生成
+    impl: scripts/delivery_gate_demo.py:snap_d2
+
+  - name: 无附件时转已出库
+    impl: scripts/delivery_gate_demo.py:ship_without_attachment
+    timeout: 120000
+
+  - name: 快照D3-被拦
+    impl: scripts/delivery_gate_demo.py:snap_d3
+
+  - name: 上传提货单附件
+    impl: scripts/delivery_gate_demo.py:upload_attachment
+    timeout: 120000
+
+  - name: 快照D4-已上传
+    impl: scripts/delivery_gate_demo.py:snap_d4
+
+  - name: 转至已出库
+    impl: scripts/delivery_gate_demo.py:ship_ok
+    timeout: 120000
+
+  - name: 快照D5-已出库
+    impl: scripts/delivery_gate_demo.py:snap_d5

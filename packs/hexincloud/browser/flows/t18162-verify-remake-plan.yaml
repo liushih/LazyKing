@@ -1,0 +1,18 @@
+version: 1
+flow: t18162-verify-remake-plan
+description: T-18162 补做完成后页面校验：计划已完成、完工数增加、未转仓 0、缺货 0
+env: test
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  qty: {required: true, description: 计划数}
+  finished_qty: {required: true, description: 补做后完工数}
+steps:
+  - name: 打开加工计划列表
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+    timeout: 60000
+
+  - name: 校验补做完成后计划页面
+    impl: scripts/t18162_steps.py:verify_plan_completed_ui
+    timeout: 90000

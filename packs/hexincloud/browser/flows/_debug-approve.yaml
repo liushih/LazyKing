@@ -1,0 +1,13 @@
+version: 1
+flow: _debug-approve
+description: 调试：审核指定加工计划并输出业务错误
+env: dev
+vars:
+  plan_no: {required: true}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_visible: {css: 'table tbody tr'}
+  - name: 审核计划
+    impl: scripts/processing_demo.py:approve_plan_debug

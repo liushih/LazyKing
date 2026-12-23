@@ -1,0 +1,10 @@
+version: 1
+flow: _probe-pick-loaded
+description: 拣货弹窗加载后字段（不保存）
+env: dev
+vars:
+  pick_no: {required: true}
+steps:
+  - name: 打开拣货弹窗
+    impl: scripts/pick_probe.py:dump_pick_loaded
+    timeout: 180000

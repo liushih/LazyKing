@@ -1,0 +1,15 @@
+version: 1
+flow: _check-notify-menu
+description: 检查加工出库待出库行「更多」菜单里是否有通知质检
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开加工出库
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 展开更多菜单
+    impl: scripts/ui_probe.py:probe_row_menu
+    timeout: 90000

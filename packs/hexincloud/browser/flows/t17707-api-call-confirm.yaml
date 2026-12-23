@@ -1,0 +1,11 @@
+version: 1
+flow: t17707-api-call-confirm
+description: 海外仓接口日志人工结案的 test 环境回归
+env: test
+vars:
+  api_code: {required: true, description: 隔离回归日志的接口编码}
+  log_id: {required: true, description: 隔离回归日志编号}
+  trace: {required: true, description: 隔离回归链路 ID}
+steps:
+  - name: 核对页面必填项并操作人工结案
+    impl: scripts/t17707_api_call_browser.py:run

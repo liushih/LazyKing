@@ -1,0 +1,15 @@
+version: 1
+flow: _explore-plan-qc-confirm
+description: 探索：加工计划质检异常确认弹窗
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 打开质检异常确认
+    impl: scripts/ui_probe.py:probe_plan_qc_confirm
+    timeout: 90000

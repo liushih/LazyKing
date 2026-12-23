@@ -1,0 +1,42 @@
+version: 1
+flow: t17832-defective-out-overseas
+description: T-17832 手工疵品调拨的调出仓下拉可选和新海外仓
+env: test
+steps:
+  - name: 打开新建调拨需求单
+    goto: ${BASE_URL}/transferDemandChild/form
+    wait_url: {contains: /transferDemandChild/form}
+
+  - name: 打开调拨类型下拉
+    click: {css: '.el-form-item:has(.el-form-item__label:text-is("调拨类型")) .el-select__wrapper'}
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 选择疵品调拨
+    click: {role: option, name: 疵品调拨, exact: true}
+    expect_text: {locator: {css: '.el-form-item:has(.el-form-item__label:text-is("调拨类型"))'}, contains: 疵品调拨}
+
+  - name: 打开调出仓库下拉
+    click: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库")) .el-select__wrapper'}
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 筛选和新海外仓
+    fill: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库")) .el-select__input'}
+    value: 美中PL-SHOP海外仓
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 调出仓可选到和新海外仓
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: 美中PL-SHOP海外仓}
+
+  - name: 选中和新海外仓
+    click: {css: ".el-select-dropdown__item:visible"}
+    wait_hidden: {css: ".el-select-dropdown:visible"}
+    expect_text: {locator: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库"))'}, contains: 美中PL-SHOP海外仓}
+
+  - name: 重新打开调出仓库下拉
+    click: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库")) .el-select__wrapper'}
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 报废仓仍在调出仓下拉中被排除
+    fill: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库")) .el-select__input'}
+    value: 美中库内报废仓
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, eq: 0}

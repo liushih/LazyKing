@@ -1,0 +1,48 @@
+version: 1
+flow: t17832-inbound-putaway
+description: 对海外仓发货回传生成的调拨入库单执行一键上架
+env: test
+vars:
+  in_no: {required: true, description: 入库单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 按入库单号查询
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+    wait_response: /wms/orderIn/list
+
+  - name: 查出入库单
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 勾选入库单
+    impl: scripts/t17832_steps.py:check_row_checkbox
+
+  - name: 点击一键上架
+    click: {role: button, name: 一键上架}
+    wait_visible: {css: ".el-message-box"}
+
+  - name: 确认一键上架
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/orderIn/batchOneClickPutaway
+    timeout: 90000
+    wait_hidden: {css: ".el-message-box"}
+
+  - name: 重新打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 重新查询入库单
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+    wait_response: /wms/orderIn/list
+
+  - name: 刷新列表
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 入库单已上架
+    expect_text: {locator: {css: "table tbody tr:has-text('${in_no}')"}, contains: 已上架}

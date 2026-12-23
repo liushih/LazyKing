@@ -1,0 +1,13 @@
+version: 1
+flow: t18045-processing-statement-gap-import
+description: T-18045 委外加工对账单 UI 导入弹窗实际提交补测
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: UI 导入弹窗实际提交
+    impl: scripts/t18045_gap_ui_steps.py:run_import_dialog

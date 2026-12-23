@@ -1,0 +1,11 @@
+version: 1
+flow: wms-processing-plan-terminate
+description: 加工计划终结（含终结原因）
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  reason: {default: 演示-终结, description: 终结原因}
+steps:
+  - name: 终结计划
+    impl: scripts/processing_demo.py:plan_terminate
+    timeout: 180000

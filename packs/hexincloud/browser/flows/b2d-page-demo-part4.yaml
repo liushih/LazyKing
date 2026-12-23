@@ -1,0 +1,19 @@
+version: 1
+flow: b2d-page-demo-part4
+description: 页面操作演示④：加工单回货登记 → 加工完成 → 出库核单装箱质检已齐
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 回货登记
+    impl: scripts/b2d_page_demo.py:processing_return
+    timeout: 240000
+
+  - name: 加工完成
+    impl: scripts/b2d_page_demo.py:processing_finish
+    timeout: 180000
+
+  - name: 出库核单装箱：质检已完成
+    impl: scripts/b2d_page_demo.py:outbound_qc
+    timeout: 180000

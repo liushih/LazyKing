@@ -1,0 +1,42 @@
+version: 1
+flow: inventory-qty-shortage-popup-shot
+description: 打开库存缺货明细弹窗并截图，用于人工核对明细行
+env: test
+vars:
+  sku: {default: MT220122-BK1-S, description: 库存 SKU}
+  out_no: {default: JGCK202612021005, description: 期望出现在弹窗里的出库单号}
+steps:
+  - name: 打开库存查询
+    goto: ${BASE_URL}/wms/stock/inventory
+    wait_url: {contains: /wms/stock/inventory}
+    wait_response: {url_contains: /wms/inventorySummary/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field:has(.filter-label:text-is(\"SKU\")) input"}
+
+  - name: 填写 SKU
+    fill: {css: ".filter-field:has(.filter-label:text-is(\"SKU\")) input"}
+    value: ${sku}
+
+  - name: 查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /wms/inventorySummary/list, status: 200}
+    expect_count: {locator: {css: "table.order-table tbody tr"}, min: 1}
+
+  - name: 定位 SKU 行
+    use_row: {text: "${sku}"}
+    as: row
+    wait_visible: true
+
+  - name: 点击缺货数量
+    click: {in: row, css: "button.qty-detail-link.text-danger"}
+    wait_response: {url_contains: /wms/inventorySummary/detail/list, status: 200}
+
+  - name: 确认明细行
+    expect_visible: {text: 缺货数量明细}
+    expect_visible: {text: "${out_no}"}
+
+  - name: 截取弹窗
+    impl: scripts/inventory_shortage_popup_shot.py:capture

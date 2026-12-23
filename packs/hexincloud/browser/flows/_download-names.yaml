@@ -1,0 +1,11 @@
+version: 1
+flow: _download-names
+description: 下载文件名巡检：计划附件/出库附件/包裹质检导出
+env: demo
+vars:
+  plan_no: {default: JG202611171067, description: 带附件的加工计划号}
+  order_no: {default: JGD202611141003, description: 带附件的加工单号}
+steps:
+  - name: 触发下载并记录文件名
+    impl: scripts/download_names_probe.py:names
+    timeout: 240000

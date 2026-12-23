@@ -1,0 +1,34 @@
+version: 1
+flow: verify-14628
+description: 在 test 环境验证 14628 入库单缺少库位提示与预入库详情入库数量展示
+env: test
+vars:
+  shot_dir:
+    default: ""
+    description: 截图与 JSON 证据目录
+  po_order_id:
+    default: "920926468937244689"
+    description: 有已生成入库单的采购单 ID
+  create_po_order_id:
+    default: "912644498385948706"
+    description: 无库位且可入库数量大于 0 的采购单 ID
+steps:
+  - name: 打开预入库通知单详情
+    goto: ${BASE_URL}/wms/inboundInfoDetail?id=${po_order_id}&from=/wms/inbound/poExpectedInboundInfo
+    wait_url: {contains: /wms/inboundInfoDetail}
+    wait_response: /oms/access/poExpectedInboundInfo/detail
+    timeout: 60000
+
+  - name: 验证入库信息数量列
+    impl: scripts/verify_14628.py:verify_detail_quantity
+    timeout: 60000
+
+  - name: 打开新建入库单页
+    goto: ${BASE_URL}/wms/orderInChild/create?poOrderId=${create_po_order_id}
+    wait_url: {contains: /wms/orderInChild/create}
+    wait_response: /oms/poExpectedInboundInfo/${create_po_order_id}
+    timeout: 60000
+
+  - name: 验证缺少库位与可入库数量校验
+    impl: scripts/verify_14628.py:verify_create_validation
+    timeout: 90000

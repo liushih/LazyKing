@@ -1,0 +1,43 @@
+version: 1
+flow: package-qc-requirement-validation
+description: 质检要求必填校验（备注为空）
+env: dev
+vars:
+  package_no: {default: T16687-E2E-PKG-1, description: 未设置质检的包裹}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 查出包裹
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${package_no}"
+
+  - name: 搜索包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-requirement-menu}
+
+  - name: 打开质检要求弹窗
+    click: {testid: package-qc-requirement-menu}
+    wait_response: /oms/packageQc/requirement
+    wait_visible: {testid: package-qc-requirement-dialog}
+
+  - name: 选择是否质检为是
+    click: {css: ".package-qc-requirement-dialog .el-radio >> nth=0"}
+
+  - name: 备注为空直接保存
+    click: {testid: package-qc-requirement-submit}
+
+  - name: 备注必填提示
+    wait_text: {locator: {css: ".package-qc-requirement-dialog"}, contains: 普通质检备注不能为空}

@@ -1,0 +1,8 @@
+version: 1
+flow: clear-login
+description: 清除浏览器登录态，下一轮流程重新登录。
+env: dev
+vars: {}
+steps:
+  - name: 清除登录态
+    impl: scripts/clear_login.py:clear

@@ -1,0 +1,7 @@
+version: 1
+flow: _probe-js
+description: 打印 B2D 页面加载的 JS chunk
+env: dev
+steps:
+  - name: 打印 JS
+    impl: scripts/qc_qa2_probe.py:js_files

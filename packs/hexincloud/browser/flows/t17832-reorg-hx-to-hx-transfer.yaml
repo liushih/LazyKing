@@ -1,0 +1,38 @@
+version: 1
+flow: t17832-reorg-hx-to-hx-transfer
+description: 手工重组调拨从和新海外仓转仓到和新海外仓
+env: test
+vars:
+  demand_no: {required: true, description: 调拨需求单号}
+steps:
+  - name: 打开调拨需求单列表
+    goto: ${BASE_URL}/wms/WMS/transferDemand
+    wait_url: {contains: /wms/WMS/transferDemand}
+
+  - name: 按需求单号查询
+    fill: {testid: transfer-demand-search-input}
+    value: "${demand_no}"
+
+  - name: 执行查询
+    press: Enter
+    wait_response: {url_contains: /wms/transferDemand/list, status: 200}
+    wait_visible: {text: "${demand_no}", exact: true}
+
+  - name: 定位需求单行
+    use_row: {text: "${demand_no}"}
+    as: row
+
+  - name: 打开行更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 转至仓库, exact: true}
+
+  - name: 点击转至仓库
+    click: {text: 转至仓库, exact: true, last: true}
+    wait_response: {url_contains: /transferPrepare, status: 200}
+    wait_visible: {text: 确认转仓, exact: true}
+
+  - name: 确认转仓
+    click: {role: button, name: 确认转仓, exact: true}
+    wait_response: {url_contains: /transferSubmit, status: 200}
+    timeout: 90000
+    wait_visible: {text: 转仓成功, exact: false}

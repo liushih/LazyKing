@@ -1,6 +1,6 @@
 # 贡献约定
 
-本仓库是**通用工具**，服务于多个项目。进入 LazyKing 仓库的内容必须与具体项目无关；业务项目的规则、脚本、个人配置与运行数据分开存放：共享测试资产放在可配置的外部资产包目录（`assets_dir/<项目key>/`，含 `pack.yaml`），兼容旧的业务仓库 `.data-tools/` 布局；个人与运行数据只留本机。
+本仓库服务于多个项目，代码部分必须与具体项目无关。业务项目的共享测试资产包默认放在本仓库的 `packs/<项目key>/`（含 `pack.yaml`，可直接提交 git 或打包分享），兼容旧的业务仓库 `.data-tools/` 布局与外部 `assets_dir`；个人配置、密钥与运行数据只放本机 `<TOOLS_DIR>/.local/`（已在 `.gitignore` 中）。
 
 ## 一、仓库边界
 
@@ -10,21 +10,21 @@
 | `skills/` 规则与模板 | 是 | — | 用 `<项目key>`、`<业务对象>` 等占位符 |
 | `tests/`、`docs/superpowers/` | 是 | — | 测试、设计与计划 |
 | 插件与市场清单 | 是 | — | `.claude-plugin/`、`.cursor-plugin/`、`.codex-plugin/` |
-| 项目共享测试资产包 `<assets_dir>/<项目key>/`（含 `pack.yaml`） | 否 | 否（独立于业务仓库；可打包分享） | `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程等非运行文件 |
-| 业务仓库 `.data-tools/`（旧布局兼容） | 否 | 可选 | 未配置外部资产包时的兜底共享目录；规则同样适用于其中所有文件 |
-| 个人与运行数据 | 否 | 否 | `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`state.json`、`reports/`、浏览器运行产物、`~/.data-tools/`；也不得进入共享资产包 |
+| 项目共享测试资产包 `packs/<项目key>/`（含 `pack.yaml`） | 是 | 否 | `adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程等非运行文件；不得含密钥与本机绝对路径 |
+| 业务仓库 `.data-tools/`（旧布局兼容） | 否 | 可选 | 对应 key 没有资产包时的兜底共享目录；规则同样适用于其中所有文件 |
+| 个人与运行数据 | 否 | 否 | `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`state.json`、`reports/`、浏览器运行产物、`<TOOLS_DIR>/.local/`；不得进入 git，也不得进入共享资产包 |
 | `data-tools/` 工具副本、生成的技能入口 | 否 | 否 | 已废弃：工具全局装在本机一份，迁移工具会清理历史残留 |
 
 判断标准：
 
-- **LazyKing 仓库**：换一个项目，这份代码还能用，不需要改。
-- **项目资产**：共享测试资产放在 `<assets_dir>/<项目key>/`（可通过 `scripts/project.py set-assets-dir` 配置），团队成员用 `project.py pack` / `import-pack` 分发；旧布局 `.data-tools/` 继续兼容。个人配置、密钥与运行数据只在本机 `~/.data-tools/`，不进任何 git，也不进资产包。
+- **LazyKing 通用代码**：换一个项目，这份代码还能用，不需要改。
+- **项目资产**：共享测试资产默认放 `packs/<项目key>/`（`project.py set-assets-dir` 可指到外部目录），团队成员用 `project.py pack` / `pack --all` / `import-pack` 或直接 zip 分发；旧布局 `.data-tools/` 继续兼容。个人配置、密钥与运行数据放 `<TOOLS_DIR>/.local/`（或 `DATA_TOOLS_HOME` 指向的独立目录），不进任何 git，也不进资产包。
 
 ## 二、业务仓库集成的硬规则
 
 1. **共享资产只放团队事实与 `${KEY}` 占位符**：不得把密码、令牌、个人账号、个人标识或个人本机绝对路径写进资产包或旧 `.data-tools/` 下的共享文件。`pack.yaml` 的 `remotes` 只写仓库地址，不能带账号密码；`report.yaml` 的 `git.repos` 写项目 key（如 `git.example.com/team/hexincloud`），不写本机路径；`git_hosts.yaml` 不再写 `repo_path`，缺省用当前仓库根或项目注册表。
-2. **打包与防误提交**：对外分享一律用 `scripts/project.py pack`，它会跳过 `personal.yaml`、`.env`、`.token*.json`、`ledger.csv`、`state.json`、`*_state*.json`、`reports/`、`browser/{profiles,reports,artifacts,probes,state,traces,evidence}/`、`__pycache__`、`*.pyc`、`*.log`；`import-pack` 会拒绝含这些个人/运行文件的压缩包并校验 `pack.yaml`。旧布局的 `.data-tools/.gitignore` 仍作为防误提交保险，不得用 `git add -f` 绕过。
-3. **个人与运行数据不进任何 git，也不进资产包**：`personal.yaml`、`.env`、`.token.json` 放在 `~/.data-tools/projects/<项目key>/`（或 `DATA_TOOLS_HOME` 指向的独立本地目录）；台账、报告、浏览器 profile 与诊断包放在该项目的 `workspaces/<工作副本id>/` 下。
+2. **打包与防误提交**：对外分享用 `scripts/project.py pack`（或 `pack --all`），zip 内路径为 `packs/<key>/...`，解压到 LazyKing 根目录即可使用；它会跳过 `personal.yaml`、`.env`、`.token*.json`、`ledger.csv`、`state.json`、`*_state*.json`、`reports/`、`browser/{profiles,reports,artifacts,probes,state,traces,evidence}/`、`__pycache__`、`*.pyc`、`*.log`，并拒绝含本机绝对路径的共享文件（占位符可在该行加 `noqa: abs-path`）；`import-pack` 会拒绝含这些个人/运行文件或本机绝对路径的压缩包并校验 `pack.yaml`。旧布局的 `.data-tools/.gitignore` 与根目录的 `packs/**` 忽略规则作为防误提交保险，不得用 `git add -f` 绕过。
+3. **个人与运行数据不进任何 git，也不进资产包**：`personal.yaml`、`.env`、`.token.json` 放在 `<TOOLS_DIR>/.local/projects/<项目key>/`（或 `DATA_TOOLS_HOME` 指向的独立本地目录）；台账、报告、浏览器 profile 与诊断包放在该项目的 `workspaces/<工作副本id>/` 下。
 4. **不把工具副本或技能入口放进业务仓库**：工具在本机全局安装一份（`setup.ps1` + `install.ps1 -Target all -Scope global`），技能入口写到各 AI 工具的用户目录。业务仓库不再有 `data-tools/`、`.claude/skills/`、`.cursor/rules/`、`.dsh/skills/` 或 `AGENTS.md` 的 data-tools 块。
 5. **共享文件由 AI 按技能写入；旧布局由用户通过 `git-workflow` 提交并推送，外部资产包由维护人用 `project.py pack` 打包分发**；工具不自动 `git add`/`commit`/`push`。
 
@@ -34,10 +34,10 @@
 
 ## 三、团队文件怎么放
 
-**共享文件放项目资产包**（推荐）或旧布局业务仓库 `.data-tools/`：
+**共享文件放项目资产包**（默认 `packs/<项目key>/`）或旧布局业务仓库 `.data-tools/`：
 
 ```text
-<assets_dir>/<项目key>/              # 由 ~/.data-tools/config.yaml 的 assets_dir 或 DATA_TOOLS_ASSETS_DIR 指定
+packs/<项目key>/                     # 默认根目录（= <TOOLS_DIR>/packs；也可用 assets_dir 或 DATA_TOOLS_ASSETS_DIR 指到别处）
 ├── pack.yaml                         # 清单：version: 1、key、name、remotes
 ├── adapter.yaml、pitfalls.md、report.yaml、git_hosts.yaml、jenkins.yaml
 ├── personal.example.yaml、.env.example
@@ -58,11 +58,11 @@
 | `templates/` | 报告模板 `*.md`。 |
 | `browser/` | `browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md` 等共享配置与流程。 |
 
-**个人值与密钥放本机私有目录**：`~/.data-tools/projects/<项目key>/`（项目 key 来自 `pack.yaml` 的短 key，旧布局由 git remote 归一化得到；可用 `DATA_TOOLS_HOME` 指向独立本地目录，但不能指向或落在共享资产目录 `.data-tools/` 或资产包里）。同项目的所有 clone 共用这里的 `personal.yaml`、`.env`、`.token.json`。
+**个人值与密钥放本机私有目录**：`<TOOLS_DIR>/.local/projects/<项目key>/`（项目 key 来自 `pack.yaml` 的短 key，旧布局由 git remote 归一化得到；可用 `DATA_TOOLS_HOME` 指向独立本地目录，但不能指向或落在共享资产目录 `.data-tools/` 或资产包里）。同项目的所有 clone 共用这里的 `personal.yaml`、`.env`、`.token.json`。
 
 划分规则：身份（`USER_TAG`）、个人账号（`JENKINS_USER`、`ZENTAO_ACCOUNT`）、作者列表（`GIT_AUTHORS`、`ZENTAO_AUTHORS`）、浏览器登录账号进 `<local>/personal.yaml`；服务器地址、项目/产品 ID、模块映射、分支规则、流程步骤、浏览器地址与流程留共享资产包/旧 `.data-tools/`；密码与令牌进 `<local>/.env`。不再有 `REPO_PATH`、`REPORT_REPOS` 这类本机路径键。
 
-**同项目多份 clone 的隔离**：运行数据放在 `~/.data-tools/projects/<项目key>/workspaces/<工作副本id>/`（默认 `<仓库目录名>-<哈希>`）。同项目的两份 clone 共用个人配置与密钥，台账、报告、浏览器登录态和运行产物各自独立，互不清理。可用 `DATA_TOOLS_WORKSPACE` 显式指定工作副本 id。
+**同项目多份 clone 的隔离**：运行数据放在 `<TOOLS_DIR>/.local/projects/<项目key>/workspaces/<工作副本id>/`（默认 `<仓库目录名>-<哈希>`）。同项目的两份 clone 共用个人配置与密钥，台账、报告、浏览器登录态和运行产物各自独立，互不清理。可用 `DATA_TOOLS_WORKSPACE` 显式指定工作副本 id。
 
 业务脚本不要依赖旧工具（如 `hexin-data-gen`、`hexin-db-tools`）；需要的模块放到共享资产的 `scripts/`，凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。脚本定位资产目录应使用 `project.py show --json` 给出的 `<assets>`，不要假设位于业务仓库下。
 
@@ -75,7 +75,7 @@
 - `<workspace>/state.json`：造数/探针运行状态。
 - `<workspace>/reports/`：报告产物与采集缓存（含 `.collect/`、`.audience`、`.role`）。
 - `<workspace>/browser/`：浏览器 profile、运行结果、诊断包、探索快照、trace、断点。
-- `~/.data-tools/` 下的配置、更新缓存与仓库注册表。
+- `<TOOLS_DIR>/.local/` 下的配置、更新缓存、仓库注册表与项目私有目录。
 - `scripts/__pycache__/`：Python 缓存。
 - `*.log` 等日志。
 - 迁移产生的 `.migrated/` 备份也在本机 `workspaces/<工作副本id>/` 下，不提交。

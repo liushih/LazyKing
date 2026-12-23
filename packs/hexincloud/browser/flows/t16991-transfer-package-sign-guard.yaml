@@ -1,0 +1,11 @@
+version: 1
+flow: t16991-transfer-package-sign-guard
+description: T-16991 海外仓目的包裹禁止重构签收，国内目的可签收
+env: dev
+vars:
+  overseas_out_no: {required: true, description: 海外仓目的出库单号}
+  domestic_out_no: {required: true, description: 国内目的出库单号}
+steps:
+  - name: 校验签收按钮并签收国内包裹
+    impl: scripts/t16991_transfer_sign.py:run
+    timeout: 120000

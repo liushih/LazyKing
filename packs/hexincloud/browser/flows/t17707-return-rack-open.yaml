@@ -1,0 +1,10 @@
+version: 1
+flow: t17707-return-rack-open
+description: 打开返架中心并确认页面加载
+env: test
+vars: {}
+steps:
+  - name: 打开返架中心
+    goto: ${BASE_URL}/wms/outboundOps/returnRack
+    wait_url: {contains: /wms/outboundOps/returnRack}
+    wait_visible: {placeholder: 返架任务号}

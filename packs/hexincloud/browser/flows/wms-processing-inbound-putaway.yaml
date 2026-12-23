@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-inbound-putaway
+description: 加工入库批量一键上架
+env: dev
+vars:
+  in_no: {required: true, description: 加工入库单号}
+steps:
+  - name: 批量一键上架
+    impl: scripts/processing_demo.py:inbound_putaway
+    timeout: 120000

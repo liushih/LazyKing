@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-remaining
+description: T-16651 补测缺疵品仓、同一SKU、数量0、质检中、作废、不质检和质检校验
+env: dev
+steps:
+  - name: 跑完剩余回归点
+    impl: scripts/issue_return_remaining.py:run_all

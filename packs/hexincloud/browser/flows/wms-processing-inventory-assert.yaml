@@ -1,0 +1,13 @@
+version: 1
+flow: wms-processing-inventory-assert
+description: 按加工计划校验库存汇总的已拣/已占/缺货，输出 picked/allocated/available
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  sku: {required: false, description: 不传取计划第一行 SKU}
+  expect_picked: {required: false, description: 期望已拣数}
+  expect_allocated: {required: false, description: 期望已占数}
+  expect_shortage: {required: false, description: 期望缺货数}
+steps:
+  - name: 校验库存数量
+    impl: scripts/processing_demo.py:assert_inventory

@@ -1,0 +1,15 @@
+version: 1
+flow: t18091-processing-sku-print-failure
+description: T-18091 加工出库批量打印SKU分隔纸失败整批失败（默认使用模拟打印机验证失败链路）
+env: test
+vars:
+  out_no_1: {required: true, description: 第一张加工出库单号}
+  out_no_2: {required: true, description: 第二张加工出库单号（至少两张才能触发分隔纸）}
+  fake_print: {default: "1", description: 1=使用浏览器模拟打印机，避免真实出纸}
+steps:
+  - name: 打开打印SKU弹窗
+    impl: scripts/t18091_sku_print.py:open_dialog_for_print
+    timeout: 180000
+  - name: 模拟分隔纸失败并核对整批失败
+    impl: scripts/t18091_sku_print.py:submit_expect_separator_failure
+    timeout: 240000

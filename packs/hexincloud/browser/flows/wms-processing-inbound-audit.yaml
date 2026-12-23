@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-inbound-audit
+description: 加工入库批量审核
+env: dev
+vars:
+  in_no: {required: true, description: 加工入库单号}
+steps:
+  - name: 批量审核
+    impl: scripts/processing_demo.py:inbound_audit
+    timeout: 120000

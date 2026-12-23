@@ -1,0 +1,29 @@
+version: 1
+flow: t18162-verify-plan-b2d
+description: T-18162 缺货后页面校验：加工计划详情未转仓 2/加工中，B2D 出库缺货异常
+env: test
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  sale_out_no: {required: true, description: B2D 销售出库单号}
+  qty: {required: true, description: 计划数}
+  pick_qty: {required: true, description: 本次实拣数}
+steps:
+  - name: 打开加工计划列表
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+    timeout: 60000
+
+  - name: 校验加工计划列表与详情
+    impl: scripts/t18162_steps.py:verify_plan_ui
+    timeout: 90000
+
+  - name: 打开出库单查询
+    goto: ${BASE_URL}/wms/outbound/orderOut
+    wait_url: {contains: /wms/outbound/orderOut}
+    wait_response: /wms/orderOut/list
+    timeout: 60000
+
+  - name: 校验 B2D 出库状态
+    impl: scripts/t18162_steps.py:verify_b2d_outbound_ui
+    timeout: 90000

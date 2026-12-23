@@ -1,0 +1,23 @@
+version: 1
+flow: _overseas-y25-inspect
+description: 探索海外仓拣货单页面
+env: test
+vars:
+  out_no: {default: HD261211000005, description: 出库计划单号}
+steps:
+  - name: 打开拣货单
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y25
+    wait_visible: {text: 配货拣货单}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出拣货单
+    wait_visible: {text: "${out_no}"}
+
+  - name: 输出页面结构
+    impl: scripts/overseas_steps.py:dump_page

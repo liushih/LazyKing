@@ -1,0 +1,25 @@
+version: 1
+flow: _debug-create-approve-d
+description: 调试：用指定 SKU 新建并审核加工计划（验证缺货异常不拦截）
+env: dev
+vars:
+  sku: {default: MT200277-BE1-5XL}
+  qty: {default: 3}
+  mode: {default: OUTSOURCE}
+  qc_before: {default: N}
+  qc_after: {default: N}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+  - name: 新建并提交计划
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+  - name: 审核计划
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000

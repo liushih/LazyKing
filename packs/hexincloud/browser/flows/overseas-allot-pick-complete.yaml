@@ -1,0 +1,36 @@
+version: 1
+flow: overseas-allot-pick-complete
+description: 海外仓配货 A4 拣货单一键拣货完成
+env: test
+vars:
+  out_no: {required: true, description: 出库计划单号}
+steps:
+  - name: 打开拣货单
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y25
+    wait_visible: {text: 配货拣货单}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 等待待拣货行
+    wait_visible: {text: 待拣货}
+
+  - name: 勾选拣货单
+    check: {css: "table tbody tr:first-child input[type=checkbox]"}
+
+  - name: 一键拣货完成
+    click: {testid: pick-order-complete}
+    wait_visible: {text: 确定已全部拣货完成？}
+
+  - name: 确认拣货完成
+    click: {role: button, name: 确定, exact: true}
+    wait_hidden: {text: 确定已全部拣货完成？}
+
+  - name: 拣货已完成
+    wait_hidden: {text: 待拣货}
+  - name: 首行状态为拣货完成
+    expect_text: {locator: {css: "table tbody tr:first-child td:nth-child(2)"}, contains: 拣货完成}

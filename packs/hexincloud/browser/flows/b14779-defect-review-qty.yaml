@@ -1,0 +1,45 @@
+version: 1
+flow: b14779-defect-review-qty
+description: B-14779 复测：疵品进出确认弹窗复核数输入框边框完整（仅打开弹窗截图，不提交）
+env: test
+vars:
+  confirm_no: {default: CPJC2612161001, description: 确认单号}
+  shot_dir: {default: "", description: 截图输出目录（留空时用工作区 browser/evidence/B-14779）}
+steps:
+  - name: 打开疵品进出确认列表
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 切到待执行页签
+    click: {css: "[data-testid=defect-in-out-exec-tab] button:has-text('待执行')"}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 展开高级筛选
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+    timeout: 5000
+
+  - name: 按确认单号查询
+    fill: {css: "[data-query-field-key=confirmNo] textarea"}
+    value: "${confirm_no}"
+
+  - name: 点击搜索
+    click: {text: 搜索, exact: true, last: true}
+    wait_response: /wms/defectInOutConfirm/list
+    timeout: 60000
+
+  - name: 定位待执行确认单行
+    use_row: {text: "${confirm_no}"}
+    as: cpjc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 打开确认弹窗
+    click: {in: cpjc_row, role: button, name: 确认}
+    wait_visible: {testid: defect-in-out-confirm-dialog}
+    wait_visible: {css: "[data-testid=defect-in-out-confirm-dialog] .defect-in-out-review-qty"}
+    timeout: 60000
+
+  - name: 截图并检查复核数输入框样式
+    impl: scripts/b14779_shot.py:shot_dialog

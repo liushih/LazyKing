@@ -1,0 +1,8 @@
+version: 1
+flow: package-qc-make-b2c
+description: T-16603 造 B2C 包裹：低库存 SKU 的待审订单生成包裹并保存全检要求。
+env: dev
+vars: {}
+steps:
+  - name: 生成 B2C 包裹并保存质检要求
+    impl: scripts/package_qc_make_b2c.py:make_b2c_package

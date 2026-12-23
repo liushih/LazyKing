@@ -1,0 +1,41 @@
+version: 1
+flow: test-package-qc-execute-probe2
+description: test 环境探索：疵品行下拉与疵品数录入弹窗
+env: test
+vars:
+  qc_id: {default: "913965146488070161", description: 质检单 id}
+  qc_no: {default: QA261127001002, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: tab, name: 质检执行}
+    timeout: 60000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 60000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+    timeout: 60000
+
+  - name: 打开不良品分类下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 导出下拉结构
+    impl: scripts/browser_dump.py:dump
+
+  - name: 选择第一个分类
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 点疵品数 0
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .qc-defect-count-tag"}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 导出疵品数弹窗
+    impl: scripts/browser_dump.py:dump

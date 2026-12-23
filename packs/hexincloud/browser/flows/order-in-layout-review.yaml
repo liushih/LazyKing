@@ -1,0 +1,12 @@
+version: 1
+flow: order-in-layout-review
+description: 打开 TEST 入库审批设计器并核对 SVG 渲染
+env: test
+vars:
+  definition_id: {required: true, description: 流程 ID}
+  out_dir: {required: true, description: 图像和渲染数据输出目录}
+  mode: {default: probe, description: probe 或 review}
+steps:
+  - name: 打开流程画布并检查实际渲染
+    impl: scripts/order_in_layout_review.py:review
+    timeout: 60000

@@ -1,0 +1,8 @@
+version: 1
+flow: b2d-repick-release-submit
+description: 质检完成后提交加工放行（观看模式高亮操作结果）
+env: dev
+steps:
+  - name: 质检完成后提交加工
+    impl: scripts/b2d_key_demo.py:submit_release
+    timeout: 180000

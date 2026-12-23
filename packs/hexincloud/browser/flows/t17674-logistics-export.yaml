@@ -1,0 +1,32 @@
+version: 1
+flow: t17674-logistics-export
+description: T-17674 演示物流方式按「物流方式归属」筛选后导出，提交成功并弹出导出进度
+env: test
+vars:
+  affiliation: {default: "T17674归属-20261208", description: 物流方式归属筛选值}
+steps:
+  - name: 打开物流方式列表
+    goto: ${BASE_URL}/logistics/logisticsMode/type
+    wait_url: {contains: /logisticsMode/type}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeAffiliation\"] input"}
+
+  - name: 填写物流方式归属
+    fill: {placeholder: 请输入物流方式归属}
+    value: ${affiliation}
+
+  - name: 按归属查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_visible: {css: ".query-chip:has-text('物流方式归属：${affiliation}')"}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 导出当前筛选结果
+    click: {role: button, name: 导出, exact: true}
+    wait_response: {url_contains: /masterdata/logisticsType/export, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 导出任务已提交}
+    expect_visible: {css: ".user-task-progress-dialog"}

@@ -1,0 +1,27 @@
+version: 1
+flow: requisition-apply
+description: 领用申请（申请人视角）：切到申请人账号→新建部门领用申请→选来源仓/SKU→保存并提交→切回 admin
+env: dev
+vars:
+  role: {default: applicant, description: 当前登录角色}
+  purpose: {default: "adapter 浏览器测试", description: 用途}
+  quantity: {default: "2", description: 申请数量}
+  responsible_name: {default: "刘师豪", description: 责任人姓名}
+  warehouse_name: {default: "厦门普货仓", description: 来源仓}
+  company_name: {default: "和新集团", description: 所属公司}
+steps:
+  - name: 切换到申请人账号
+    impl: scripts/requisition_ui.py:switch_account
+
+  - name: 打开新增领用申请
+    goto: ${BASE_URL}/requisitionChild/form
+    wait_visible: {text: 新增领用申请, exact: true}
+
+  - name: 填写并提交申请
+    impl: scripts/requisition_ui.py:fill_apply_form
+
+  - name: 切回 admin
+    impl: scripts/requisition_ui.py:switch_account
+
+  - name: 断言回到首页
+    expect_url: {path: /index}

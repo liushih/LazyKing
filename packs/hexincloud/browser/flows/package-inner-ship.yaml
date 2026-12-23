@@ -1,0 +1,42 @@
+version: 1
+flow: package-inner-ship
+description: B2C 待发货按出库单号筛选后转已发货
+env: dev
+vars:
+  out_no: {required: true, description: 出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待发货
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待发货')"}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 展开查询
+    click: {role: button, name: 展开}
+
+  - name: 填出库单号
+    impl: scripts/package_inner_ship.py:fill_outbound_no
+
+  - name: 搜索
+    click: {role: button, name: 搜索, last: true}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 定位出库行
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+
+  - name: 勾选出库行
+    impl: scripts/package_inner_ship.py:check_row
+
+  - name: 打开转已发货
+    click: {role: button, name: 转已发货}
+    wait_response: {url_contains: /pickingPlan/delivery/batchShipPreview}
+    wait_visible: {text: 转已发货确认, exact: true}
+
+  - name: 确认转已发货
+    click: {role: button, name: 确定, last: true}
+    wait_response: {url_contains: /pickingPlan/delivery/batchShipConfirm}

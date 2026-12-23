@@ -1,0 +1,17 @@
+version: 1
+flow: package-qc-defect-category-check
+description: 包裹质检详情疵品行「不良品分类」列与字典下拉
+env: dev
+vars:
+  qc_id: {default: "998000000000000001", description: 待执行质检单 id}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}
+    wait_url: {contains: /purchase/packageQcChild/detail}
+    wait_response: /oms/packageQc/${qc_id}
+
+  - name: 分类列表头
+    expect_visible: {text: 不良品分类, exact: true}
+
+  - name: 分类下拉存在
+    expect_count: {locator: {css: ".detail-table .standard-select"}, min: 1}

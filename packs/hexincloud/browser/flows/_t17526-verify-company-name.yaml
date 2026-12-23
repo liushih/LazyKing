@@ -1,0 +1,29 @@
+version: 1
+flow: _t17526-verify-company-name
+description: 验证提货单列表主体列显示公司名称而不是 ID
+env: dev
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true}
+    expect_count: {locator: {css: ".delivery-order-query-panel .standard-date-picker"}, eq: 2}
+
+  - name: 清空默认转待发货时间
+    impl: scripts/t17526_helpers.py:clear_create_time_range
+
+  - name: 按出库单号筛选
+    fill: {placeholder: 请输入出库单号或组包单号}
+    value: WOS26102701411
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /wms/deliveryOrder/list
+    wait_visible: {text: DO261027001411, exact: true}
+
+  - name: 主体显示公司名称
+    expect_text: {locator: {css: "table tbody tr:has-text('DO261027001411')"}, contains: 厦门和新国际贸易有限公司}

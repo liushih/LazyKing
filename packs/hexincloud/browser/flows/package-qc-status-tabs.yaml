@@ -1,0 +1,44 @@
+version: 1
+flow: package-qc-status-tabs
+description: T-16603 包裹质检列表状态页签与数量。8 个页签齐全、空状态页签提示、切页签后按状态过滤列表。
+env: dev
+vars: {}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 状态页签齐全
+    expect_count: {locator: {css: ".delivery-status-tab"}, min: 8}
+
+  - name: 长页签名称渲染
+    expect_count: {locator: {text: 待仓储确认疵品数, exact: true}, min: 1}
+
+  - name: 取消页签渲染
+    expect_count: {locator: {text: 已取消, exact: true}, min: 1}
+
+  - name: 切到待执行
+    click: {role: tab, name: 待执行}
+    wait_response: /oms/packageQc/list
+
+  - name: 待执行无数据提示
+    expect_visible: {text: 暂无包裹质检单, exact: true}
+
+  - name: 切到待分配
+    click: {role: tab, name: 待分配}
+    wait_response: /oms/packageQc/list
+
+  - name: 待分配有数据
+    expect_count: {locator: {css: ".package-qc-table .status-pill"}, min: 1}
+
+  - name: 切回全部
+    click: {role: tab, name: 全部}
+    wait_response: /oms/packageQc/list
+
+  - name: 全部页签有数据
+    expect_count: {locator: {css: ".package-qc-table tbody tr"}, min: 1}
+
+  - name: 页签数量与接口一致
+    impl: scripts/package_qc_status_count_check.py:assert_tab_counts
+

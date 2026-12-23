@@ -1,0 +1,147 @@
+version: 1
+flow: cpjc-demo-all-defect
+description: 演示全疵品分支：包裹质检分配 → 执行提交全部疵品 → 绑定供应商生成疵品进出确认 → 确认后出库作废、不生成返架
+env: dev
+vars:
+  qc_id: {required: true, description: 包裹质检单 id}
+  qc_no: {required: true, description: 包裹质检单号（单件，整单都是疵品）}
+  inspector: {default: 程序猿, description: 质检员显示名}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 列表中看到这张待分配质检单
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+    timeout: 90000
+
+  - name: 打开质检详情分配质检员
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {text: 质检部备注}
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+
+  - name: 重新打开详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {text: 质检部备注}
+    timeout: 90000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 90000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+
+  - name: 打开疵品商品行下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择疵品商品行
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 填写疵品数（整单 1 件全是疵品）
+    fill: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> td:nth-child(2) input"}
+    value: "1"
+
+  - name: 提交质检结果
+    click: {css: ".package-qc-footer .query-btn-primary"}
+
+  - name: 确认提示
+    click: {role: button, name: 确定, last: true}
+    optional: true
+
+  - name: 提交后进入待绑定
+    wait_text: {locator: {css: "body"}, contains: 待绑定}
+    timeout: 90000
+
+  - name: 回到详情页绑定供应商
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 90000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 绑定供应商}
+
+  - name: 展开供应商下拉
+    click: {css: "section.standard-modal:visible .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定，生成疵品进出确认
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+    timeout: 90000
+
+  - name: 读取生成的疵品进出确认单号
+    impl: scripts/cpjc_demo.py:read_confirm_no
+
+  - name: 读取关联出库单号
+    impl: scripts/cpjc_demo.py:read_out_no
+
+  - name: 打开疵品进出确认列表
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 列表中找到这张待执行确认单
+    use_row: {text: "${confirm_no}"}
+    as: cpjc_row
+    wait_visible: true
+    timeout: 90000
+
+  - name: 行内来源为包裹质检
+    expect_text: {locator: {css: "table >> nth=0"}, contains: 包裹质检}
+
+  - name: 点行内确认
+    click: {in: cpjc_row, role: button, name: 确认}
+    wait_visible: {testid: defect-in-out-confirm-dialog}
+    wait_visible: {text: 本单来自包裹质检}
+
+  - name: 弹窗说明包裹质检口径
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: 确认后按疵品数生成疵品调拨与采购争议}
+
+  - name: 点确定执行确认
+    click: {css: "[data-testid='defect-in-out-confirm-dialog'] [data-testid='defect-in-out-confirm-submit']"}
+    wait_response: {url_contains: /confirm, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 成功}
+
+  - name: 列表状态变为已执行
+    use_row: {text: "${confirm_no}"}
+    as: cpjc_row_after
+    expect_text: {locator: {css: "table >> nth=0"}, contains: 已执行}
+
+  - name: 回到包裹质检详情，确认质检完成并关联本单
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {text: 关联疵品进出确认}
+    expect_text: {locator: {css: "body"}, contains: "${confirm_no}"}
+    expect_text: {locator: {css: "body"}, contains: 质检完成}
+
+  - name: 打开返架中心待返架
+    goto: ${BASE_URL}/wms/outboundOps/returnRack
+    wait_url: {contains: /wms/outboundOps/returnRack}
+    wait_response: /wms/returnRack/list
+
+  - name: 全疵品不出现在待返架列表
+    expect_count: {locator: {text: "${out_no}"}, max: 0}
+
+  - name: 核对全疵品结果
+    impl: scripts/cpjc_demo.py:verify_all_defect

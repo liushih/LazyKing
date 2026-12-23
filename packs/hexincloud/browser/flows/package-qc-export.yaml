@@ -1,0 +1,31 @@
+version: 1
+flow: package-qc-export
+description: T-16603 包裹质检列表导出、明细导出、打印报告
+env: dev
+vars:
+  qc_no: {default: QA261112001015, description: 本轮测试质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 勾选质检单
+    check: {in: qc_row, css: "input[type=checkbox]"}
+
+  - name: 明细导出
+    click: {role: button, name: 明细导出}
+    wait_response: /oms/packageQc/exportDetail
+
+  - name: 打印报告
+    click: {role: button, name: 打印报告}
+    wait_response: /oms/packageQc/print
+
+  - name: 导出列表
+    click: {role: button, name: 导出, exact: true}
+    wait_response: /oms/packageQc/export

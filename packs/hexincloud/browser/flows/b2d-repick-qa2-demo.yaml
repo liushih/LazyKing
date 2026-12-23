@@ -1,0 +1,85 @@
+version: 1
+flow: b2d-repick-qa2-demo
+description: B2D 缺货补拣重检演示：补拣完成后自动生成的加工前质检单（8 件），以及质检放行后的出库/加工结果
+env: dev
+vars:
+  qa1: {default: QA261204001002, description: 首检单（10 件）}
+  qa2: {default: QA261204001003, description: 补拣重检单（自动生成，8 件）}
+  qa2_id: {default: "916617718537572372", description: 补拣重检单 id}
+  out_no: {default: WOS26120401002, description: 出库单号}
+  proc_no: {default: JGN202612041002, description: 加工单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位首检单
+    use_row: {text: "${qa1}"}
+    as: qa1_row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 首检单为加工前
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa1}')"}, contains: 加工前}
+
+  - name: 定位补拣重检单
+    use_row: {text: "${qa2}"}
+    as: qa2_row
+    wait_visible: true
+
+  - name: 重检单同样为加工前且已完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa2}')"}, contains: 加工前}
+
+  - name: 重检单状态质检完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${qa2}')"}, contains: 质检完成}
+
+  - name: 打开重检单详情
+    click: {in: qa2_row, role: button, name: 详情}
+    wait_visible: {css: "body:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 等待详情加载
+    wait_text: {locator: {css: "body"}, contains: "${qa2}"}
+    timeout: 120000
+
+  - name: 检验类型为加工前
+    expect_text: {locator: {css: ".el-form-item:has-text('检验类型')", last: true}, contains: 加工前}
+
+  - name: 来源包裹为本次出库包裹
+    expect_text: {locator: {css: ".el-form-item:has-text('包裹')", last: true}, contains: BO20261204001011}
+
+  - name: 订单数量为自动计算的本轮实拣数 8
+    expect_text: {locator: {css: ".el-form-item:has-text('订单数量')", last: true}, contains: "8"}
+
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待发货页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待发货')"}
+    wait_response: /wms/pickingPlan/list
+    timeout: 120000
+
+  - name: 定位出库单
+    use_row: {text: "${out_no}"}
+    as: out_row
+    wait_visible: true
+
+  - name: 出库单已放行到待发货
+    expect_text: {locator: {css: "table tbody tr:has-text('${out_no}')"}, contains: 待发货}
+
+  - name: 打开加工单列表
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 定位加工单
+    use_row: {text: "${proc_no}"}
+    as: proc_row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 加工单已加工完成
+    expect_text: {locator: {css: "table tbody tr:has-text('${proc_no}')"}, contains: 加工完成}

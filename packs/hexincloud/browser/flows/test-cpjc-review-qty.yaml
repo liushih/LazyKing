@@ -1,0 +1,48 @@
+version: 1
+flow: test-cpjc-review-qty
+description: test 环境：确认疵品进出时复核数超过参检数应被拦截
+env: test
+vars:
+  confirm_no: {default: CPJC2612011009, description: 确认单号}
+steps:
+  - name: 打开疵品进出确认列表
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 展开高级筛选
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+    timeout: 5000
+
+  - name: 按确认单号查询
+    fill: {css: "[data-query-field-key=confirmNo] textarea"}
+    value: "${confirm_no}"
+
+  - name: 点击搜索
+    click: {text: 搜索, exact: true, last: true}
+    wait_response: /wms/defectInOutConfirm/list
+    timeout: 60000
+
+  - name: 定位确认单行
+    use_row: {text: "${confirm_no}"}
+    as: cpjc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 打开确认弹窗
+    click: {in: cpjc_row, role: button, name: 确认}
+    wait_visible: {testid: defect-in-out-confirm-dialog}
+    timeout: 60000
+
+  - name: 复核数改为 2
+    fill: {css: "[data-testid=defect-in-out-confirm-dialog] input[type=number]"}
+    value: "2"
+
+  - name: 点确定
+    click: {testid: defect-in-out-confirm-submit}
+    timeout: 60000
+
+  - name: 提示不超过参检数量
+    expect_text: {locator: {css: ".el-message"}, contains: 不超过参检数量}
+    timeout: 60000

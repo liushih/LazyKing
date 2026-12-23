@@ -2,7 +2,7 @@
 
 全局安装的 LazyKing 工具、项目共享测试资产包、本机私有数据三者的目录约定，以及技能共用的「第 0 步：环境检查」细节。
 
-**工具装在本机一份，不再复制进业务仓库；共享测试资产放在可配置的 `assets_dir/<key>/` 资产包（含 `pack.yaml`），可通过 `project.py pack` / `import-pack` 分发；旧布局 `<仓库>/.data-tools/` 仍兼容。个人配置、密钥、台账、报告与浏览器运行产物只在本机 `~/.data-tools/`，不进入任何 git 或资产包。**
+**工具装在本机一份，不再复制进业务仓库；共享测试资产默认放在 LazyKing 仓库的 `packs/<key>/` 资产包（含 `pack.yaml`，可随 git 提交或用 `project.py pack` / `pack --all` 打成 zip 分享，zip 内为 `packs/<key>/...`，解压到 LazyKing 根目录即用）；也可用 `assets_dir` 指到外部目录，旧布局 `<仓库>/.data-tools/` 仍兼容。个人配置、密钥、台账、报告与浏览器运行产物只在本机 `<TOOLS_DIR>/.local/`（整目录 gitignore），不进入任何 git 或资产包。**
 
 ## 目录布局
 
@@ -18,7 +18,7 @@
 ├── install.ps1                       # 写入各 AI 工具的用户级全局入口
 └── .venv/                            # 本机生成，不提交
 
-<assets_dir>/                           # 本机配置的测试资产根目录（config.yaml 的 assets_dir 或 DATA_TOOLS_ASSETS_DIR）
+<TOOLS_DIR>/packs/                      # 默认测试资产根目录（可用 config.yaml 的 assets_dir 或 DATA_TOOLS_ASSETS_DIR 覆盖）
 └── <key>/                            # 项目共享测试资产包，例：hexincloud / legacy-erp / overseas-wms
     ├── pack.yaml                     # 清单：version: 1、key、name、remotes（git remote 列表）
     ├── adapter.yaml                  # 业务规则，${VAR} 占位
@@ -40,7 +40,7 @@
     ├── .gitignore                    # 保险：忽略误放的私密文件（仅旧布局）
     └── ...                           # 同上共享资产结构
 
-~/.data-tools/                        # 本机私有根，可用 DATA_TOOLS_HOME 覆盖
+<TOOLS_DIR>/.local/                        # 本机私有根，可用 DATA_TOOLS_HOME 覆盖
 ├── config.yaml                       # 本机配置：tools_dir、assets_dir、data_tools 更新设置
 ├── .update-check.json                # 更新检查缓存
 ├── repos.yaml                        # 本机仓库注册表：项目 key → 本机仓库根路径列表
@@ -66,7 +66,7 @@
 
 项目身份由当前 git 仓库的 remote 与 `pack.yaml` 的 `remotes` 映射得到（支持短 key，如 `hexincloud`、`legacy-erp`、`overseas-wms`；没有 pack.yaml 时兼容归一化 key `github.com/owner/repo`），与磁盘位置无关。也可以直接在资产包目录内运行。工作副本 id 默认是 `<仓库目录名>-<哈希>`（无仓库时按资产包目录计算），同一目录固定，同项目不同 clone 各用各的 workspace；`DATA_TOOLS_PROJECT_KEY`、`DATA_TOOLS_WORKSPACE` 可显式覆盖。
 
-解析优先级：`--project <key>` > `DATA_TOOLS_PROJECT_KEY`。未显式指定时，在 git 仓库内优先用 git remote 匹配 `pack.yaml` 的 `remotes`，再回退旧布局 remote 归一化 key；不在 git 仓库，或当前就在配置的 `<assets_dir>/<key>/` 项目包内时才直接采用当前/上级目录的 `pack.yaml`。显式 key 对应 `<assets_dir>/<key>/`。共享资产优先使用 `<assets_dir>/<key>/`（含 `pack.yaml`），没有配置或没有对应包时兼容 `<仓库>/.data-tools/`。
+解析优先级：`--project <key>` > `DATA_TOOLS_PROJECT_KEY`。未显式指定时，在 git 仓库内优先用 git remote 匹配 `pack.yaml` 的 `remotes`，再回退旧布局 remote 归一化 key；不在 git 仓库，或当前就在 `<assets_dir>/<key>/` 项目包内时才直接采用当前/上级目录的 `pack.yaml`。显式 key 对应 `<assets_dir>/<key>/`。共享资产优先使用 `<TOOLS_DIR>/packs/<key>/`（或自定义 `<assets_dir>/<key>/`，含 `pack.yaml`），没有对应包时兼容 `<仓库>/.data-tools/`。
 
 `scripts/project.py show --json` 打印解析结果，技能和排障都以它为准：
 
@@ -74,32 +74,32 @@
 {
   "key": "hexincloud",
   "root": "D:/project/hexin/hexincloud",
-  "assets": "D:/data-tools-assets/hexincloud",
-  "local": "C:/Users/liush/.data-tools/projects/hexincloud",
-  "workspace": "C:/Users/liush/.data-tools/projects/hexincloud/workspaces/hexincloud-a4eeaad9",
+  "assets": "D:/project/LazyKing/packs/hexincloud",
+  "local": "D:/project/LazyKing/.local/projects/hexincloud",
+  "workspace": "D:/project/LazyKing/.local/projects/hexincloud/workspaces/hexincloud-a4eeaad9",
   "assets_exists": true,
   "assets_source": "pack",
-  "pack_manifest": "D:/data-tools-assets/hexincloud/pack.yaml"
+  "pack_manifest": "D:/project/LazyKing/packs/hexincloud/pack.yaml"
 }
 ```
 
 | 概念 | 占位符 | 路径 | 用途 |
 |---|---|---|---|
 | 仓库根 | `<root>` | 当前 git checkout 根；无仓库时是资产包目录 | 业务仓库 / 资产包 |
-| 项目资产 | `<assets>` | `<assets_dir>/<key>/`（旧布局 `<root>/.data-tools/`） | 共享规则、脚本、模板；`assets_source` 为 `pack` 或 `repo` |
-| 项目私有 | `<local>` | `~/.data-tools/projects/<项目key>/` | 个人值、密钥、token；不进任何 git |
+| 项目资产 | `<assets>` | `<TOOLS_DIR>/packs/<key>/`（或自定义 `<assets_dir>/<key>/`；旧布局 `<root>/.data-tools/`） | 共享规则、脚本、模板；`assets_source` 为 `pack` 或 `repo` |
+| 项目私有 | `<local>` | `<TOOLS_DIR>/.local/projects/<项目key>/` | 个人值、密钥、token；不进任何 git |
 | 工作副本 | `<workspace>` | `<local>/workspaces/<工作副本id>/` | 台账、报告、浏览器运行产物；不进任何 git |
 
-命令默认自动识别当前仓库或资产包的项目；需要覆盖时才传 `--project <key>`。不在 git 仓库、没有可用网络 remote、不在资产包内且没有配置 `assets_dir` 时按 `project.py` 的报错处理（补 remote、配置 assets_dir 或显式传 `--project <key>`）。
+命令默认自动识别当前仓库或资产包的项目；需要覆盖时才传 `--project <key>`。不在 git 仓库且不在资产包内时按 `project.py` 的报错处理（进业务仓库、补 remote 或显式传 `--project <key>`）。
 
-`DATA_TOOLS_HOME` 只覆盖本机私有根 `~/.data-tools`。私有根不能指向共享资产目录（旧布局 `.data-tools/` 或测试资产包）；沙箱只允许写工作区时可指向仓库外或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`）。
+`DATA_TOOLS_HOME` 只覆盖本机私有根 `<TOOLS_DIR>/.local`。私有根不能指向共享资产目录（旧布局 `.data-tools/` 或测试资产包）；沙箱只允许写工作区时可指向仓库外或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`）。
 
 ## 共享与私有的边界
 
-- 共享资产（`<assets>/`）：`pack.yaml`（外部资产包清单，旧布局可无）、`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置、流程、`controls.md`、`pitfalls.md`。只放团队事实与 `${VAR}` 占位符，不写密码、令牌、个人账号、个人标识或本机绝对路径；由 AI 按技能写入。外部资产包由维护人通过 `project.py pack` 打包分发（自动排除个人/运行文件）；旧布局由用户通过 `git-workflow` 提交并推送。
+- 共享资产（`<assets>/`）：`pack.yaml`（资产包清单，旧布局可无）、`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置、流程、`controls.md`、`pitfalls.md`。只放团队事实与 `${VAR}` 占位符，不写密码、令牌、个人账号、个人标识或本机绝对路径；由 AI 按技能写入。默认 `packs/<key>/` 可随 LazyKing git 提交，或用 `project.py pack` / `pack --all` 打包分发（自动排除个人/运行文件并拒绝本机绝对路径）；旧布局由用户通过 `git-workflow` 提交并推送。
 - 个人配置（`<local>/`）：`personal.yaml`（非敏感个人值）、`.env`（密钥）、`.token.json`（token 缓存）。同项目所有 clone 共用，只在本机，不提交进任何 git 或资产包。
 - 运行产物（`<workspace>/`）：`ledger.csv`、`state.json`、`reports/`（含 `.collect/`、`.audience`、`.role`）、`browser/` 下的 profile、reports、artifacts、probes、traces、state。按工作副本隔离，同项目多个 clone 并行互不干扰，不提交进任何 git 或资产包。
-- 旧布局的 `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；不要用 `git add -f` 绕过。外部资产包用 `project.py pack` 的过滤与 `import-pack` 的校验。
+- 根目录 `.gitignore` 忽略 `.local/` 与 `packs/**` 下的个人/运行文件，不要用 `git add -f` 绕过；旧布局的 `<assets>/.gitignore` 继续兜底。打包时 `project.py pack` / `pack --all` 过滤个人/运行文件与绝对路径，`import-pack` 拒绝包含这些内容的压缩包。
 - 复杂业务的 impl 模块（如登录客户端、链路封装）放 `<assets>/scripts/`；不要写死旧工具路径，也不假设资产目录在业务仓库内。凭据读 `<local>/.env`，token 缓存写 `<local>/.token.json`。
 
 ## 全局安装与技能入口
@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/install.ps1 -Target all -Sc
 
 1. 安装脚本渲染的全局入口已替换为实际路径，直接使用。
 2. 仍是字面占位符时（插件市场/Codex 全局块），读环境变量 `DATA_TOOLS_DIR`。
-3. 仍找不到时读 `~/.data-tools/config.yaml` 的 `tools_dir`（`setup.ps1` 会写入）。
+3. 仍找不到时读 `<TOOLS_DIR>/.local/config.yaml` 的 `tools_dir`（`setup.ps1` 会写入）。
 4. 仍找不到就提示用户先运行 LazyKing 的 `setup.ps1` 或设置 `DATA_TOOLS_DIR`，不向上查找 `data-tools/`。
 
 命令里保留 `<TOOLS_DIR>` 占位符，不写死本机绝对路径；换机器或 clone 到别的目录都不会失效。
@@ -179,7 +179,7 @@ powershell -ExecutionPolicy Bypass -File <TOOLS_DIR>/bootstrap.ps1
 
 有新版本时，技能询问用户「发现新版本，是否现在更新？」。用户确认后运行 `update.ps1`，只更新全局工具目录（`git pull --ff-only`、补装依赖、刷新全局技能入口），不触碰任何业务仓库，也不提交任何业务仓库文件。用户拒绝则继续，本次会话不再追问。脚本不存在、无新版本、检查失败或 `update_check` 关闭时继续。
 
-更新设置读 `~/.data-tools/config.yaml` 的 `data_tools` 段（`source`、`update_check`、`check_interval_hours`、`failure_cooldown_minutes`），缓存写 `~/.data-tools/.update-check.json`。更新检查成功按 `check_interval_hours`（默认 24 小时）缓存；失败按 `failure_cooldown_minutes`（默认 15 分钟）冷却，避免离线时每次技能启动都等网络。设置 `update_check: false` 可彻底关闭检查。
+更新设置读 `<TOOLS_DIR>/.local/config.yaml` 的 `data_tools` 段（`source`、`update_check`、`check_interval_hours`、`failure_cooldown_minutes`），缓存写 `<TOOLS_DIR>/.local/.update-check.json`。更新检查成功按 `check_interval_hours`（默认 24 小时）缓存；失败按 `failure_cooldown_minutes`（默认 15 分钟）冷却，避免离线时每次技能启动都等网络。设置 `update_check: false` 可彻底关闭检查。
 
 ## 个人配置
 

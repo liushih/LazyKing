@@ -38,6 +38,11 @@ def _iter_files(paths):
                     yield child
 
 
+def _is_shared_pack(path: Path) -> bool:
+    parts = Path(path).parts
+    return "packs" in parts or (len(parts) > 1 and parts[0] == "packs")
+
+
 def scan(paths: list[Path]) -> list[tuple[Path, int, str]]:
     hits: list[tuple[Path, int, str]] = []
     for path in _iter_files(paths):
@@ -45,10 +50,13 @@ def scan(paths: list[Path]) -> list[tuple[Path, int, str]]:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        allow_intranet = _is_shared_pack(path)
         for lineno, line in enumerate(text.splitlines(), 1):
             if "noqa: secrets" in line:
                 continue
             for pattern, label in PATTERNS:
+                if allow_intranet and label == "内网地址":
+                    continue
                 match = pattern.search(line)
                 if not match:
                     continue

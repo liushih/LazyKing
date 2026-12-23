@@ -1,0 +1,53 @@
+version: 1
+flow: overseas-allot-bind-a4
+description: 海外仓配货出库绑定拣货人并 A4 打印进入下一环节
+env: test
+vars:
+  out_no: {required: true, description: 出库计划单号}
+  picker: {default: 测试账号, description: 拣货人显示名}
+steps:
+  - name: 打开配货出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y48
+    wait_visible: {text: 配货出库}
+
+  - name: 切换未拣货页签
+    click: {role: tab, name: 未拣货, exact: true}
+    wait_visible: {role: textbox, name: 出库计划, exact: true}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出出库计划
+    wait_visible: {text: "${out_no}", exact: true}
+
+  - name: 勾选出库计划
+    check: {css: 'input[aria-label="${out_no}"]'}
+
+  - name: 打开绑定拣货人
+    click: {role: button, name: 绑定拣货人, exact: true}
+    wait_visible: {css: '[role="dialog"]:visible'}
+
+  - name: 等待拣货人加载
+    wait_hidden: {text: 正在加载…}
+
+  - name: 选择拣货人
+    impl: scripts/overseas_steps.py:select_picker
+
+  - name: 选择A4打印
+    click: {role: radio, name: A4打印, exact: true}
+
+  - name: 确定绑定
+    click: {role: button, name: 确定, exact: true}
+    wait_visible: {text: A4打印预览}
+
+  - name: 打印并进入下一环节
+    click: {role: button, name: 打印并进入下一个环节, exact: true}
+    wait_visible: {text: 打印并进入下一个环节？}
+
+  - name: 确认进入下一环节
+    click: {role: button, name: 是, exact: true}
+    wait_hidden: {text: A4打印预览}

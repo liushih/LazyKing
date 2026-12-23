@@ -1,0 +1,71 @@
+version: 1
+flow: t17586-box-spec-delete-regression
+description: T-17586 装箱大屏：删除被箱子引用的个人箱规 → 确认提示引用箱号 → 删除后任务刷新、箱号后缀保持、箱子仍在列表
+env: dev
+steps:
+  - name: 准备可装箱计划并开始装箱
+    impl: scripts/t17586_packing.py:pick_and_start
+    timeout: 180000
+
+  - name: 打开装箱大屏
+    goto: ${BASE_URL}/ops/packingTaskScreen?planIds=${plan_id}
+    wait_url: {contains: /ops/packingTaskScreen}
+    wait_visible: {text: "${out_no}"}
+    timeout: 120000
+
+  - name: 定位待装 SKU
+    use_row: {text: "${sku_code}", row_css: ".sku-line--screen"}
+    as: pool_row
+    wait_visible: true
+
+  - name: 勾选待装 SKU 装入当前箱
+    click: {in: pool_row, css: ".el-checkbox"}
+    wait_text: {locator: {css: "body"}, contains: "当前箱 SKU（1）"}
+
+  - name: 自动填入箱号
+    click: {text: 自动填入, exact: true}
+    wait_hidden: {text: 填入中…}
+
+  - name: 新建箱（不填箱规和重量）
+    click: {text: 新建箱, exact: true}
+    wait_response: {url_contains: /wms/b2dPacking/createBox, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 新建箱成功}
+
+  - name: 读取箱号
+    impl: scripts/t17586_packing.py:read_box_no
+
+  - name: 创建个人箱规
+    impl: scripts/t17586_packing.py:create_personal_spec
+
+  - name: 编辑箱
+    click: {text: 编辑, exact: true, last: true}
+    wait_visible: {text: 保存箱, exact: true}
+
+  - name: 打开历史箱规
+    click: {text: 历史箱规, exact: true, last: true}
+    wait_visible: {text: 选择历史箱规, exact: true}
+
+  - name: 选择新建的个人箱规
+    impl: scripts/t17586_packing.py:pick_spec_by_name
+
+  - name: 确定箱规
+    click: {role: button, name: 确定, last: true}
+    wait_hidden: {text: 选择历史箱规}
+
+  - name: 保存箱规
+    click: {text: 保存箱, exact: true}
+    wait_response: {url_contains: /wms/b2dPacking/createBox, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 保存箱成功}
+
+  - name: 记录箱号后缀
+    impl: scripts/t17586_packing.py:read_suffix
+
+  - name: 再次打开历史箱规
+    click: {text: 历史箱规, exact: true, last: true}
+    wait_visible: {text: 选择历史箱规, exact: true}
+
+  - name: 删除被引用的箱规并校验提示
+    impl: scripts/t17586_packing.py:delete_spec_with_reference_tip
+
+  - name: 校验刷新后箱号后缀保持且箱子仍在
+    impl: scripts/t17586_packing.py:assert_spec_delete_result

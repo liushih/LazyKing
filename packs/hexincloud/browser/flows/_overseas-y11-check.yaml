@@ -1,0 +1,37 @@
+version: 1
+flow: _overseas-y11-check
+description: 海外仓 B2C 出库核单页执行核单
+env: test
+vars:
+  pkg_no: {required: true, description: 包裹号}
+  scan_no: {required: false, description: 核单扫描号}
+  tracking_no: {required: false, description: 跟踪号}
+  out_no: {required: false, description: 出库号}
+steps:
+  - name: 打开 B2C 出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y11
+    wait_visible: {text: B2C出库}
+
+  - name: 切换核单页签
+    click: {role: tab, name: 核单, exact: true}
+    wait_visible: {role: textbox, name: 包裹编号, exact: true}
+
+  - name: 输入包裹编号
+    fill: {role: textbox, name: 包裹编号, exact: true}
+    value: "${pkg_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+    wait_visible: {text: "${pkg_no}", exact: true}
+
+  - name: 勾选包裹
+    check: {css: 'input[aria-label="${pkg_no}"]'}
+
+  - name: 点击核单
+    click: {role: button, name: 核单, exact: true}
+
+  - name: 包裹编号核单
+    click: {role: menuitem, name: 包裹编号核单, exact: true}
+
+  - name: 查看结果
+    impl: scripts/overseas_steps.py:check_complete

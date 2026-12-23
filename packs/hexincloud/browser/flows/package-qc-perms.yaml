@@ -1,0 +1,26 @@
+version: 1
+flow: package-qc-perms
+description: 普通角色（开发）在包裹质检详情能看到分配、保存按钮
+env: dev
+vars:
+  qc_no: {default: QA261112002027, description: 待分配质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 分配按钮可见
+    expect_visible: {role: button, name: 分配, exact: true}
+
+  - name: 保存按钮可见
+    expect_visible: {role: button, name: 保存, exact: true}

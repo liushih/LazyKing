@@ -1,0 +1,19 @@
+version: 1
+flow: t17707-api-guard
+description: 用页面登录态调用原接口，断言海外仓拦截
+env: test
+vars:
+  api_path: {required: true, description: 接口路径}
+  api_method: {default: POST, description: HTTP 方法}
+  api_body: {default: "{}", description: 请求体 JSON}
+  api_headers: {default: "{}", description: 额外请求头 JSON}
+  api_expect: {default: blocked, description: blocked=断言拦截，allowed=断言未被拦截}
+  api_expect_msg: {default: "", description: allowed 时额外断言返回 msg 包含的文本}
+  api_expect_data: {default: "", description: empty=断言 data 为 null/空，not_empty=断言 data 非空}
+steps:
+  - name: 打开系统首页
+    goto: ${BASE_URL}/index
+    wait_url: {contains: /index}
+
+  - name: 调用接口并断言拦截
+    impl: scripts/t17707_steps.py:api_guard

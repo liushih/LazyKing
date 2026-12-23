@@ -1,0 +1,136 @@
+version: 1
+flow: package-qc-demo-after
+description: 包裹质检后半段慢速演示：分配 → 执行提交（含1件疵品）→ 绑定供应商 → 仓储确认
+env: demo
+vars:
+  qc_no: {required: true, description: 待分配质检单号}
+  inspector: {default: 程序猿, description: 质检员显示名}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 等待详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+
+  - name: 分配后返回列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位（待执行）
+    use_row: {text: "${qc_no}"}
+    as: qc_row_exec
+    wait_visible: true
+
+  - name: 打开详情执行
+    click: {in: qc_row_exec, role: button, name: 详情}
+
+  - name: 等待执行详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 180000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+
+  - name: 打开疵品商品行下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择疵品商品行
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 填写疵品数
+    fill: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> td:nth-child(2) input"}
+    value: "1"
+
+  - name: 提交质检结果
+    click: {css: ".package-qc-footer .query-btn-primary"}
+
+  - name: 确认超过半数提示
+    click: {role: button, name: 确定, last: true}
+    optional: true
+
+  - name: 回到列表确认待绑定
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row2
+    wait_visible: true
+
+  - name: 再次打开质检详情
+    click: {in: qc_row2, role: button, name: 详情}
+
+  - name: 等待详情再次加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 绑定供应商}
+
+  - name: 展开供应商下拉
+    click: {css: "section.standard-modal:visible .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+
+  - name: 回到列表并重新打开详情
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 定位质检单行（仓储确认）
+    use_row: {text: "${qc_no}"}
+    as: qc_row3
+    wait_visible: true
+
+  - name: 打开详情做仓储确认
+    click: {in: qc_row3, role: button, name: 详情}
+
+  - name: 等待详情加载（仓储确认）
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 点仓储确认
+    click: {role: button, name: 仓储确认}
+
+  - name: 确认仓储确认
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 质检完成}

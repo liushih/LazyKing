@@ -1,0 +1,24 @@
+version: 1
+flow: _probe-waitcheck
+description: 探测 B2D 核单装箱行操作按钮与质检列
+env: dev
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到核单装箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: /wms/pickingPlan/list
+    timeout: 120000
+
+  - name: 等待目标行
+    wait_visible: {css: "table tbody tr:has-text('WOS26120401005')"}
+    timeout: 120000
+
+  - name: 打印行与按钮
+    impl: scripts/qc_qa2_probe.py:row_buttons
+
+  - name: 勾选后工具栏
+    impl: scripts/qc_qa2_probe.py:waitcheck_tools

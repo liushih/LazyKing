@@ -1,0 +1,29 @@
+version: 1
+flow: t14452-pickable-no-display
+description: 14452 回归：可提货行提货单号在页面与导出都显示「未生成正式提货单」，不出现占位主键
+env: test
+steps:
+  - name: 打开提货单管理
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: {url_contains: /wms/deliveryOrder/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 提货单状态选可提货
+    impl: scripts/t14452_delivery_no.py:filter_pickable
+
+  - name: 搜索可提货
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /wms/deliveryOrder/list, status: 200}
+
+  - name: 页面行断言
+    impl: scripts/t14452_delivery_no.py:assert_page_rows
+    timeout: 60000
+
+  - name: 提交导出
+    click: {css: "#deliveryOrderTablePanel .list-export-btn"}
+    wait_response: {url_contains: listExport/submit, status: 200}
+
+  - name: 下载并核对导出
+    impl: scripts/t14452_delivery_no.py:download_and_check
+    timeout: 240000

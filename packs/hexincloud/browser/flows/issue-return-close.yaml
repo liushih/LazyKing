@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-close
+description: 收口领用退还剩余回归
+env: dev
+steps:
+  - name: 收口剩余点
+    impl: scripts/issue_return_close.py:close_out

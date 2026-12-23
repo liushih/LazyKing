@@ -1,0 +1,40 @@
+version: 1
+flow: inventory-transaction-qc-confirm
+description: 库存操作流水按业务单号筛选，确认加工前质检确认的缺货增加流水已落库并展示
+env: test
+vars:
+  order_no: {default: JGCK202612021005, description: 加工出库单号}
+  sku: {default: MT220122-BK1-S, description: SKU}
+  qty: {default: 4, description: 本次变动数量}
+steps:
+  - name: 打开库存操作流水
+    goto: ${BASE_URL}/wms/stock/inventoryTransaction
+    wait_url: {contains: /wms/stock/inventoryTransaction}
+    wait_response: {url_contains: /wms/inventoryTransaction/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    optional: true
+    wait_visible: {css: ".filter-field:has(.filter-label:text-is(\"业务单号\")) input"}
+
+  - name: 填写业务单号
+    fill: {css: ".filter-field:has(.filter-label:text-is(\"业务单号\")) input"}
+    value: ${order_no}
+
+  - name: 查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /wms/inventoryTransaction/list, status: 200}
+    expect_count: {locator: {css: "table.order-table tbody tr"}, min: 1}
+
+  - name: 定位流水行
+    use_row: {text: "${order_no}"}
+    as: row
+    wait_visible: true
+
+  - name: 核对流水字段
+    expect_visible: {in: row, text: "${sku}", exact: true}
+    expect_visible: {in: row, text: 缺货数量, exact: true}
+
+  - name: 核对本次变动数量
+    wait_text: {locator: {in: row, css: "td:nth-child(9)"}, contains: "${qty}"}

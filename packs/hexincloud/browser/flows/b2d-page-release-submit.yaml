@@ -1,0 +1,16 @@
+version: 1
+flow: b2d-page-release-submit
+description: 页面操作演示：完成 QA2 后提交加工放行
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  proc_no: {default: JGN202612041005}
+  release: {default: "1"}
+steps:
+  - name: 出库核单装箱：质检已完成
+    impl: scripts/b2d_page_demo.py:outbound_qc
+    timeout: 180000
+
+  - name: 提交加工放行
+    impl: scripts/b2d_page_demo.py:submit_processing
+    timeout: 240000

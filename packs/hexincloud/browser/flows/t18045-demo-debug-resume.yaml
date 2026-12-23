@@ -1,0 +1,19 @@
+version: 1
+flow: t18045-demo-debug-resume
+description: T-18045 demo resume debug
+env: test
+steps:
+  - name: 打开列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: 恢复后续流转
+    impl: scripts/t18045_demo_debug_resume.py:resume_workflow
+
+  - name: 导入提交
+    impl: scripts/t18045_demo_steps.py:run_import_submit
+
+  - name: 导出
+    impl: scripts/t18045_demo_steps.py:run_exports

@@ -1,0 +1,8 @@
+version: 1
+flow: unsourced-return-guide
+description: 截取无源退件问题的页面操作步骤截图
+env: test
+steps:
+  - name: 按页面流程操作并截图
+    impl: scripts/logistics_test.py:guide_unsourced_pages
+    timeout: 180000

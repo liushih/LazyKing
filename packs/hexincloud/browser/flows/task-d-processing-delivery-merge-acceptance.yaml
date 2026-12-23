@@ -1,0 +1,128 @@
+version: 1
+flow: task-d-processing-delivery-merge-acceptance
+description: T4 加工出库提货单合并提货全链路验收：造两张单 → 合并预览/合并 → 无附件拦截 → 上传 → 转已发货 → DB 断言
+env: dev
+vars:
+  sku: {default: MT200277-BE1-5XL, description: 加工 SKU（无 OPEN 缺货异常）}
+  qty: {default: 3, description: 计划数量}
+  mode: {default: OUTSOURCE, description: 委外加工}
+  qc_before: {default: N, description: 加工前质检关，缩短造数链路}
+  qc_after: {default: N, description: 加工后质检关}
+steps:
+  # ---------- 第一张：加工计划 → 拣货 → 装箱 → 待出库（自动生成提货单） ----------
+  - name: 打开加工计划A
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+  - name: 点击新建A
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+  - name: 新建并提交计划A
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+  - name: 审核计划A
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000
+  - name: 转至仓库A
+    impl: scripts/processing_demo.py:transfer_plan
+    timeout: 120000
+  - name: 分配拣货员A
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 180000
+  - name: A4打印A
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 180000
+  - name: 拣货完成A
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 180000
+  - name: 推送装箱A
+    impl: scripts/processing_demo.py:push_packing
+    timeout: 180000
+  - name: 一键装箱完成A
+    impl: scripts/processing_demo.py:complete_packing
+    timeout: 180000
+  - name: 转至待出库A
+    impl: scripts/processing_demo.py:outbound_to_wait_send
+    timeout: 180000
+  - name: 记录第一张单与提货单
+    impl: scripts/task_d_processing_delivery_merge.py:save_out_a
+    timeout: 60000
+
+  # ---------- 第二张：同物流商/同仓库/同主体 ----------
+  - name: 打开加工计划B
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+  - name: 点击新建B
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+  - name: 新建并提交计划B
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+  - name: 审核计划B
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000
+  - name: 转至仓库B
+    impl: scripts/processing_demo.py:transfer_plan
+    timeout: 120000
+  - name: 分配拣货员B
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 180000
+  - name: A4打印B
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 180000
+  - name: 拣货完成B
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 180000
+  - name: 推送装箱B
+    impl: scripts/processing_demo.py:push_packing
+    timeout: 180000
+  - name: 一键装箱完成B
+    impl: scripts/processing_demo.py:complete_packing
+    timeout: 180000
+  - name: 转至待出库B
+    impl: scripts/processing_demo.py:outbound_to_wait_send
+    timeout: 180000
+  - name: 记录第二张单与提货单
+    impl: scripts/task_d_processing_delivery_merge.py:save_out_b
+    timeout: 60000
+
+  # ---------- 提货单列表：合并 ----------
+  - name: 打开出库页以便进入仓储菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+  - name: 进入提货单管理
+    impl: scripts/task_d_processing_delivery_merge.py:open_delivery_page
+    timeout: 60000
+  - name: 勾选两张加工提货单
+    impl: scripts/task_d_processing_delivery_merge.py:select_pair
+    timeout: 60000
+  - name: 打开合并提货预览并核对
+    impl: scripts/task_d_processing_delivery_merge.py:open_merge_preview
+    timeout: 60000
+  - name: 确认合并
+    impl: scripts/task_d_processing_delivery_merge.py:confirm_merge
+    timeout: 60000
+  - name: 校验合并后 1:N 关系
+    impl: scripts/task_d_processing_delivery_merge.py:verify_merged_row
+    timeout: 60000
+
+  # ---------- 附件门禁 → 上传 → 转已发货 ----------
+  - name: 未传附件时转已发货被拦截
+    impl: scripts/task_d_processing_delivery_merge.py:verify_blocked_before_upload
+    timeout: 90000
+  - name: 上传提货单附件
+    impl: scripts/task_d_processing_delivery_merge.py:upload_attachment
+    timeout: 90000
+  - name: 校验已上传附件
+    impl: scripts/task_d_processing_delivery_merge.py:verify_uploaded
+    timeout: 60000
+  - name: 转已发货
+    impl: scripts/task_d_processing_delivery_merge.py:row_ship
+    timeout: 180000
+  - name: 校验已发货与出库单状态
+    impl: scripts/task_d_processing_delivery_merge.py:verify_final
+    timeout: 90000

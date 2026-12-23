@@ -1,0 +1,33 @@
+version: 1
+flow: t17707-fba-waybill-visible
+description: T-17707 运单管理可见 FBA 运单，运单详情关联出库信息展示关联单号
+env: test
+vars:
+  waybill_no: {required: true, description: 物流订单号}
+  source_no: {required: true, description: 关联出库单号}
+steps:
+  - name: 打开运单管理
+    goto: ${BASE_URL}/logistics/logisticsOrder/waybillManagement
+    wait_url: {contains: /waybillManagement}
+    wait_response: {url_contains: /oms/logisticsOrder/list}
+
+  - name: 选择物流订单号查询维度
+    impl: scripts/t17707_steps.py:select_waybill_id_type_order_no
+
+  - name: 查询运单
+    fill: {css: "input.filter-control[placeholder='请输入']"}
+    value: "${waybill_no}"
+
+  - name: 触发查询
+    press: Enter
+
+  - name: 运单列表展示
+    wait_visible: {text: "${waybill_no}", exact: true}
+
+  - name: 打开运单详情
+    click: {text: "${waybill_no}", exact: true}
+    wait_visible: {css: ".waybill-detail-tabs"}
+
+  - name: 关联出库信息展示关联单号
+    wait_visible: {css: ".waybill-detail-table tbody tr:first-child .waybill-source-link"}
+    expect_text: {locator: {css: ".waybill-detail-table tbody tr:first-child .waybill-source-link"}, equals: "${source_no}"}

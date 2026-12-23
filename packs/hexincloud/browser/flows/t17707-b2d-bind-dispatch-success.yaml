@@ -1,0 +1,108 @@
+version: 1
+flow: t17707-b2d-bind-dispatch-success
+description: T-17707 B2D 绑定和派发：国内单绑定、汇总拣货、按单拣货派发
+env: test
+vars:
+  bind_no: {default: WOS26121301469, description: 国内 B2D 待拣货绑定单号}
+  summary_no: {default: WOS26112601028, description: 国内 B2D 汇总拣货派发单号}
+  order_no: {default: WOS26120502149, description: 国内 B2D 按单拣货派发单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询国内待拣货单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${bind_no}"
+
+  - name: 国内待拣货单展示
+    press: Enter
+    wait_visible: {text: "${bind_no}", exact: true}
+
+  - name: 定位绑定目标行
+    use_row: {text: "${bind_no}", checkbox: "input.standard-checkbox"}
+    as: bind_row
+    wait_visible: true
+
+  - name: 勾选绑定目标行
+    check: {in: bind_row, css: "input.standard-checkbox"}
+
+  - name: 打开绑定拣货员
+    click: {role: button, name: 绑定拣货员, exact: true}
+
+  - name: 绑定拣货人弹窗展示
+    wait_visible: {css: ".el-dialog:has-text('绑定拣货人')"}
+
+  - name: 打开拣货人下拉
+    click: {css: ".el-dialog:has-text('绑定拣货人') .el-select__wrapper"}
+
+  - name: 选择拣货人
+    click: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 提交绑定成功
+    click: {css: ".el-dialog:has-text('绑定拣货人') button.el-button--primary"}
+    wait_text: {locator: {css: "body"}, contains: 成功绑定}
+
+  - name: 清空待拣货默认时间筛选
+    impl: scripts/t17707_steps.py:prepare_transfer_filter
+
+  - name: 查询汇总拣货派发单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${summary_no}"
+
+  - name: 汇总拣货派发单展示
+    press: Enter
+    wait_visible: {text: "${summary_no}", exact: true}
+
+  - name: 定位汇总拣货派发行
+    use_row: {text: "${summary_no}", checkbox: "input.standard-checkbox"}
+    as: summary_row
+    wait_visible: true
+
+  - name: 勾选汇总拣货派发行
+    check: {in: summary_row, css: "input.standard-checkbox"}
+
+  - name: 打开推送PDA
+    click: {css: "button:has-text('推送PDA')", last: true}
+
+  - name: 选择汇总拣货
+    click: {css: ".el-dropdown-menu:visible .el-dropdown-menu__item:has-text('汇总拣货')"}
+
+  - name: 确认汇总拣货推送
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 推送成功}
+
+  - name: 切到拣货中页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='PICKING']"}
+    wait_response: {url_contains: outboundStatus=PICKING}
+
+  - name: 查询按单拣货派发单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${order_no}"
+
+  - name: 按单拣货派发单展示
+    press: Enter
+    wait_visible: {text: "${order_no}", exact: true}
+
+  - name: 定位按单拣货派发行
+    use_row: {text: "${order_no}", checkbox: "input.standard-checkbox"}
+    as: order_row
+    wait_visible: true
+
+  - name: 勾选按单拣货派发行
+    check: {in: order_row, css: "input.standard-checkbox"}
+
+  - name: 打开推送PDA（按单）
+    click: {css: "button:has-text('推送PDA')", last: true}
+
+  - name: 选择按单拣货
+    click: {css: ".el-dropdown-menu:visible .el-dropdown-menu__item:has-text('按单拣货')"}
+
+  - name: 确认按单拣货推送
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 推送成功}

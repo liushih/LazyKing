@@ -1,0 +1,15 @@
+version: 1
+flow: _explore-notify
+description: 探索：检查加工出库待出库行的通知质检按钮
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开加工出库
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 检查按钮
+    impl: scripts/ui_probe.py:probe_notify_button
+    timeout: 90000

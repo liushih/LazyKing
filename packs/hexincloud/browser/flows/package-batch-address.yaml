@@ -1,0 +1,62 @@
+version: 1
+flow: package-batch-address
+description: T-16611 包裹批量地址更新回归。勾选可更新与不可更新包裹，指定来源后只改其余可更新包裹。
+env: dev
+vars:
+  source_no: {default: BO20261023001016, description: 地址来源，待处理可改地址}
+  target_no: {default: BO20261029001002, description: 被改地址的待处理包裹}
+  blocked_no: {default: BO20261104001017, description: 已发货且有跟踪号，应进不可更新}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 定位来源包裹
+    use_row: {text: "${source_no}"}
+    as: source_row
+    wait_visible: true
+
+  - name: 勾选来源包裹
+    click: {in: source_row, css: "input.standard-checkbox"}
+
+  - name: 定位目标包裹
+    use_row: {text: "${target_no}"}
+    as: target_row
+    wait_visible: true
+
+  - name: 勾选目标包裹
+    click: {in: target_row, css: "input.standard-checkbox"}
+
+  - name: 定位不可更新包裹
+    use_row: {text: "${blocked_no}"}
+    as: blocked_row
+    wait_visible: true
+
+  - name: 勾选不可更新包裹
+    click: {in: blocked_row, css: "input.standard-checkbox"}
+
+  - name: 打开批量操作
+    click: {css: ".toolbar-batch-dropdown .toolbar-action-btn"}
+    wait_visible: {text: 地址更新, exact: true}
+
+  - name: 打开地址更新
+    click: {text: 地址更新, exact: true}
+    wait_response: /oms/package/batchUpdateAddress/preview
+    wait_visible: {testid: package-batch-address-dialog}
+    expect_text: {locator: {testid: package-batch-address-summary}, contains: 可更新 2 个，不可更新 1 个}
+
+  - name: 不可更新页签写明原因
+    expect_visible: {testid: "package-batch-address-blocked-${blocked_no}"}
+    expect_text: {locator: {testid: "package-batch-address-blocked-${blocked_no}"}, contains: 跟踪号}
+
+  - name: 切到可更新
+    click: {testid: package-batch-address-tab-ok}
+    wait_visible: {testid: package-batch-address-source}
+    expect_text: {locator: {testid: package-batch-address-source}, contains: "地址来源：${source_no}"}
+
+  - name: 确定同步地址
+    click: {testid: package-batch-address-submit}
+    wait_response: /oms/package/batchUpdateAddress
+    wait_text: {locator: {css: ".el-message", last: true}, contains: "已将 1 个包裹的收货地址更新为与 ${source_no} 一致"}
+    wait_hidden: {testid: package-batch-address-dialog}

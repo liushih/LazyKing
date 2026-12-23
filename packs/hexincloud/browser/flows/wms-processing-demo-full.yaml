@@ -1,0 +1,105 @@
+version: 1
+flow: wms-processing-demo-full
+description: 加工需求全流程页面演示：建计划 → 前检 → 加工单 → 后检 → 入库检 → 完成
+env: dev
+vars:
+  sku: {default: MT200277-BE1s-XL/XXL, description: 加工 SKU}
+  qty: {default: 3, description: 计划/入库数量}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+
+  - name: 新建并提交计划
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+
+  - name: 审核计划
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000
+
+  - name: 转至仓库
+    impl: scripts/processing_demo.py:transfer_plan
+    timeout: 120000
+
+  - name: 分配拣货员
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 180000
+
+  - name: A4 打印
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 180000
+
+  - name: 拣货完成
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 180000
+
+  - name: 推送装箱
+    impl: scripts/processing_demo.py:push_packing
+    timeout: 180000
+
+  - name: 一键装箱完成
+    impl: scripts/processing_demo.py:complete_packing
+    timeout: 180000
+
+  - name: 转至待出库
+    impl: scripts/processing_demo.py:outbound_to_wait_send
+    timeout: 180000
+
+  - name: 通知加工前质检
+    impl: scripts/processing_demo.py:notify_qc
+    timeout: 180000
+
+  - name: 前检分配并提交合格
+    impl: scripts/processing_demo.py:qc_pass
+    timeout: 180000
+
+  - name: 转至已出库
+    impl: scripts/processing_demo.py:ship_outbound
+    timeout: 180000
+
+  - name: 提交加工
+    impl: scripts/processing_demo.py:order_submit
+    timeout: 180000
+
+  - name: 回货登记
+    impl: scripts/processing_demo.py:order_return
+    timeout: 180000
+
+  - name: 提交加工质检
+    impl: scripts/processing_demo.py:order_submit_qc
+    timeout: 180000
+
+  - name: 后检分配并提交合格
+    impl: scripts/processing_demo.py:qc_pass
+    timeout: 180000
+
+  - name: 加工入库保存并提交
+    impl: scripts/processing_demo.py:inbound_create_submit
+    timeout: 180000
+
+  - name: 入库后检分配并提交合格
+    impl: scripts/processing_demo.py:qc_pass_inbound
+    timeout: 180000
+
+  - name: 入库审核
+    impl: scripts/processing_demo.py:inbound_audit
+    timeout: 120000
+
+  - name: 一键上架
+    impl: scripts/processing_demo.py:inbound_putaway
+    timeout: 120000
+
+  - name: 加工完成
+    impl: scripts/processing_demo.py:order_finish
+    timeout: 120000
+
+  - name: 计划已完成
+    impl: scripts/processing_demo.py:plan_status_check
+    timeout: 60000

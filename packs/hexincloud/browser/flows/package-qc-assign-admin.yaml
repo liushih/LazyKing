@@ -1,0 +1,32 @@
+version: 1
+flow: package-qc-assign-admin
+description: T-16603 把待分配质检单分配给指定质检员（默认 admin/程序猿），便于后续执行。
+env: dev
+vars:
+  qc_no: {required: true, description: 待分配质检单号}
+  inspector: {default: 程序猿, description: 质检员显示名}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: "质检部备注", exact: false}
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}

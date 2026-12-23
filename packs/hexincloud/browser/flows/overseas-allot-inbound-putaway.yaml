@@ -1,0 +1,35 @@
+version: 1
+flow: overseas-allot-inbound-putaway
+description: 海外仓备货入库一键上架
+env: test
+vars:
+  in_no: {required: true, description: 备货入库单号}
+steps:
+  - name: 打开备货入库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y47
+    wait_visible: {text: 备货入库}
+
+  - name: 切换待上架页签
+    click: {role: tab, name: 待上架, exact: true}
+    wait_visible: {role: textbox, name: 入库单号, exact: true}
+
+  - name: 输入入库单号
+    fill: {role: textbox, name: 入库单号, exact: true}
+    value: "${in_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出库入单
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 勾选入库单
+    check: {css: 'input[aria-label="${in_no}"]'}
+
+  - name: 一键上架
+    click: {role: button, name: 一键上架, exact: true}
+    wait_visible: {text: 触发入库已上架！}
+
+  - name: 确认上架
+    click: {role: button, name: 确定, exact: true}
+    wait_hidden: {text: 触发入库已上架！}

@@ -1,0 +1,15 @@
+version: 1
+flow: wms-processing-inbound-actions
+description: 加工入库页长尾动作巡检（打开弹窗后关闭）
+env: dev
+vars:
+  in_no: {required: true, description: 待审核入库单号}
+  in_no_listed: {required: true, description: 已上架入库单号}
+steps:
+  - name: 巡检入库动作
+    impl: scripts/processing_demo.py:tour_inbound_actions
+    timeout: 300000
+
+  - name: 导入数据与下载模板
+    impl: scripts/processing_demo.py:inbound_import_dialog
+    timeout: 120000

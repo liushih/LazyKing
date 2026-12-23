@@ -1,0 +1,30 @@
+version: 1
+flow: t17707-plan-list-visible
+description: T-17707 已发货海外仓镜像单在 B2C/B2D/调拨出库已发货页签可见
+env: test
+vars:
+  route: {required: true, description: 列表路由，如 outboundB2c、outboundB2d、outboundTransfer}
+  out_no: {required: true, description: 已发货的出库单号}
+steps:
+  - name: 打开出库列表
+    goto: ${BASE_URL}/wms/outbound/${route}
+    wait_url: {contains: "/wms/outbound/${route}"}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到已发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='SEND']"}
+    wait_response: {url_contains: outboundStatus=SEND}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询已发货出库单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 触发查询
+    press: Enter
+
+  - name: 已发货出库单展示
+    wait_visible: {text: "${out_no}", exact: true}

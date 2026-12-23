@@ -1,0 +1,26 @@
+version: 1
+flow: t17648-wait-check-display
+description: T-17648 待推送封箱驳回回待核单后，列表核单占用处理中展示
+env: dev
+vars:
+  out_no: {required: true, description: 出库单号}
+  expect_processing: {default: "no", description: "yes=行内应显示处理中；no=不应显示"}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    timeout: 120000
+
+  - name: 定位目标出库单
+    use_row: {text: "${out_no}"}
+    as: row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 核对处理中展示
+    impl: scripts/t17648_assert.py:assert_processing

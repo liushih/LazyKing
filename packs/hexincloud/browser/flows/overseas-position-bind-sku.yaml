@@ -1,0 +1,27 @@
+version: 1
+flow: overseas-position-bind-sku
+description: 海外仓库位绑定子SKU
+env: test
+vars:
+  position: {required: true, description: 库位名称}
+  sku: {required: true, description: 子SKU}
+steps:
+  - name: 打开库位管理
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y37
+    wait_visible: {text: 库位管理}
+  - name: 定位库位行
+    use_row: {text: "${position}"}
+    as: row
+  - name: 打开更多菜单
+    click: {in: row, role: button, name: 更多}
+  - name: 打开库位SKU
+    click: {role: button, name: 库位SKU, exact: true, last: true}
+    wait_visible: {css: '[role="dialog"]:visible'}
+  - name: 新增SKU
+    click: {role: button, name: 新增SKU, exact: true}
+  - name: 填写子SKU
+    fill: {css: '[role="dialog"]:visible:last-of-type input'}
+    value: "${sku}"
+  - name: 保存
+    click: {role: button, name: 保存, exact: true, last: true}
+    wait_hidden: {text: 新增SKU}

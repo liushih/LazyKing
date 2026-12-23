@@ -1,0 +1,59 @@
+version: 1
+flow: test-package-qc-step2-assign
+description: test 环境：包裹质检列表待分配单，执行分配并校验变为待执行
+env: test
+vars:
+  qc_no: {default: QA261125001015, description: 待分配质检单号}
+  inspector: {default: 程序猿, description: 质检员}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 按质检单号查询
+    fill: {css: "[data-query-field-key=qcOrderNo] input"}
+    value: "${qc_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 导出列表结构
+    impl: scripts/browser_dump.py:dump
+
+  - name: 打开行更多菜单
+    click: {in: qc_row, css: ".row-action-more"}
+    wait_visible: {css: ".row-action-menu:visible"}
+    timeout: 60000
+
+  - name: 导出菜单结构
+    impl: scripts/browser_dump.py:dump
+
+  - name: 点分配
+    click: {css: ".row-action-menu:visible button:has-text('分配')"}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 弹窗为分配
+    expect_text: {locator: {css: ".standard-modal:visible"}, contains: 已选 1 张}
+
+  - name: 展开质检员下拉
+    click: {css: ".standard-modal:visible .el-select:visible"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 确定分配
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+    timeout: 60000

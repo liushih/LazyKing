@@ -1,0 +1,53 @@
+version: 1
+flow: task-c-pick-shortage
+description: T3 缺货完成：按实拣数（少于应拣）保存并拣货完成，确认缺货提示并校验落库
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+  pick_qty: {required: true, description: 本次拣货数（小于应拣即为缺货）}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 筛选并定位拣货行
+    impl: scripts/task_c_shortage.py:filter_pick_row
+    timeout: 90000
+
+  - name: 定位拣货行
+    use_row: {text: "${out_no}"}
+    as: pick_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pick_row, role: button, name: 更多, exact: true}
+    wait_visible: {text: 拣货, exact: true, last: true}
+
+  - name: 打开拣货弹窗
+    click: {text: 拣货, exact: true, last: true}
+    wait_visible: {css: ".picking-task-dialog"}
+    timeout: 60000
+
+  - name: 填写本次拣货数（小于应拣）
+    fill: {css: ".picking-task-dialog .picking-task-table .el-input-number input"}
+    value: "${pick_qty}"
+
+  - name: 保存并拣货完成
+    click: {role: button, name: 保存并拣货完成, exact: true}
+    wait_visible: {text: 本次保存后将有, exact: false}
+
+  - name: 记录缺货确认文案
+    impl: scripts/task_c_shortage.py:capture_confirm_text
+    timeout: 30000
+
+  - name: 确认缺货提示
+    click: {role: button, name: 确定, exact: true, last: true}
+    wait_response: {url_contains: /wms/pickList/savePick, status: 200}
+    wait_text: {locator: {css: ".el-message"}, contains: 已保存并拣货完成}
+    timeout: 60000
+
+  - name: 缺货完成落库校验
+    impl: scripts/task_c_shortage.py:verify_after_pick
+    timeout: 90000

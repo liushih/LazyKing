@@ -1,0 +1,8 @@
+version: 1
+flow: _ui-modal-shots
+description: 加工/质检弹窗视觉巡检：截图 + 层级测量
+env: dev
+steps:
+  - name: 打开各弹窗并截图
+    impl: scripts/ui_modal_shots.py:shots
+    timeout: 240000

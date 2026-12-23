@@ -1,0 +1,12 @@
+version: 1
+flow: _probe-check-screen
+description: 探测核单称重大屏页面结构
+env: dev
+steps:
+  - name: 打开核单称重大屏
+    goto: ${BASE_URL}/ops/checkTaskScreen
+    wait_url: {contains: /ops/checkTaskScreen}
+    timeout: 120000
+
+  - name: 打印页面
+    impl: scripts/qc_qa2_probe.py:dump_page

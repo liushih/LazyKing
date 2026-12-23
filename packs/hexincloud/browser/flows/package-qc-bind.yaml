@@ -1,0 +1,35 @@
+version: 1
+flow: package-qc-bind
+description: T-16603 待绑定疵品选择供应商并生成调拨
+env: dev
+vars:
+  qc_no: {default: QA261112001015, description: 本轮测试质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    expect_count: {locator: {css: ".el-dialog:visible"}, min: 1}
+
+  - name: 展开供应商下拉
+    click: {css: ".el-dialog:visible .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}

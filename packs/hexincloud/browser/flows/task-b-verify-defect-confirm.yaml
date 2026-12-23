@@ -1,0 +1,17 @@
+version: 1
+flow: task-b-verify-defect-confirm
+description: T2 复验：已有加工后质检单的疵品数量与自动生成的疵品进出确认（详情 + 确认页）
+env: dev
+vars:
+  qc_no: {required: true, description: 加工后质检单号}
+  qc_id: {required: true, description: 质检单 id}
+  in_no: {required: true, description: 加工入库单号}
+  confirm_no: {required: true, description: 疵品进出确认单号}
+steps:
+  - name: 质检详情显示疵品数量与确认单号
+    impl: scripts/task_b_defect_flow.py:open_qc_detail_and_assert
+    timeout: 120000
+
+  - name: 疵品进出确认页可查并打开
+    impl: scripts/task_b_defect_flow.py:open_defect_confirm_page
+    timeout: 120000

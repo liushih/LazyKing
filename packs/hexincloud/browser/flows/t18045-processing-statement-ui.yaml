@@ -1,0 +1,145 @@
+version: 1
+flow: t18045-processing-statement-ui
+description: T-18045 委外加工对账单 test 环境页面主流程（列表/筛选/详情三页签/导入弹窗/附件/发票/日志/导出）
+env: test
+vars:
+  bill_a: {default: "CPS26122101004", description: 已关账对账单号（含附件与发票）}
+  invoice_no: {default: "T18045A132550", description: 对账单A发票号}
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+    expect_count: {locator: {css: "#processing-statement-table table tbody tr"}, min: 1}
+
+  - name: 定位对账单A行
+    use_row: {text: "${bill_a}"}
+    as: row_a
+    wait_visible: true
+
+  - name: 列表展示费用主体
+    expect_text: {locator: {css: "#processing-statement-table"}, contains: 厦门和新国际贸易有限公司}
+
+  - name: 按对账单号筛选
+    fill: {placeholder: 请输入对账单号}
+    value: "${bill_a}"
+
+  - name: 点击搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    expect_visible: {css: ".query-chip:has-text('对账单号：${bill_a}')"}
+    expect_count: {locator: {css: "#processing-statement-table table tbody tr"}, eq: 1}
+
+  - name: 重置筛选
+    click: {role: button, name: 重置, exact: true, last: true}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    expect_count: {locator: {css: "#processing-statement-table table tbody tr"}, min: 2}
+
+  - name: 重新定位对账单A行
+    use_row: {text: "${bill_a}"}
+    as: row_a
+    wait_visible: true
+
+  - name: 打开对账单A详情
+    click: {in: row_a, css: ".erp-doc-no__link"}
+    wait_visible: {text: 返回对账单列表}
+    expect_text: {locator: {css: ".detail-table-wrap"}, contains: WSWb61008-BK01s-PLS-2}
+
+  - name: 详情展示对账状态与金额
+    expect_text: {locator: {css: ".erp-detail-header"}, contains: 已关账}
+
+  - name: 详情展示不含税金额
+    expect_text: {locator: {css: ".erp-detail-header"}, contains: "16.50"}
+
+  - name: 切换到对账附件页签
+    click: {role: tab, name: 对账附件}
+    wait_visible: {css: ".statement-attachment-bar"}
+    expect_text: {locator: {css: ".detail-table-wrap"}, contains: t18045_annex.txt}
+
+  - name: 切换到对账发票页签
+    click: {role: tab, name: 对账发票}
+    wait_visible: {css: ".statement-invoice-bar"}
+    expect_text: {locator: {css: ".detail-table-wrap"}, contains: "${invoice_no}"}
+
+  - name: 返回对账单列表
+    click: {role: button, name: 返回对账单列表}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: 打开导入弹窗
+    click: {role: button, name: 导入, exact: true}
+    wait_visible: {css: ".statement-import-modal"}
+    expect_text: {locator: {css: ".statement-import-modal"}, contains: 结算月份}
+
+  - name: 导入弹窗展示费用主体与文件项
+    expect_text: {locator: {css: ".statement-import-modal"}, contains: Excel 文件}
+
+  - name: 关闭导入弹窗
+    click: {css: ".statement-import-modal button:has-text('取消')"}
+    wait_hidden: {css: ".statement-import-modal"}
+
+  - name: 定位对账单A行用于维护
+    use_row: {text: "${bill_a}"}
+    as: row_a
+    wait_visible: true
+
+  - name: 打开对账单A更多菜单
+    click: {in: row_a, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('维护附件')"}
+
+  - name: 打开维护发票弹窗
+    click: {css: "#erp-row-action-menu-root button:has-text('维护发票')"}
+    wait_response: {url_contains: /oms/processingStatement/invoice/list, status: 200}
+    wait_visible: {css: ".statement-invoice-modal"}
+    expect_text: {locator: {css: ".statement-invoice-modal"}, contains: "${invoice_no}"}
+
+  - name: 发票弹窗展示发票文件名
+    expect_text: {locator: {css: ".statement-invoice-modal"}, contains: invoice_a.png}
+
+  - name: 关闭维护发票弹窗
+    click: {css: ".statement-invoice-modal .standard-modal-footer button:has-text('关闭')"}
+    wait_hidden: {css: ".statement-invoice-modal"}
+
+  - name: 重新定位对账单A行查看附件
+    use_row: {text: "${bill_a}"}
+    as: row_a
+    wait_visible: true
+
+  - name: 打开对账单A更多菜单查看附件
+    click: {in: row_a, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('维护附件')"}
+
+  - name: 打开维护附件弹窗
+    click: {css: "#erp-row-action-menu-root button:has-text('维护附件')"}
+    wait_response: {url_contains: /oms/processingStatement/attachment/list, status: 200}
+    wait_visible: {css: ".statement-attachment-modal"}
+    expect_text: {locator: {css: ".statement-attachment-modal"}, contains: t18045_annex.txt}
+
+  - name: 关闭维护附件弹窗
+    click: {css: ".statement-attachment-modal .standard-modal-footer button:has-text('关闭')"}
+    wait_hidden: {css: ".statement-attachment-modal"}
+
+  - name: 重新定位对账单A行查看日志
+    use_row: {text: "${bill_a}"}
+    as: row_a
+    wait_visible: true
+
+  - name: 打开对账单A更多菜单查看日志
+    click: {in: row_a, role: button, name: 更多, exact: true}
+    wait_visible: {css: "#erp-row-action-menu-root button:has-text('日志')"}
+
+  - name: 打开操作日志抽屉
+    click: {css: "#erp-row-action-menu-root button:has-text('日志')"}
+    wait_response: {url_contains: /log/operlog/treeByBizKey, status: 200}
+    wait_visible: {css: ".biz-key-oper-log-drawer"}
+    expect_text: {locator: {css: ".biz-key-oper-log-drawer"}, contains: 关账审批通过}
+
+  - name: 关闭操作日志抽屉
+    click: {css: ".biz-key-oper-log-drawer .el-drawer__close-btn"}
+    wait_hidden: {css: ".biz-key-oper-log-drawer"}
+
+  - name: 导出当前查询结果
+    click: {role: button, name: 导出, exact: true}
+    wait_response: {url_contains: /oms/processingStatement/export, status: 200}
+    wait_visible: {css: ".user-task-progress-dialog"}

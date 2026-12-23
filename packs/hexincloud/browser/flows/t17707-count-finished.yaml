@@ -1,0 +1,15 @@
+version: 1
+flow: t17707-count-finished
+description: 测试环境日常盘点、年度盘点已完成和新海外仓可见性只读验证
+env: test
+vars:
+  phase: {default: after}
+steps:
+  - name: 打开日常盘点
+    goto: ${BASE_URL}/wms/inventoryCount/dailyCount
+    wait_url: {path: /wms/inventoryCount/dailyCount}
+    wait_visible: {css: "#inventoryCountTablePanel"}
+    timeout: 60000
+  - name: 验证列表状态和筛选
+    impl: scripts/t17707_count_finished.py:run
+    timeout: 160000

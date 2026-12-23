@@ -1,0 +1,17 @@
+version: 1
+flow: _regression-ship-only
+description: 回归：合并后的加工提货单行内转已发货（捕获接口错误）
+env: dev
+vars:
+  out_no_a: {required: true}
+steps:
+  - name: 打开出库页以便进入仓储菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+
+  - name: 进入提货单管理
+    impl: scripts/processing_delivery_merge.py:open_delivery_page
+
+  - name: 转已发货
+    impl: scripts/processing_delivery_merge.py:row_ship

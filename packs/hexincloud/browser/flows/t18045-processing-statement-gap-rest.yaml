@@ -1,0 +1,19 @@
+version: 1
+flow: t18045-processing-statement-gap-rest
+description: T-18045 委外加工对账单 UI 剩余漏测项（详情日志、发票弹窗上传展开编辑删除、附件弹窗上传解绑）
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: UI 详情页操作日志抽屉
+    impl: scripts/t18045_gap_ui_steps.py:run_detail_log_only
+
+  - name: UI 发票弹窗上传展开编辑删除
+    impl: scripts/t18045_gap_ui_steps.py:run_invoice_dialog
+
+  - name: UI 附件弹窗上传绑定解绑
+    impl: scripts/t18045_gap_ui_steps.py:run_attachment_dialog

@@ -1,0 +1,23 @@
+version: 1
+flow: local-processing-outbound-cancel-btn
+description: 本地 dev 前端连 dev 接口，核对加工出库单行内「取消」按钮（T-16772 加工出库取消）
+env: demo
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开加工出库单列表
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位目标出库单行
+    use_row: {text: "${out_no}"}
+    as: row
+    wait_visible: true
+
+  - name: 展开行内更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 取消, exact: true}
+
+  - name: 取消按钮文案
+    expect_text: {locator: {text: 取消, exact: true}, equals: 取消}

@@ -131,7 +131,10 @@ def test_resolve_detects_key_and_paths(make_repo, tmp_path, monkeypatch):
     p = resolve_project(cwd=repo)
     assert p.key == "github.com/foo/bar"
     assert p.root == repo.resolve()
-    assert p.assets == repo.resolve() / ".data-tools"
+    from runtime import config
+
+    assert p.assets == config.tool_root() / "packs" / "github.com" / "foo" / "bar"
+    assert p.assets_source == "pack"
     assert p.local == home.resolve() / "projects" / "github.com" / "foo" / "bar"
     assert p.workspace.parent == p.local / "workspaces"
 
@@ -169,6 +172,7 @@ def test_explicit_and_env_overrides(make_repo, tmp_path, monkeypatch):
 
 def test_data_tools_home_inside_assets_rejected(make_repo, tmp_path, monkeypatch):
     repo = make_repo()
+    (repo / ".data-tools").mkdir()
     monkeypatch.setenv("DATA_TOOLS_HOME", str(repo / ".data-tools"))
     with pytest.raises(ProjectError, match="DATA_TOOLS_HOME"):
         resolve_project(cwd=repo)

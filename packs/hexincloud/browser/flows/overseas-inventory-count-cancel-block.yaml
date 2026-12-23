@@ -1,0 +1,19 @@
+version: 1
+flow: overseas-inventory-count-cancel-block
+description: test 环境验证海外仓待开始盘点单点击取消盘点被后端拦截：接口返回 42201 与禁止海外仓作业提示，页面保留待开始状态
+env: test
+vars:
+  count_id: {default: "884794425144954963", description: 目标盘点单主键}
+  count_no: {default: IC202609071114, description: 目标盘点单号}
+  warehouse_name: {default: 美中PL-SHOP海外仓, description: 目标海外仓名称}
+steps:
+  - name: 打开盘点单详情
+    goto: ${BASE_URL}/wms/inventoryCountChild/detail?id=${count_id}&from=/wms/inventoryCount/dailyCount
+    wait_url: {contains: /wms/inventoryCountChild/detail}
+    wait_response: /wms/inventoryCount/${count_id}
+    wait_visible: {css: ".count-detail-footer-actions .query-btn-danger"}
+    timeout: 60000
+
+  - name: 核对海外仓盘点单并点击取消盘点验证拦截
+    impl: scripts/overseas_inventory_count_cancel_check.py:run
+    timeout: 120000

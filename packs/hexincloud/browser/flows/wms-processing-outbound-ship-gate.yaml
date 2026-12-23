@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-outbound-ship-gate
+description: 加工出库待出库行「转至已出库」在提货单附件未上传时禁用并提示
+env: dev
+vars:
+  out_no: {required: true, description: 待出库、提货单附件未上传的加工出库单号}
+steps:
+  - name: 校验转至已出库禁用
+    impl: scripts/regression_ship_gate.py:ship_gate_disabled
+    timeout: 120000

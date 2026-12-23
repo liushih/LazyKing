@@ -1,0 +1,27 @@
+version: 1
+flow: package-qc-log
+description: 包裹质检列表与详情打开操作日志
+env: dev
+vars:
+  qc_no: {default: QA261112001020, description: 有操作记录的质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开行操作菜单
+    click: {in: qc_row, role: button, name: 更多}
+    expect_count: {locator: {text: 操作日志}, min: 1}
+
+  - name: 打开操作日志
+    click: {role: button, name: 操作日志, exact: true, last: true}
+    wait_visible: {css: ".biz-key-oper-log-drawer"}
+
+  - name: 日志内容包含提交记录
+    wait_text: {locator: {css: ".biz-key-oper-log-drawer"}, contains: 提交质检结果}

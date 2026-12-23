@@ -1,0 +1,35 @@
+version: 1
+flow: _overseas-y11-bind-inspect
+description: 探索海外仓 B2C 出库绑定拣货人弹窗
+env: test
+vars:
+  pkg_no: {required: true, description: 包裹号}
+  picker: {required: true, description: 拣货人}
+steps:
+  - name: 打开 B2C 出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y11
+    wait_visible: {text: B2C出库}
+
+  - name: 切换未拣货页签
+    click: {role: tab, name: 未拣货, exact: true}
+    wait_visible: {role: textbox, name: 包裹编号, exact: true}
+
+  - name: 输入包裹编号
+    fill: {role: textbox, name: 包裹编号, exact: true}
+    value: "${pkg_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出包裹
+    wait_visible: {text: "${pkg_no}", exact: true}
+
+  - name: 勾选包裹
+    check: {css: 'input[aria-label="${pkg_no}"]'}
+
+  - name: 打开绑定拣货人
+    click: {role: button, name: 绑定拣货人, exact: true}
+    wait_visible: {css: '[role="dialog"]:visible'}
+
+  - name: 输出弹窗结构
+    impl: scripts/overseas_steps.py:bind_picker

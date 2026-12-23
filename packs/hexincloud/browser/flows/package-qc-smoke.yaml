@@ -1,0 +1,26 @@
+version: 1
+flow: package-qc-smoke
+description: T-16603 包裹质检冒烟。采购→质检→包裹质检菜单可达、列表接口 2xx、关键列渲染。
+env: dev
+vars: {}
+steps:
+  - name: 打开首页
+    goto: ${BASE_URL}/index
+    wait_url: {path: /index}
+
+  - name: 展开采购菜单
+    click: {text: 采购, exact: true}
+
+  - name: 点击包裹质检菜单
+    click: {text: 包裹质检, exact: true}
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 列表表头渲染
+    expect_visible: {text: 疵品率, exact: true}
+
+  - name: 列表差异列渲染
+    expect_visible: {text: 疵品差异数, exact: true}
+
+  - name: 查询区按钮可用
+    expect_visible: {css: ".query-btn-primary"}

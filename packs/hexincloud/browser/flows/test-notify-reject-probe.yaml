@@ -1,0 +1,47 @@
+version: 1
+flow: test-notify-reject-probe
+description: test 环境：B2C 待核单勾选出库，点通知质检生成普通质检单
+env: test
+vars:
+  out_no: {default: WOS26113001008, description: B2C 出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    timeout: 60000
+
+  - name: 展开高级筛选
+    click: {role: button, name: 展开, exact: true}
+    timeout: 60000
+
+  - name: 按出库单号查询
+    fill: {css: "[data-query-field-key=outboundOrderNo] textarea"}
+    value: "${out_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: {url_contains: outboundOrderNo=}
+    timeout: 60000
+
+  - name: 定位出库行
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: out_row
+    wait_visible: true
+
+  - name: 勾选出库行
+    check: {in: out_row, css: "input.standard-checkbox"}
+
+  - name: 点通知质检
+    click: {text: 通知质检, exact: true, last: true}
+    wait_text: {locator: {css: "body"}, contains: 出库单通知质检}
+    timeout: 60000
+
+  - name: 确认通知质检
+    click: {role: button, name: 确定, last: true}
+    wait_response: {url_contains: /oms/packageQc/notify, status: 200}
+    expect_text: {locator: {css: "body"}, contains: ZZZ-NOT-EXIST}

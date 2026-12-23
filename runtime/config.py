@@ -45,11 +45,17 @@ def substitute(value: Any, env: dict[str, Any]) -> Any:
     return value
 
 
+def tool_root() -> Path:
+    """LazyKing 工具仓库根目录（runtime/ 的上一级）。"""
+    return Path(__file__).resolve().parents[1]
+
+
 def data_home() -> Path:
+    """本机私有根目录：DATA_TOOLS_HOME 优先，默认 <工具仓库>/.local（不进 git）。"""
     env = os.getenv("DATA_TOOLS_HOME")
     if env:
         return Path(env)
-    return Path.home() / ".data-tools"
+    return tool_root() / ".local"
 
 
 def global_config_path() -> Path:
@@ -97,15 +103,15 @@ def save_global_config(data: dict[str, Any]) -> Path:
     return path
 
 
-def assets_root() -> Path | None:
-    """测试资产包根目录：DATA_TOOLS_ASSETS_DIR 优先于 ~/.data-tools/config.yaml 的 assets_dir。"""
+def assets_root() -> Path:
+    """测试资产包根目录：DATA_TOOLS_ASSETS_DIR > config.yaml 的 assets_dir > <工具仓库>/packs。"""
     env = os.getenv("DATA_TOOLS_ASSETS_DIR")
     if env and env.strip():
         return Path(env).expanduser().resolve()
     raw = load_global_config().get("assets_dir")
     if isinstance(raw, str) and raw.strip():
         return Path(raw).expanduser().resolve()
-    return None
+    return tool_root() / "packs"
 
 
 def set_assets_dir(value: str | Path) -> Path:

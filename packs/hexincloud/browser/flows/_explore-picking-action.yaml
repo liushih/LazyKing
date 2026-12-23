@@ -1,0 +1,16 @@
+version: 1
+flow: _explore-picking-action
+description: 探索：拣货列表按出库单号过滤后打开行操作并落盘
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+  action: {default: 打印, description: 打印/分配拣货员/完成拣货任务}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+
+  - name: 打开行操作
+    impl: scripts/ui_probe.py:probe_picking_action
+    timeout: 120000

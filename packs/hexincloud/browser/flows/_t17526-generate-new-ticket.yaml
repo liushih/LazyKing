@@ -1,0 +1,69 @@
+version: 1
+flow: _t17526-generate-new-ticket
+description: T-17526 用可提货出库单现场生成一张全新提货单（可编辑报关模式/联系人），供后续编辑回归
+env: test
+vars:
+  outbound_no: {default: WOS26120210557, description: 可提货状态的出库单号}
+  mode_type: {default: "0110", description: 报关模式}
+  ticket_num: {default: 2, description: 生成时票数}
+  box_num: {default: 2, description: 生成时箱数}
+  plate: {default: 沪B88888, description: 生成时车牌号}
+  phone: {default: 13900001111, description: 生成时联系电话}
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true}
+    expect_count: {locator: {css: ".delivery-order-query-panel .standard-date-picker"}, eq: 2}
+
+  - name: 清空默认转待发货时间
+    impl: scripts/t17526_helpers.py:clear_create_time_range
+
+  - name: 按出库单号筛选
+    fill: {placeholder: 请输入出库单号或组包单号}
+    value: "${outbound_no}"
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /wms/deliveryOrder/list
+    wait_visible: {text: "${outbound_no}", exact: true}
+
+  - name: 定位可提货行
+    use_row: {text: "${outbound_no}", checkbox: "input.standard-checkbox"}
+    as: pickable_row
+    wait_visible: true
+
+  - name: 勾选可提货行
+    click: {in: pickable_row, css: "input.standard-checkbox"}
+
+  - name: 打开生成预览
+    click: {role: button, name: 生成提货单}
+    wait_response: /wms/deliveryOrder/generate/preview
+    wait_visible: {text: 提货单预览, exact: true}
+
+  - name: 生成预览展示全部报关模式且可编辑
+    expect_count: {locator: {css: ".delivery-declare-table tbody tr"}, eq: 5}
+    expect_count: {locator: {css: ".delivery-declare-table .declare-input input"}, eq: 10}
+
+  - name: 定位报关模式行
+    use_row: {text: "${mode_type}", row_css: ".delivery-declare-table tbody tr"}
+    as: mode_row
+    wait_visible: true
+
+  - name: 修改票数
+    fill: {in: mode_row, css: "td:nth-child(2) input"}
+    value: "${ticket_num}"
+
+  - name: 修改箱数
+    fill: {in: mode_row, css: "td:nth-child(3) input"}
+    value: "${box_num}"
+
+  - name: 确认生成
+    click: {text: 确 定, exact: true}
+    wait_response: /wms/deliveryOrder/generate/confirm
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单已生成}
+    wait_hidden: {text: 提货单预览, exact: true}

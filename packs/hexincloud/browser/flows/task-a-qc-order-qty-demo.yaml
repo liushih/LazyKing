@@ -1,0 +1,23 @@
+version: 1
+flow: task-a-qc-order-qty-demo
+description: 加工入库质检：无疵品提交后列表显示疵品数量 0，详情显示订单数量
+env: dev
+vars:
+  qc_no: {required: true, description: 质检单号}
+  qc_id: {required: true, description: 质检单 id}
+  order_qty: {required: true, description: 期望订单数量}
+  defect_qty: {default: "0", description: 期望疵品数量}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+  - name: 按质检单号查询
+    impl: scripts/qc_after_inbound_demo.py:filter_qc
+    timeout: 60000
+  - name: 校验疵品数量
+    impl: scripts/qc_after_inbound_demo.py:assert_row_defect_qty
+    timeout: 60000
+  - name: 打开质检详情并校验订单数量
+    impl: scripts/qc_after_inbound_demo.py:open_detail
+    timeout: 60000

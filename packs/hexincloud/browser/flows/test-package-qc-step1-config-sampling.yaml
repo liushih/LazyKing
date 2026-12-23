@@ -1,0 +1,67 @@
+version: 1
+flow: test-package-qc-step1-config-sampling
+description: test 环境：包裹保存抽检配置，覆盖比例边界校验
+env: test
+vars:
+  package_no: {default: BO20261119001016, description: 包裹号}
+  remark: {default: "test-普通质检-抽检回归 20261201", description: 质检备注}
+steps:
+  - name: 打开订单包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 按包裹号查询
+    fill: {css: "[data-query-field-key=packageNoKeyword] textarea"}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+    timeout: 60000
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-requirement-menu}
+    timeout: 60000
+
+  - name: 打开质检要求弹窗
+    click: {testid: package-qc-requirement-menu}
+    wait_visible: {testid: package-qc-requirement-dialog}
+    timeout: 60000
+
+  - name: 选择需要质检
+    click: {css: "[data-testid=package-qc-requirement-dialog] .el-radio:has-text('是')"}
+    expect_visible: {css: "[data-testid=package-qc-requirement-execution]"}
+
+  - name: 选择抽检
+    click: {css: "[data-testid=package-qc-requirement-execution] .el-radio:has-text('抽检')"}
+    expect_visible: {css: "[data-testid=package-qc-requirement-rate]"}
+
+  - name: 比例填 101
+    fill: {testid: package-qc-requirement-rate}
+    value: "101"
+
+  - name: 点确定报 1-100 校验
+    click: {testid: package-qc-requirement-submit}
+    expect_text: {locator: {css: "[data-testid=package-qc-requirement-dialog]"}, contains: 抽检比例必须是1到100的整数}
+
+  - name: 比例填 50
+    fill: {testid: package-qc-requirement-rate}
+    value: "50"
+
+  - name: 填写备注
+    fill: {testid: package-qc-requirement-remark}
+    value: "${remark}"
+
+  - name: 保存抽检配置
+    click: {testid: package-qc-requirement-submit}
+    wait_response: {url_contains: /oms/packageQc/requirement, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 已保存质检要求}
+    timeout: 60000

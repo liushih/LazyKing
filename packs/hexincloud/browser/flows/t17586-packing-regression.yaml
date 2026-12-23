@@ -1,0 +1,100 @@
+version: 1
+flow: t17586-packing-regression
+description: T-17586 装箱大屏：新建箱不填箱规/重量 → 封箱拦截并列出箱号 → 只改重量 / 只改箱规分别保存 → 补齐后封箱成功
+env: dev
+steps:
+  - name: 准备可装箱计划并开始装箱
+    impl: scripts/t17586_packing.py:pick_and_start
+    timeout: 180000
+
+  - name: 打开装箱大屏
+    goto: ${BASE_URL}/ops/packingTaskScreen?planIds=${plan_id}
+    wait_url: {contains: /ops/packingTaskScreen}
+    wait_visible: {text: "${out_no}"}
+    timeout: 120000
+
+  - name: 定位待装 SKU
+    use_row: {text: "${sku_code}", row_css: ".sku-line--screen"}
+    as: pool_row
+    wait_visible: true
+
+  - name: 勾选待装 SKU 装入当前箱
+    click: {in: pool_row, css: ".el-checkbox"}
+    wait_text: {locator: {css: "body"}, contains: "当前箱 SKU（1）"}
+
+  - name: 自动填入箱号
+    click: {text: 自动填入, exact: true}
+    wait_hidden: {text: 填入中…}
+
+  - name: 新建箱（不填箱规和重量）
+    click: {text: 新建箱, exact: true}
+    wait_response: {url_contains: /wms/b2dPacking/createBox, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 新建箱成功}
+
+  - name: 已装箱列表出现新箱
+    expect_count: {locator: {css: ".box-card"}, min: 1}
+
+  - name: 读取箱号
+    impl: scripts/t17586_packing.py:read_box_no
+
+  - name: 打开封箱确认弹窗
+    click: {text: 封箱, exact: true, last: true}
+    wait_text: {locator: {css: ".el-message-box__title"}, contains: 封箱确认}
+
+  - name: 未补箱规/重量时封箱被拦截
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 以下箱子信息不完整，无法完成封箱}
+    expect_text: {locator: {css: "body"}, contains: 缺箱规}
+    expect_text: {locator: {css: "body"}, contains: 缺重量}
+    expect_text: {locator: {css: "body"}, contains: "${box_no}"}
+
+  - name: 编辑箱（只补重量）
+    click: {text: 编辑, exact: true, last: true}
+    wait_visible: {text: 保存箱, exact: true}
+
+  - name: 填写重量
+    fill: {css: "input[placeholder='请扫描/输入重量']"}
+    value: "1.5"
+
+  - name: 保存重量
+    click: {text: 保存箱, exact: true}
+    wait_response: {url_contains: /wms/b2dPacking/createBox, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 保存箱成功}
+
+  - name: 再次打开封箱确认弹窗
+    click: {text: 封箱, exact: true, last: true}
+    wait_text: {locator: {css: ".el-message-box__title"}, contains: 封箱确认}
+
+  - name: 只有重量时封箱仍被拦截（缺箱规）
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 以下箱子信息不完整，无法完成封箱}
+    expect_text: {locator: {css: "body"}, contains: 缺箱规}
+
+  - name: 再次编辑箱（只补箱规）
+    click: {text: 编辑, exact: true, last: true}
+    wait_visible: {text: 保存箱, exact: true}
+
+  - name: 打开历史箱规
+    click: {text: 历史箱规, exact: true, last: true}
+    wait_visible: {text: 选择历史箱规, exact: true}
+
+  - name: 选择历史箱规
+    click: {css: ".pts-spec-list .spec-item", last: true}
+
+  - name: 确定箱规
+    click: {role: button, name: 确定, last: true}
+    wait_hidden: {text: 选择历史箱规}
+
+  - name: 保存箱规
+    click: {text: 保存箱, exact: true}
+    wait_response: {url_contains: /wms/b2dPacking/createBox, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 保存箱成功}
+
+  - name: 补齐后封箱
+    click: {text: 封箱, exact: true, last: true}
+    wait_text: {locator: {css: ".el-message-box__title"}, contains: 封箱确认}
+
+  - name: 确认封箱
+    click: {role: button, name: 确定, last: true}
+    wait_response: {url_contains: /wms/b2dPacking/seal, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 封箱完成}

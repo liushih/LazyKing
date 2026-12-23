@@ -1,0 +1,37 @@
+version: 1
+flow: wms-return-list-overseas-actions
+description: 退件列表：海外仓退件单不显示编辑/审批/作废/一键上架
+env: dev
+vars:
+  in_no: {required: true, description: 海外仓入库单号}
+steps:
+  - name: 打开退件列表
+    goto: ${BASE_URL}/wms/returns/returnList
+    wait_url: {contains: /wms/returns/returnList}
+
+  - name: 定位海外仓退件行
+    use_row: {text: "${in_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+
+  - name: 展开行操作菜单
+    click: {in: row, css: ".row-action-more"}
+    wait_visible: {css: "#erp-row-action-menu-root .erp-row-action-menu-portal"}
+
+  - name: 不应出现审批
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('审批')"}, eq: 0}
+
+  - name: 不应出现编辑
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('编辑')"}, eq: 0}
+
+  - name: 不应出现一键上架
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('一键上架')"}, eq: 0}
+
+  - name: 不应出现作废
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('作废')"}, eq: 0}
+
+  - name: 打印与操作日志仍在
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('打印')"}, eq: 1}
+
+  - name: 操作日志仍在
+    expect_count: {locator: {css: "#erp-row-action-menu-root button:has-text('操作日志')"}, eq: 1}

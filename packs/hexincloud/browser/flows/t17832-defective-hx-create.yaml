@@ -1,0 +1,70 @@
+version: 1
+flow: t17832-defective-hx-create
+description: T-17832 手工疵品调拨从和新海外仓调出、添加商品并提交
+env: test
+vars:
+  sku: {default: WSHb63203-YH37p-M-1, description: 调出仓可用 SKU}
+  out_wh: {default: 美中PL-SHOP海外仓, description: 和新海外仓调出仓}
+  in_wh: {default: 库内疵品仓(海外控股）, description: 同主体库内疵品仓}
+steps:
+  - name: 打开新建调拨需求单
+    goto: ${BASE_URL}/transferDemandChild/form
+    wait_url: {contains: /transferDemandChild/form}
+
+  - name: 打开调拨类型下拉
+    click: {css: '.el-form-item:has(.el-form-item__label:text-is("调拨类型")) .el-select__wrapper'}
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 选择疵品调拨
+    click: {role: option, name: 疵品调拨, exact: true}
+    expect_text: {locator: {css: '.el-form-item:has(.el-form-item__label:text-is("调拨类型"))'}, contains: 疵品调拨}
+
+  - name: 选择海外仓调出仓
+    fill: {css: '.el-form-item:has(.el-form-item__label:text-is("调出仓库")) .el-select__input'}
+    value: "${out_wh}"
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 确认海外仓调出仓可选
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: "${out_wh}"}
+    click: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 选择调入疵品仓
+    fill: {css: '.el-form-item:has(.el-form-item__label:text-is("调入仓库")) .el-select__input'}
+    value: "${in_wh}"
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 确认调入疵品仓可选
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: "${in_wh}"}
+    click: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 打开添加商品抽屉
+    click: {testid: transfer-demand-add-sku}
+    wait_visible: {css: ".sku-add-drawer"}
+
+  - name: 搜索调出仓 SKU
+    fill: {css: '.filter-field:has(.filter-label:text-is("SKU")) input'}
+    value: "${sku}"
+
+  - name: 执行 SKU 搜索
+    press: Enter
+    wait_visible: {css: ".sku-drawer-order-table tbody tr"}
+
+  - name: 勾选目标 SKU
+    click: {css: '.sku-drawer-order-table tbody tr:has-text("${sku}") input.standard-checkbox'}
+    expect_text: {locator: {css: ".sku-drawer-footer-hint"}, contains: 已选 1 条}
+
+  - name: 加入调拨商品
+    click: {role: button, name: 加入调拨商品, exact: true}
+    wait_visible: {css: '.transfer-demand-form-lines-table tbody tr:has-text("${sku}")'}
+
+  - name: 关闭添加商品抽屉
+    click: {role: button, name: 关闭, exact: true}
+    wait_hidden: {css: ".sku-add-drawer"}
+
+  - name: 核对明细行与海外调出仓 SKU
+    expect_text: {locator: {css: '.transfer-demand-form-lines-table tbody tr:has-text("${sku}")'}, contains: "${sku}"}
+
+  - name: 提交调拨需求单
+    click: {role: button, name: 提交, exact: true}
+    wait_response: {url_contains: /submit, status: 200}
+    wait_url: {contains: /transferDemand}

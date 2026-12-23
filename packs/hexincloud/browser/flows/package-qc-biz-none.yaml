@@ -1,0 +1,35 @@
+version: 1
+flow: package-qc-biz-none
+description: T-16603 业务确认「全部不发」并完成质检单。
+env: dev
+vars:
+  qc_no: {required: true, description: 待业务确认的质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 打开业务确认弹窗
+    click: {role: button, name: 业务确认}
+    expect_count: {locator: {css: ".el-dialog:visible"}, min: 1}
+
+  - name: 展开业务确认下拉
+    click: {css: ".el-dialog:visible .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择全部不发
+    click: {text: 全部不发, exact: true, last: true}
+
+  - name: 确定业务确认
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 质检完成}

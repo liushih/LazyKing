@@ -1,0 +1,29 @@
+version: 1
+flow: t18022-batch-create
+description: T-18022 执行批量创建库内加工并采集请求、结果与刷新
+env: test
+vars:
+  entry: {default: order, description: order 或 manualOrder}
+  order_nos: {required: true, description: 勾选的系统单号}
+  warehouse: {default: 厦门普货仓, description: 共用仓库}
+  type: {default: 印LOGO, description: 共用加工类型}
+steps:
+  - name: 打开批量创建弹窗
+    impl: scripts/t18022_actions.py:open_dialog
+    timeout: 60000
+
+  - name: 填写共用配置
+    impl: scripts/t18022_actions.py:fill_common
+    timeout: 60000
+
+  - name: 上传附件（可选）
+    impl: scripts/t18022_actions.py:upload_attachment
+    timeout: 60000
+
+  - name: 提交并等待结果
+    impl: scripts/t18022_actions.py:submit_and_capture
+    timeout: 180000
+
+  - name: 关闭结果弹窗
+    impl: scripts/t18022_actions.py:click_result_close
+    timeout: 30000

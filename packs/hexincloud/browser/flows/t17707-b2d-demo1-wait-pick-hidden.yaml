@@ -1,0 +1,24 @@
+version: 1
+flow: t17707-b2d-demo1-wait-pick-hidden
+description: T-17707 B2D 出库演示 1：待拣货页签隐藏未发货海外仓镜像单
+env: test
+vars:
+  out_no: {default: HD261202000008, description: B2D 待拣货海外仓镜像单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询待拣货海外镜像单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 待拣货海外镜像单不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${out_no}", exact: true}, eq: 0}

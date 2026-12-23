@@ -1,0 +1,20 @@
+version: 1
+flow: task-c-normal-pick
+description: T3 回归：另一张加工单按正常流程拣齐完成（缺货=0 仍走原拣齐完成）
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 正常拣齐完成
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 120000
+
+  - name: 校验正常拣齐落库
+    impl: scripts/task_c_shortage.py:verify_normal_complete
+    timeout: 60000

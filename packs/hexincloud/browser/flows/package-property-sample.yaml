@@ -1,0 +1,35 @@
+version: 1
+flow: package-property-sample
+description: T-16685 样品单生成的包裹：列表能查到，详情页包裹类型显示样品包裹（列表「性质」列默认不展示，属性由接口核对；详情按钮会开新页签，这里直接按 URL 打开）
+env: dev
+vars:
+  pkg_no: {default: BO20261106001003, description: 样品包裹号}
+  pkg_id: {default: "906515509766402129", description: 样品包裹主键}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+    # dev 上不带筛选条件的包裹列表当前返回 RPC异常（环境问题，与本需求无关），首屏查询放行
+    allow_api_error: [/oms/package/list]
+
+  - name: 输入包裹号
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${pkg_no}"
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${pkg_no}", exact: true}
+
+  - name: 定位包裹行
+    use_row: {text: "${pkg_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开包裹详情
+    goto: ${BASE_URL}/oms/packageDetail?id=${pkg_id}&from=%2Foms%2ForderFulfillment%2Fpackage
+    wait_url: {contains: /oms/packageDetail}
+
+  - name: 详情页包裹类型为样品包裹
+    expect_visible: {text: 样品包裹}

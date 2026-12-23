@@ -1,0 +1,11 @@
+version: 1
+flow: t18022-guards
+description: T-18022 前置校验：未勾选、平台混选
+env: test
+vars:
+  scenario: {required: true, description: unselected 或 mixed}
+  order_nos: {default: "", description: 混选订单号}
+steps:
+  - name: 执行前置校验场景
+    impl: scripts/t18022_guards.py:run
+    timeout: 120000

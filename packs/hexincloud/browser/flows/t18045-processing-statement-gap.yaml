@@ -1,0 +1,28 @@
+version: 1
+flow: t18045-processing-statement-gap
+description: T-18045 委外加工对账单 UI 漏测项补测（状态筛选、批量勾选确认/提交、驳回/重提/通过、详情操作、发票与附件上传编辑删除、导入提交）
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: UI 筛选状态已关账
+    impl: scripts/t18045_gap_ui_steps.py:run_filter_status
+
+  - name: UI 批量勾选确认对账与提交关账
+    impl: scripts/t18045_gap_ui_steps.py:run_batch_confirm_submit
+
+  - name: UI 审核驳回、重新提交、审核通过
+    impl: scripts/t18045_gap_ui_steps.py:run_reject_resubmit_approve
+
+  - name: UI 详情页列与提交关账审核日志
+    impl: scripts/t18045_gap_ui_steps.py:run_detail_actions
+
+  - name: UI 发票弹窗上传展开编辑删除
+    impl: scripts/t18045_gap_ui_steps.py:run_invoice_dialog
+
+  - name: UI 附件弹窗上传绑定解绑
+    impl: scripts/t18045_gap_ui_steps.py:run_attachment_dialog

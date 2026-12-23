@@ -1,0 +1,14 @@
+version: 1
+flow: _overseas-y11-tab
+description: 海外仓 B2C 出库指定页签查询包裹
+env: test
+vars:
+  pkg_no: {required: true, description: 包裹号}
+  tab: {required: true, description: 页签}
+steps:
+  - name: 打开 B2C 出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y11
+    wait_visible: {text: B2C出库}
+
+  - name: 查询页签
+    impl: scripts/overseas_steps.py:y11_tab_search

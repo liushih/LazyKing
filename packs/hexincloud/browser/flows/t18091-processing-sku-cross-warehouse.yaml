@@ -1,0 +1,13 @@
+version: 1
+flow: t18091-processing-sku-cross-warehouse
+description: T-18091 跨仓勾选时打印文字默认 Made in China 且可整批改选
+env: test
+vars:
+  out_no_1: {required: true, description: 第一张不同仓加工出库单号}
+  out_no_2: {required: true, description: 第二张不同仓加工出库单号}
+  tab_label: {default: "", description: 先切换的状态页签，如 待拣货；留空按出库单号搜索}
+  skip_search: {default: "0", description: 1=在当前页签列表直接按单号找行，不再搜索}
+steps:
+  - name: 跨仓预选文案与改选
+    impl: scripts/t18091_sku_print.py:check_cross_warehouse
+    timeout: 180000

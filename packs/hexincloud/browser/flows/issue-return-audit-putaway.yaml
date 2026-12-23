@@ -1,0 +1,10 @@
+version: 1
+flow: issue-return-audit-putaway
+description: 审核领用退还入库并一键上架
+env: dev
+vars:
+  in_no: {required: true, description: 入库单号}
+steps:
+  - name: 审核并上架
+    impl: scripts/issue_return_live.py:audit_and_putaway
+    timeout: 90000

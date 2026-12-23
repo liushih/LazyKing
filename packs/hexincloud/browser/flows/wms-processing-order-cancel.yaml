@@ -1,0 +1,16 @@
+version: 1
+flow: wms-processing-order-cancel
+description: 加工单作废
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  reason: {default: 演示-作废, description: 原因}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 作废
+    impl: scripts/processing_demo.py:order_cancel
+    timeout: 180000

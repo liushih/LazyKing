@@ -1,0 +1,11 @@
+version: 1
+flow: t17707-indep-probe
+description: 独立测试探针：页面路由、DOM、接口和仓库基线（只读）
+env: test
+steps:
+  - name: 打开日常盘点
+    goto: ${BASE_URL}/wms/inventoryCount/dailyCount
+    wait_url: {path: /wms/inventoryCount/dailyCount}
+    wait_visible: {css: "#inventoryCountTablePanel"}
+  - name: 执行探针
+    impl: scripts/t17707_indep_probe.py:run

@@ -1,0 +1,34 @@
+version: 1
+keys:
+  DEV_REDIS_DB:
+    description: ''
+    type: string
+    default_from: none
+  DEV_REDIS_HOST:
+    description: ''
+    type: string
+    default_from: none
+  DEV_REDIS_PASSWORD:
+    description: ''
+    type: string
+    default_from: none
+  DEV_REDIS_PORT:
+    description: ''
+    type: string
+    default_from: none
+  JENKINS_USER:
+    description: Jenkins 登录账号
+    type: string
+    default_from: user_tag
+  OVERSEAS_WMS_PASSWORD:
+    description: ''
+    type: string
+    default_from: none
+  OVERSEAS_WMS_USERNAME:
+    description: ''
+    type: string
+    default_from: none
+  USER_TAG:
+    description: Git 分支与提交使用的个人标识
+    type: string
+    default_from: git_user_name

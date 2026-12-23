@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-outbound-notify-qc
+description: 加工出库待出库行通知质检，输出 qc_id/qc_no
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 通知质检
+    impl: scripts/processing_demo.py:notify_qc
+    timeout: 180000

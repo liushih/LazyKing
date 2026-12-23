@@ -1,0 +1,38 @@
+version: 1
+flow: b14364-pending-sort-no-export
+description: B-14364 B2D/B2C 待分拣页签不再出现多余导出按钮，其它页签导出入口保留
+env: test
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到 B2D 待分拣页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待分拣')"}
+    wait_response: {url_contains: outboundStatus=WAIT_SORT}
+
+  - name: B2D 待分拣无导出按钮
+    expect_count: {locator: {css: ".toolbar-action-btn:visible:has-text('导出')"}, eq: 0}
+
+  - name: B2D 待分拣页签仍在
+    expect_visible: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待分拣')"}
+
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到 B2C 待分拣页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待分拣')"}
+    wait_response: {url_contains: outboundStatus=WAIT_SORT}
+
+  - name: B2C 待分拣无导出按钮
+    expect_count: {locator: {css: ".toolbar-action-btn:visible:has-text('导出')"}, eq: 0}
+
+  - name: 切回 B2C 全部页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('全部')"}
+    wait_response: {url_contains: pickingPlan/list}
+
+  - name: B2C 全部页签保留导出入口
+    expect_visible: {css: ".toolbar-action-btn:visible:has-text('导出')"}

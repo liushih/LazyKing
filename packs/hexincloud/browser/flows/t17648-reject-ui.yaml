@@ -1,0 +1,50 @@
+version: 1
+flow: t17648-reject-ui
+description: T-17648 待推送封箱 UI 驳回回待核单，核单占用释放
+env: dev
+vars:
+  out_no: {required: true, description: 出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待推送封箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待推送封箱')"}
+    wait_response: {url_contains: planTab=WAIT_PUSH_SEAL}
+    timeout: 120000
+
+  - name: 定位目标出库单
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 勾选目标出库单
+    click: {in: row, css: "input.standard-checkbox"}
+
+  - name: 点击驳回
+    click: {css: "[data-testid='first-leg-reject-package-btn']"}
+
+  - name: 确认驳回
+    click: {role: button, name: 确定, last: true}
+    wait_response: /wms/firstLegGroupPack/rejectPackage
+    timeout: 120000
+
+  - name: 等待切回待核单
+    wait_visible: {css: ".picking-plan-status-tabs .delivery-status-tab.active:has-text('待核单')"}
+    timeout: 120000
+
+  - name: 等待列表刷新出待核单行
+    wait_text: {locator: {css: "table tbody tr:has-text('${out_no}')"}, contains: 待核单}
+    timeout: 120000
+
+  - name: 定位驳回后的出库单
+    use_row: {text: "${out_no}"}
+    as: result_row
+    wait_visible: true
+    timeout: 120000
+
+  - name: 核对处理中已释放
+    impl: scripts/t17648_assert.py:assert_processing

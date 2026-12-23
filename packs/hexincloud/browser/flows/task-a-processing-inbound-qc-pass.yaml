@@ -1,0 +1,25 @@
+version: 1
+flow: task-a-processing-inbound-qc-pass
+description: T1 加工入库质检闭环：已出库单录入完工 → 保存并提交 → 分配质检员 → 无疵品提交 → 校验订单数量/疵品数量
+env: dev
+vars:
+  out_no: {required: true, description: 已出库且还有剩余未入数的加工出库单号}
+  sku: {required: true, description: 出库明细 SKU}
+  good_qty: {required: true, description: 完工良品数（即本次入库数）}
+  defect_qty: {default: "0", description: 期望无疵品提交后的疵品数量}
+steps:
+  - name: 加工入库保存并提交
+    impl: scripts/task_a_qc_flow.py:inbound_submit
+    timeout: 180000
+
+  - name: 分配质检员
+    impl: scripts/task_a_qc_flow.py:assign
+    timeout: 180000
+
+  - name: 无疵品提交结果
+    impl: scripts/task_a_qc_flow.py:submit_pass
+    timeout: 180000
+
+  - name: 校验列表疵品数量与详情订单数量
+    impl: scripts/task_a_qc_flow.py:verify_list_and_detail
+    timeout: 120000

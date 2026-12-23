@@ -1,0 +1,10 @@
+version: 1
+flow: t18091-processing-sku-no-template
+description: T-18091 无启用打印SKU模板时弹窗提示维护且确定不可用
+env: test
+vars:
+  out_no_1: {required: true, description: 有明细的加工出库单号}
+steps:
+  - name: 无模板弹窗提示与确定禁用
+    impl: scripts/t18091_sku_print.py:open_dialog_and_check
+    timeout: 120000

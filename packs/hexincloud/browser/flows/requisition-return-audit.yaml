@@ -1,0 +1,34 @@
+version: 1
+flow: requisition-return-audit
+description: 质检完成后审核领用退还入库
+env: dev
+vars:
+  in_no: {required: true, description: 入库单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 输入单号
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+
+  - name: 等筛选结果
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 定位目标行
+    use_row: {text: "${in_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+
+  - name: 勾选行
+    click: {in: row, css: "input.standard-checkbox"}
+
+  - name: 批量审核
+    click: {role: button, name: 批量审核, exact: true}
+    wait_visible: {text: 是否确认批量审批通过选中的入库单}
+
+  - name: 确认审核
+    click: {role: button, name: 确定, exact: true}
+    wait_response: /orderIn/batchApprovePurchaseOrderIn

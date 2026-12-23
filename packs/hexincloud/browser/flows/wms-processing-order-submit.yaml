@@ -1,0 +1,15 @@
+version: 1
+flow: wms-processing-order-submit
+description: 加工单行「更多」→ 提交加工
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 提交加工
+    impl: scripts/processing_demo.py:order_submit
+    timeout: 180000

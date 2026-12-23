@@ -1,0 +1,44 @@
+version: 1
+flow: test-pkg-qc-config-probe
+description: test 环境探索：按包裹号查询，打开行更多菜单，确认「包裹质检」入口
+env: test
+vars:
+  package_no: {default: BO20261201001296, description: 包裹号}
+steps:
+  - name: 打开订单包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 按包裹号查询
+    fill: {css: "[data-query-field-key=packageNoKeyword] textarea"}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+    timeout: 60000
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-requirement-menu}
+    timeout: 60000
+
+  - name: 打开质检要求弹窗
+    click: {testid: package-qc-requirement-menu}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 选择需要质检
+    click: {css: ".standard-modal:visible .el-radio:has-text('是')"}
+    expect_visible: {css: ".standard-modal:visible .el-radio:has-text('全检')"}
+    timeout: 60000
+
+  - name: 导出弹窗结构
+    impl: scripts/browser_dump.py:dump

@@ -1,0 +1,22 @@
+version: 1
+flow: t17832-inbound-putaway-check
+description: 校验调拨入库单已完成上架
+env: test
+vars:
+  in_no: {required: true, description: 入库单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 按入库单号查询
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+    wait_response: /wms/orderIn/list
+
+  - name: 查出入库单
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 入库单已上架
+    expect_text: {locator: {css: "table tbody tr:has-text('${in_no}')"}, contains: 已上架}

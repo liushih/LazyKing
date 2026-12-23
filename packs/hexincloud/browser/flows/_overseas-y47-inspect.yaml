@@ -1,0 +1,11 @@
+version: 1
+flow: _overseas-y47-inspect
+description: 探索海外仓备货入库页面
+env: test
+steps:
+  - name: 打开备货入库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y47
+    wait_visible: {text: 备货入库}
+
+  - name: 输出页面结构
+    impl: scripts/overseas_steps.py:dump_page

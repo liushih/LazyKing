@@ -1,0 +1,12 @@
+version: 1
+flow: t18022-detail-check
+description: T-18022 详情包裹表列检查（订单/手工单）
+env: test
+vars:
+  entry: {default: order, description: order 或 manualOrder}
+  order_id: {required: true, description: 订单/手工单主键}
+  out_file: {default: detail_check.json}
+steps:
+  - name: 打开详情核对包裹列
+    impl: scripts/t18022_detail.py:check_detail
+    timeout: 90000

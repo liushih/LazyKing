@@ -1,0 +1,38 @@
+version: 1
+flow: _t17526-verify-source-column
+description: 验证提货单列表「来源」列：加工出库与销售/调拨都能正确展示
+env: dev
+vars:
+  delivery_no: {default: DO261027001411, description: 提货单号}
+  outbound_no: {default: WOS26102701411, description: 出库单号}
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 首屏加工出库行显示来源
+    expect_count: {locator: {css: "table tbody tr:has-text('加工出库')"}, min: 1}
+
+  - name: 首屏表头包含来源
+    expect_count: {locator: {css: "table thead th:has-text('来源')"}, min: 1}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true}
+    expect_count: {locator: {css: ".delivery-order-query-panel .standard-date-picker"}, eq: 2}
+
+  - name: 清空默认转待发货时间
+    impl: scripts/t17526_helpers.py:clear_create_time_range
+
+  - name: 按出库单号筛选普通提货单
+    fill: {placeholder: 请输入出库单号或组包单号}
+    value: "${outbound_no}"
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /wms/deliveryOrder/list
+    wait_visible: {text: "${delivery_no}", exact: true}
+
+  - name: 普通出库行显示来源
+    expect_text: {locator: {css: "table tbody tr:has-text('${delivery_no}')"}, contains: 出库}

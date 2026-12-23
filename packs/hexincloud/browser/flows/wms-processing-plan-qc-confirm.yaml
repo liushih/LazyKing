@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-plan-qc-confirm
+description: 加工计划待业务确认：质检异常确认（只发合格品）
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+steps:
+  - name: 质检异常确认
+    impl: scripts/processing_demo.py:plan_qc_confirm
+    timeout: 180000

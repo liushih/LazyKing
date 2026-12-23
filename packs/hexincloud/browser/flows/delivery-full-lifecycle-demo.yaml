@@ -1,0 +1,145 @@
+version: 1
+flow: delivery-full-lifecycle-demo
+description: #76 提货单门禁全流程演示（带每步数据快照）：转待出库 → 无提货单被拦 → 生成 → 无附件被拦 → 上传 → 另一单转已出库
+env: dev
+vars:
+  out_no: {required: true, description: 演示单 A（当前待装箱/待出库）}
+  out_no_a: {required: true, description: 演示单 A 单号}
+  out_no_b: {required: true, description: 演示单 B（已有提货单+附件，可转已出库）}
+steps:
+  - name: 打开加工出库
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 快照A0
+    impl: scripts/delivery_flow_demo.py:snap_a0
+
+  - name: 转至待出库
+    impl: scripts/processing_demo.py:outbound_to_wait_send
+    timeout: 180000
+
+  - name: 快照A1
+    impl: scripts/delivery_flow_demo.py:snap_a1
+
+  - name: 切到待出库页签
+    impl: scripts/processing_demo.py:open_wait_send_tab
+    timeout: 60000
+
+  - name: 按单号筛选
+    fill: {css: 'label[data-query-field-key="outNo"] input'}
+    value: "${out_no_a}"
+
+  - name: 搜索A
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位演示单
+    use_row: {text: "${out_no_a}"}
+    as: row_a
+    wait_visible: true
+    timeout: 30000
+
+  - name: 展开更多
+    click: {in: row_a, role: button, name: 更多}
+    wait_visible: {text: 生成提货单, exact: true}
+
+  - name: 未生成提货单点转已出库
+    click: {text: 转至已出库, exact: true, last: true}
+    wait_visible: {text: 确认转至已出库, exact: false}
+
+  - name: 确认被拦（无提货单）
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/ship
+    wait_text: {locator: {css: ".batch-result-reason"}, contains: 未生成提货单}
+
+  - name: 快照A2
+    impl: scripts/delivery_flow_demo.py:snap_a2
+
+  - name: 关闭结果
+    click: {css: ".standard-modal-close"}
+    wait_hidden: {css: ".batch-result-reason"}
+
+  - name: 收起菜单1
+    press: Escape
+
+  - name: 再开更多生成提货单
+    click: {in: row_a, role: button, name: 更多}
+    wait_visible: {text: 生成提货单, exact: true}
+
+  - name: 生成提货单
+    click: {text: 生成提货单, exact: true, last: true}
+    wait_response: /wms/processingOutbound/delivery
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单已生成：DO}
+
+  - name: 快照A3
+    impl: scripts/delivery_flow_demo.py:snap_a3
+
+  - name: 收起菜单2
+    press: Escape
+
+  - name: 有单号未传附件点转已出库
+    click: {in: row_a, role: button, name: 更多}
+    wait_visible: {text: 上传提货单附件, exact: true}
+    click: {text: 转至已出库, exact: true, last: true}
+    wait_visible: {text: 确认转至已出库, exact: false}
+
+  - name: 确认被拦（无附件）
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/ship
+    wait_text: {locator: {css: ".batch-result-reason"}, contains: 未上传附件}
+
+  - name: 快照A4
+    impl: scripts/delivery_flow_demo.py:snap_a4
+
+  - name: 关闭结果2
+    click: {css: ".standard-modal-close"}
+    wait_hidden: {css: ".batch-result-reason"}
+
+  - name: 收起菜单3
+    press: Escape
+
+  - name: 展开菜单上传
+    click: {in: row_a, role: button, name: 更多}
+    wait_visible: {text: 上传提货单附件, exact: true}
+
+  - name: 上传附件
+    impl: scripts/delivery_upload.py:upload_delivery_file
+    wait_response: /wms/processingOutbound/deliveryAttachment
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单附件已上传}
+
+  - name: 快照A5
+    impl: scripts/delivery_flow_demo.py:snap_a5
+
+  - name: 切到演示单B
+    fill: {css: 'label[data-query-field-key="outNo"] input'}
+    value: "${out_no_b}"
+
+  - name: 搜索B
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位演示单B
+    use_row: {text: "${out_no_b}"}
+    as: row_b
+    wait_visible: true
+
+  - name: 快照B0
+    impl: scripts/delivery_flow_demo.py:snap_b0
+
+  - name: 展开更多B
+    click: {in: row_b, role: button, name: 更多}
+    wait_visible: {text: 转至已出库, exact: true}
+
+  - name: 转至已出库
+    click: {text: 转至已出库, exact: true, last: true}
+    wait_visible: {text: 确认转至已出库, exact: false}
+
+  - name: 确认转已出库
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/ship
+    wait_text: {locator: {css: ".batch-result-all-ok"}, contains: 全部处理成功}
+    timeout: 120000
+
+  - name: 快照B1
+    impl: scripts/delivery_flow_demo.py:snap_b1

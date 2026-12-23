@@ -1,0 +1,15 @@
+version: 1
+flow: b2d-page-release-done
+description: 页面操作演示：加工完成 + 出库待发货
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 加工单加工完成
+    impl: scripts/b2d_page_demo.py:processing_row
+    timeout: 180000
+
+  - name: 出库待发货
+    impl: scripts/b2d_page_demo.py:shipped_row
+    timeout: 180000

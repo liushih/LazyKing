@@ -1,0 +1,19 @@
+version: 1
+flow: case01-product-brand
+description: 用例01 产品开发新建：品牌下拉能选到 FeelinGirl
+env: test
+vars:
+  brand: {default: FeelinGirl, description: 现成品牌}
+  draft: {default: e2e-case01-20261208-01, description: 新建草稿标识}
+steps:
+  - name: 打开产品开发新建
+    goto: ${BASE_URL}/product/productDevChild/form?mode=create&from=/product/productManage/productDev&draft=${draft}
+    wait_visible: {css: "[data-field=\"brand\"] .el-select__wrapper"}
+
+  - name: 展开品牌下拉
+    click: {css: "[data-field=\"brand\"] .el-select__wrapper"}
+    wait_visible: {role: option, name: "${brand}", exact: true}
+
+  - name: 选择品牌
+    click: {role: option, name: "${brand}", exact: true}
+    expect_text: {locator: {css: "[data-field=\"brand\"]"}, contains: "${brand}"}

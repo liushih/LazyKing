@@ -1,0 +1,22 @@
+version: 1
+flow: t18045-demo-debug-rest
+description: T-18045 demo remaining steps debug
+env: test
+steps:
+  - name: 打开列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: 工具栏附件发票维护弹窗
+    impl: scripts/t18045_demo_steps.py:open_toolbar_maintenance_b
+
+  - name: 批量流转与作废
+    impl: scripts/t18045_demo_steps.py:run_batch_workflow_void
+
+  - name: 导入提交
+    impl: scripts/t18045_demo_steps.py:run_import_submit
+
+  - name: 导出
+    impl: scripts/t18045_demo_steps.py:run_exports

@@ -1,0 +1,24 @@
+version: 1
+flow: package-qc-flag-display
+description: T-16603 包裹列表「质检」标记展示。已保存/转仓的包裹应在列表配置列显示质检=是。
+env: dev
+vars:
+  package_no: {default: BO20261110001002, description: 已设置质检要求的包裹号}
+  expected: {default: 是, description: 期望显示的质检标记}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 输入包裹号
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${package_no}"
+
+  - name: 查询包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 核对质检标记
+    impl: scripts/package_qc_flag_assert.py:assert_flag

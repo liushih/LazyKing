@@ -1,0 +1,64 @@
+version: 1
+flow: test-package-qc-biz-confirm
+description: test 环境：订单包裹对质检疵品做业务确认
+env: test
+vars:
+  package_no: {default: BO20260920001338, description: 包裹号}
+  option: {default: 只发合格品, description: 确认方式}
+steps:
+  - name: 打开订单包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 展开高级筛选
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+    timeout: 5000
+
+  - name: 创建时间起始
+    fill: {css: "[data-query-field-key=createDateRange] input >> nth=0"}
+    value: "2026-09-01"
+
+  - name: 创建时间结束
+    fill: {css: "[data-query-field-key=createDateRange] input >> nth=1"}
+    value: "2026-12-01"
+
+  - name: 按包裹号查询
+    fill: {css: "[data-query-field-key=packageNoKeyword] textarea"}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+    timeout: 60000
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-biz-confirm-menu}
+    timeout: 60000
+
+  - name: 打开业务确认
+    click: {testid: package-qc-biz-confirm-menu}
+    wait_visible: {testid: package-qc-biz-dialog}
+    timeout: 60000
+
+  - name: 展开确认方式
+    click: {css: "[data-testid=package-qc-biz-dialog] .el-select:visible"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 选择确认方式
+    click: {text: "${option}", exact: true, last: true}
+
+  - name: 确定
+    click: {testid: package-qc-biz-submit}
+    wait_response: {url_contains: /bizConfirm, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 成功}
+    timeout: 60000

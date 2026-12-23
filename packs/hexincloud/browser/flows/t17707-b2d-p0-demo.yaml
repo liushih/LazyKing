@@ -1,0 +1,106 @@
+version: 1
+flow: t17707-b2d-p0-demo
+description: T-17707 P0 B2D 出库浏览器演示：海外单隐藏与已发货可见、核单装箱开始装箱拦截、待发货备注拦截
+env: test
+vars:
+  hidden_wait_pick_no: {default: HD261202000008, description: 未发货海外仓 B2D 待拣货单号}
+  hidden_picking_no: {default: WOS26090901013, description: 未发货海外仓 B2D 拣货中单号}
+  sent_no: {default: HD261213000007, description: 已发货海外仓 B2D 单号}
+  check_no: {default: WOS26080501029, description: 临时改为可见的海外仓 B2D 核单装箱单号}
+  wait_send_no: {default: WOS26090401106, description: 临时改为可见的海外仓 B2D 待发货单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询待拣货海外镜像单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${hidden_wait_pick_no}"
+
+  - name: 待拣货海外镜像单不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${hidden_wait_pick_no}", exact: true}, eq: 0}
+
+  - name: 切到拣货中页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='PICKING']"}
+    wait_response: {url_contains: outboundStatus=PICKING}
+
+  - name: 查询拣货中海外镜像单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${hidden_picking_no}"
+
+  - name: 拣货中海外镜像单不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${hidden_picking_no}", exact: true}, eq: 0}
+
+  - name: 切到已发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='SEND']"}
+    wait_response: {url_contains: outboundStatus=SEND}
+
+  - name: 查询已发货海外单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${sent_no}"
+
+  - name: 已发货海外单正常展示
+    press: Enter
+    wait_visible: {text: "${sent_no}", exact: true}
+
+  - name: 切到核单装箱页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_CHECK']"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: 清空核单装箱页签默认转仓时间
+    impl: scripts/t17707_steps.py:prepare_transfer_filter
+
+  - name: 查询临时可见海外核单装箱单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${check_no}"
+
+  - name: 核单装箱单展示
+    press: Enter
+    wait_visible: {text: "${check_no}", exact: true}
+
+  - name: 勾选核单装箱单
+    impl: scripts/t17707_steps.py:check_row_checkbox
+
+  - name: 点开始装箱被海外仓拦截
+    click: {testid: start-packing}
+    allow_api_error: true
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}
+
+  - name: 切到待发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_SEND']"}
+    wait_response: {url_contains: planTab=WAIT_SEND_DIRECT}
+
+  - name: 清空待发货页签默认转仓时间
+    impl: scripts/t17707_steps.py:prepare_transfer_filter
+
+  - name: 查询临时可见海外待发货单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${wait_send_no}"
+
+  - name: 待发货单展示
+    press: Enter
+    wait_visible: {text: "${wait_send_no}", exact: true}
+
+  - name: 打开行更多菜单
+    click: {css: "table.picking-plan-table tbody tr:has-text('${wait_send_no}') button.row-action-more"}
+
+  - name: 点备注
+    click: {css: "[data-testid='b2d-row-stock-remark-btn']"}
+
+  - name: 填写备注内容
+    fill: {css: "[data-testid='b2d-stock-remark-content']"}
+    value: "T17707海外仓测试备注"
+
+  - name: 提交备注被海外仓拦截
+    click: {css: "[data-testid='b2d-stock-remark-submit']"}
+    allow_api_error: true
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

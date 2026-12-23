@@ -1,0 +1,44 @@
+version: 1
+flow: test-package-qc-cancel
+description: test 环境：待分配单取消质检，出库通知时间清空
+env: test
+vars:
+  qc_no: {default: QA261201001007, description: 质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 按质检单号查询
+    fill: {css: "[data-query-field-key=qcOrderNo] input"}
+    value: "${qc_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+    timeout: 60000
+
+  - name: 打开行更多菜单
+    click: {in: qc_row, css: ".row-action-more"}
+    wait_visible: {css: ".row-action-menu:visible"}
+    timeout: 60000
+
+  - name: 点取消质检
+    click: {css: ".row-action-menu:visible button:has-text('取消质检')"}
+    timeout: 60000
+
+  - name: 确认取消
+    click: {role: button, name: 确定, exact: true, last: true}
+    optional: true
+    timeout: 5000
+
+  - name: 状态变为已取消
+    expect_text: {locator: {css: "table >> nth=0"}, contains: 已取消}
+    timeout: 60000

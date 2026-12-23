@@ -1,0 +1,8 @@
+version: 1
+flow: package-qc-notify-transferred
+description: T-16603 转仓后出库通知质检。建单字段应来自转仓抄写的普通质检要求，且商品行带系统 SKU。
+env: dev
+vars: {}
+steps:
+  - name: 通知质检并核对建单
+    impl: scripts/package_qc_notify_check.py:notify_from_transferred_outbound

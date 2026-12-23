@@ -1,0 +1,34 @@
+version: 1
+flow: t17707-b2d-demo4-start-packing-guard
+description: T-17707 B2D 出库演示 4：核单装箱对海外仓单点开始装箱被拦截
+env: test
+vars:
+  check_no: {default: WOS26080501029, description: 临时可见的海外仓 B2D 核单装箱单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 切到核单装箱页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_CHECK']"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: 清空默认转仓时间
+    impl: scripts/t17707_steps.py:prepare_transfer_filter
+
+  - name: 查询海外核单装箱单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${check_no}"
+
+  - name: 核单装箱单展示
+    press: Enter
+    wait_visible: {text: "${check_no}", exact: true}
+
+  - name: 勾选核单装箱单
+    impl: scripts/t17707_steps.py:check_row_checkbox
+
+  - name: 点开始装箱被海外仓拦截
+    click: {testid: start-packing}
+    allow_api_error: true
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

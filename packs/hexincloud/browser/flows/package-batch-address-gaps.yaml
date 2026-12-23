@@ -1,0 +1,152 @@
+version: 1
+flow: package-batch-address-gaps
+description: T-16611 补测。不足 2 个提示、可更新不足 2 个禁用确定、挂起/已发货/面单/MCF/平台发货/子包裹原因、切换来源、子包裹与出库单客户名同步。
+env: dev
+vars:
+  source_no: {default: BO20261023001016, description: 地址来源}
+  parent_no: {default: BO20261104001016, description: 被更新的主包裹}
+  child_no: {default: BO20261028001001, description: 主包裹的子包裹}
+  hold_no: {default: BO20261104001021, description: 仅挂起}
+  shipped_no: {default: BO20261104001018, description: 已发货且无跟踪号}
+  label_no: {default: BO20261029001003, description: 仅有面单}
+  mcf_no: {default: BO20261104001023, description: MCF 号不为空}
+  plat_no: {default: BO20261104001022, description: 平台发货}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 定位主包裹
+    use_row: {text: "${parent_no} 主"}
+    as: parent_row
+    wait_visible: true
+
+  - name: 只勾选主包裹
+    click: {in: parent_row, css: "input.standard-checkbox"}
+
+  - name: 打开批量操作
+    click: {css: ".toolbar-batch-dropdown .toolbar-action-btn"}
+    wait_visible: {text: 地址更新, exact: true}
+
+  - name: 不足两个包裹给出提示
+    click: {text: 地址更新, exact: true}
+    wait_text: {locator: {css: ".el-message", last: true}, contains: 请至少勾选 2 个包裹}
+
+  - name: 定位子包裹
+    use_row: {text: "${child_no}"}
+    as: child_row
+    wait_visible: true
+
+  - name: 勾选子包裹
+    click: {in: child_row, css: "input.standard-checkbox"}
+
+  - name: 定位挂起包裹
+    use_row: {text: "${hold_no}"}
+    as: hold_row
+    wait_visible: true
+
+  - name: 勾选挂起包裹
+    click: {in: hold_row, css: "input.standard-checkbox"}
+
+  - name: 定位已发货包裹
+    use_row: {text: "${shipped_no}"}
+    as: shipped_row
+    wait_visible: true
+
+  - name: 勾选已发货包裹
+    click: {in: shipped_row, css: "input.standard-checkbox"}
+
+  - name: 定位有面单包裹
+    use_row: {text: "${label_no}"}
+    as: label_row
+    wait_visible: true
+
+  - name: 勾选有面单包裹
+    click: {in: label_row, css: "input.standard-checkbox"}
+
+  - name: 定位 MCF 包裹
+    use_row: {text: "${mcf_no}"}
+    as: mcf_row
+    wait_visible: true
+
+  - name: 勾选 MCF 包裹
+    click: {in: mcf_row, css: "input.standard-checkbox"}
+
+  - name: 定位平台发货包裹
+    use_row: {text: "${plat_no}"}
+    as: plat_row
+    wait_visible: true
+
+  - name: 勾选平台发货包裹
+    click: {in: plat_row, css: "input.standard-checkbox"}
+
+  - name: 再次打开批量操作
+    click: {css: ".toolbar-batch-dropdown .toolbar-action-btn"}
+    wait_visible: {text: 地址更新, exact: true}
+
+  - name: 可更新不足两个时打开弹框
+    click: {text: 地址更新, exact: true}
+    wait_response: /oms/package/batchUpdateAddress/preview
+    wait_visible: {testid: package-batch-address-dialog}
+    expect_text: {locator: {testid: package-batch-address-summary}, contains: 可更新 1 个，不可更新 6 个}
+
+  - name: 确定按钮不可用
+    expect_visible: {css: "[data-testid='package-batch-address-submit'][disabled]"}
+
+  - name: 挂起原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${hold_no}"}, contains: 挂起}
+
+  - name: 已发货原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${shipped_no}"}, contains: 待处理}
+
+  - name: 面单原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${label_no}"}, contains: 面单}
+
+  - name: MCF 原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${mcf_no}"}, contains: MCF}
+
+  - name: 平台发货原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${plat_no}"}, contains: 平台发货}
+
+  - name: 子包裹原因
+    expect_text: {locator: {testid: "package-batch-address-blocked-${child_no}"}, contains: 子包裹}
+
+  - name: 关闭弹框
+    click: {testid: package-batch-address-cancel}
+    wait_hidden: {testid: package-batch-address-dialog}
+
+  - name: 再勾选来源使可更新达到两个
+    use_row: {text: "${source_no}"}
+    as: source_row
+    wait_visible: true
+
+  - name: 确认来源仍为勾选
+    click: {in: source_row, css: "input.standard-checkbox"}
+
+  - name: 第三次打开批量操作
+    click: {css: ".toolbar-batch-dropdown .toolbar-action-btn"}
+    wait_visible: {text: 地址更新, exact: true}
+
+  - name: 两个可更新时打开弹框
+    click: {text: 地址更新, exact: true}
+    wait_response: /oms/package/batchUpdateAddress/preview
+    wait_visible: {testid: package-batch-address-tab-ok}
+
+  - name: 切到可更新
+    click: {testid: package-batch-address-tab-ok}
+    wait_visible: {testid: package-batch-address-source}
+
+  - name: 改选主包裹为来源
+    click: {testid: "package-batch-address-row-${parent_no}"}
+    expect_text: {locator: {testid: package-batch-address-source}, contains: "地址来源：${parent_no}"}
+
+  - name: 改回来源包裹
+    click: {testid: "package-batch-address-row-${source_no}"}
+    expect_text: {locator: {testid: package-batch-address-source}, contains: "地址来源：${source_no}"}
+
+  - name: 确定同步地址和子包裹
+    click: {testid: package-batch-address-submit}
+    wait_response: {url_contains: /oms/package/batchUpdateAddress, status: 200}
+    wait_text: {locator: {css: ".el-message", last: true}, contains: 并同步 1 个子包裹}
+    wait_text: {locator: {css: ".el-message", last: true}, contains: 5 个不符合条件的包裹未改}

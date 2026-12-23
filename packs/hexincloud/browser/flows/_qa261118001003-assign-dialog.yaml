@@ -1,0 +1,14 @@
+version: 1
+flow: _qa261118001003-assign-dialog
+description: QA261118001003 包裹质检分配弹窗浏览器回归
+env: dev
+vars: {}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 包裹质检分配弹窗回归
+    impl: scripts/_qa261118001003_assign_probe.py:run
+    timeout: 240000

@@ -1,0 +1,41 @@
+version: 1
+flow: b14374-order-in-list-overseas-return-detail
+description: B-14374 入库单列表：海外仓回传无源退件点单号打开只读入库详情，不再被建单仓权拦截
+env: test
+vars:
+  in_no: {required: true, description: 海外仓回传无源入库单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 按单号筛选
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+
+  - name: 触发查询
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 定位目标行
+    use_row: {text: "${in_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+
+  - name: 点单号打开只读详情
+    click: {in: row, role: button, name: "${in_no}", exact: true}
+    wait_response: {url_contains: /managed}
+    wait_visible: {css: ".standard-modal.order-in-detail-modal"}
+    expect_text: {locator: {css: ".standard-modal.order-in-detail-modal"}, contains: "${in_no}"}
+
+  - name: 只读详情关键字段齐全
+    expect_display:
+      locator: {css: ".standard-modal.order-in-detail-modal"}
+      fields:
+        - 入库单号
+        - 入库类型
+        - 入库状态
+      scan: false
+
+  - name: 没有被带进无源退件编辑页
+    expect_url: {contains: /wms/inbound/orderIn}

@@ -1,0 +1,10 @@
+version: 1
+flow: t17707-overseas-firstleg-group-guard
+description: T-17707 海外仓头程箱在待组包页签组包/驳回箱被拦截
+env: dev
+vars:
+  box_no: {required: true, description: 海外仓头程箱号}
+steps:
+  - name: 驳回箱被拦截
+    impl: scripts/t17707_steps.py:reject_box_guard
+    timeout: 120000

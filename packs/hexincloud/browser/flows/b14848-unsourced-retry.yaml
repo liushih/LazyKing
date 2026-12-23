@@ -1,0 +1,66 @@
+version: 1
+flow: b14848-unsourced-retry
+description: 复核数已保存的无源退件按原单重试，并回查已执行及商品明细
+env: test
+vars:
+  confirm_no: {required: true}
+  relation_no: {required: true}
+  sku: {required: true}
+steps:
+  - name: 打开疵品进出确认
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_response: /wms/defectInOutConfirm/list
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+  - name: 展开筛选条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+    timeout: 2500
+  - name: 填写疵品进出ID
+    fill: {css: "textarea[placeholder='多个用英文逗号或换行']:visible"}
+    value: "${confirm_no}"
+  - name: 查询确认单
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/defectInOutConfirm/list
+  - name: 核对确认单及待执行状态
+    use_row: {row_css: "[data-testid=defect-in-out-table] tbody tr", text: "${confirm_no}"}
+    as: pending
+    wait_visible: {in: pending, testid: defect-in-out-confirm-btn}
+  - name: 打开确认弹窗
+    click: {in: pending, testid: defect-in-out-confirm-btn}
+    wait_response: /confirmDetail
+    wait_visible: {testid: defect-in-out-confirm-dialog}
+  - name: 核对确认单
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: "${confirm_no}"}
+  - name: 核对原退件
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: "${relation_no}"}
+  - name: 核对商品
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: "${sku}"}
+  - name: 核对无源退件身份
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: 无源退件}
+  - name: 核对复核量及差额
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: 复核合计 1}
+    expect_count: {locator: {css: "[data-testid=defect-in-out-confirm-dialog] .defect-in-out-review-qty input:disabled"}, eq: 1}
+  - name: 核对已冻结状态
+    expect_text: {locator: {testid: defect-in-out-confirm-dialog}, contains: 本次复核已保存}
+  - name: 沿用已保存复核量完成确认
+    click: {testid: defect-in-out-confirm-submit}
+    wait_response: /confirm
+    timeout: 20000
+    wait_hidden: {testid: defect-in-out-confirm-dialog}
+  - name: 切换到已执行
+    click: {css: "[data-testid=defect-in-out-exec-tab] button[data-tab-key=executed]:visible"}
+    wait_response: /wms/defectInOutConfirm/list
+  - name: 校验原单执行状态
+    use_row: {row_css: "[data-testid=defect-in-out-table] tbody tr", text: "${confirm_no}"}
+    as: done
+    wait_visible: {in: done, text: 已执行, exact: true}
+  - name: 查看已执行单据明细
+    click: {in: done, testid: defect-in-out-detail-link}
+    wait_response: /detail
+    wait_visible: {testid: defect-in-out-detail-drawer}
+    expect_text: {locator: {testid: defect-in-out-detail-drawer}, contains: "${confirm_no}"}
+  - name: 确认已执行明细中的原商品
+    expect_text: {locator: {testid: defect-in-out-detail-drawer}, contains: "${sku}"}
+  - name: 关闭已执行确认单详情
+    click: {testid: defect-in-out-detail-close}
+    wait_hidden: {testid: defect-in-out-detail-drawer}

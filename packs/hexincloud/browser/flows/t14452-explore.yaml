@@ -1,0 +1,15 @@
+version: 1
+flow: t14452-explore
+description: 14452 探索提货单页结构（只读）
+env: test
+steps:
+  - name: 打开提货单管理
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: {url_contains: /wms/deliveryOrder/list, status: 200}
+
+  - name: 等待列表
+    expect_count: {locator: {css: "#deliveryOrderTablePanel tbody tr"}, min: 1}
+
+  - name: 抓页面结构
+    impl: scripts/t14452_explore.py:dump_page

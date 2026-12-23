@@ -1,0 +1,17 @@
+version: 1
+flow: issue-return-demo
+description: 可见演示领用退还质检页面和弹窗，从头滚到尾，不提交新单
+env: dev
+vars:
+  app_id: {required: true, description: 领用申请主键}
+  in_no: {required: true, description: 入库单号}
+  qc_no: {required: true, description: 质检单号}
+  logistics_name: {required: true, description: 物流方式名称}
+steps:
+  - name: 打开领用详情
+    goto: ${BASE_URL}/requisitionChild/detail?id=${app_id}
+    wait_visible: {css: ".requisition-content"}
+
+  - name: 滚动领用详情、退还弹窗、入库详情和质检详情
+    impl: scripts/issue_return_demo.py:walk
+    timeout: 120000

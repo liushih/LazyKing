@@ -10,7 +10,7 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 
-from .project import PACK_FILE, ProjectError, load_pack_manifest
+from .project import PACK_FILE, ProjectError, list_packs, load_pack_manifest
 
 _BROWSER_RUNTIME_DIRS = {
     "profiles",
@@ -22,6 +22,24 @@ _BROWSER_RUNTIME_DIRS = {
     "evidence",
 }
 _STATE_NAME = re.compile(r"(?:^|_)state(?:_[^/]*)?\.json$", re.IGNORECASE)
+_ABS_PATH = re.compile(
+    r"(?<![A-Za-z0-9_])(?:"
+    r"[A-Za-z]:[\\/][^\s\"'`<>|]*"
+    r"|\\\\[^\s\\/]+\\[^\s\"'`<>|]*"
+    r"|/(?:Users|home)/[^\s\"'`<>|/]+/"
+    r")"
+)
+_BINARY_SUFFIXES = {
+    ".png", ".jpg", ".jpeg", ".gif", ".ico", ".bmp", ".webp",
+    ".zip", ".gz", ".pdf", ".xlsx", ".xls", ".docx", ".pptx",
+    ".pyc", ".ttf", ".woff", ".woff2", ".exe", ".dll", ".so", ".mp4",
+}
+_SYSTEM_PATH_DIRS = {
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+}
 _MAX_IMPORT_ENTRIES = 5000
 _MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024
 _MAX_IMPORT_TOTAL_BYTES = 200 * 1024 * 1024
@@ -68,32 +86,68 @@ def is_shared_pack_path(rel: PurePosixPath) -> bool:
     return True
 
 
-def pack_assets(assets: Path, output: Path) -> dict:
-    assets = Path(assets).resolve()
-    try:
-        manifest = load_pack_manifest(assets)
-    except ProjectError as exc:
-        raise PackError(str(exc)) from exc
+def _is_system_abs_path(text: str) -> bool:
+    if "..." in text or "…" in text:
+        return True
+    if len(text) >= 3 and text[1] == ":":
+        first = text[3:].replace("\\", "/").split("/", 1)[0].lower()
+        return first in _SYSTEM_PATH_DIRS
+    return False
+
+
+def _find_local_abs_paths(items: list[tuple[str, Path]]) -> list[tuple[str, int, str]]:
+    hits: list[tuple[str, int, str]] = []
+    for label, path in items:
+        if path.suffix.lower() in _BINARY_SUFFIXES:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if "noqa: abs-path" in line:
+                continue
+            match = _ABS_PATH.search(line)
+            if match and not _is_system_abs_path(match.group(0)):
+                hits.append((label, lineno, match.group(0)))
+    return hits
+
+
+def _raise_abs_paths(hits: list[tuple[str, int, str]], action: str) -> None:
+    if not hits:
+        return
+    details = "；".join(f"{label}:{lineno}（{text}）" for label, lineno, text in hits[:5])
+    more = f" 等 {len(hits)} 处" if len(hits) > 5 else ""
+    raise PackError(
+        f"共享文件包含本机绝对路径，不能{action}：{details}{more}；"
+        "请改成相对路径、变量或加 noqa: abs-path 标注"
+    )
+
+
+def _collect_pack_members(pack_dir: Path, output: Path | None) -> tuple[list[tuple[str, Path]], int]:
+    members: list[tuple[str, Path]] = []
+    skipped = 0
+    for path in sorted(pack_dir.rglob("*"), key=lambda item: item.as_posix()):
+        if not path.is_file() or path.is_symlink():
+            continue
+        if output is not None and path.resolve() == output:
+            continue
+        rel = PurePosixPath(path.relative_to(pack_dir).as_posix())
+        if not is_shared_pack_path(rel):
+            skipped += 1
+            continue
+        members.append((rel.as_posix(), path))
+    return members, skipped
+
+
+def _write_archive(output: Path, entries: list[tuple[str, Path]]) -> None:
     output = Path(output).expanduser().resolve()
     if output.exists() and output.is_dir():
         raise PackError(f"输出路径是目录，请指定 zip 文件：{output}")
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
-        members: list[tuple[str, Path]] = []
-        skipped = 0
-        for path in sorted(assets.rglob("*"), key=lambda item: item.as_posix()):
-            if not path.is_file() or path.is_symlink():
-                continue
-            if path.resolve() == output:
-                continue
-            rel = PurePosixPath(path.relative_to(assets).as_posix())
-            if not is_shared_pack_path(rel):
-                skipped += 1
-                continue
-            members.append((rel.as_posix(), path))
     except OSError as exc:
         raise PackError(f"打包失败：{exc}") from exc
-
     fd = None
     tmp_path: Path | None = None
     try:
@@ -104,8 +158,8 @@ def pack_assets(assets: Path, output: Path) -> dict:
         with os.fdopen(fd, "wb") as handle:
             fd = None
             with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                for arcname, path in members:
-                    archive.write(path, arcname=f"{manifest['key']}/{arcname}")
+                for arcname, path in entries:
+                    archive.write(path, arcname=arcname)
         os.replace(tmp_path, output)
         tmp_path = None
     except OSError as exc:
@@ -121,10 +175,67 @@ def pack_assets(assets: Path, output: Path) -> dict:
                 tmp_path.unlink()
             except OSError:
                 pass
+
+
+def pack_assets(assets: Path, output: Path) -> dict:
+    assets = Path(assets).resolve()
+    try:
+        manifest = load_pack_manifest(assets)
+    except ProjectError as exc:
+        raise PackError(str(exc)) from exc
+    output = Path(output).expanduser().resolve()
+    try:
+        members, skipped = _collect_pack_members(assets, output)
+    except OSError as exc:
+        raise PackError(f"打包失败：{exc}") from exc
+    prefix = f"packs/{manifest['key']}/"
+    _raise_abs_paths(
+        _find_local_abs_paths([(prefix + rel, path) for rel, path in members]), "打包"
+    )
+    _write_archive(output, [(prefix + rel, path) for rel, path in members])
     return {
         "output": str(output),
         "key": manifest["key"],
         "files": len(members),
+        "skipped": skipped,
+    }
+
+
+def pack_all(assets_root: Path, output: Path) -> dict:
+    assets_root = Path(assets_root).resolve()
+    output = Path(output).expanduser().resolve()
+    try:
+        items = list_packs(assets_root)
+    except OSError as exc:
+        raise PackError(f"打包失败：{exc}") from exc
+    if not items:
+        raise PackError(f"没有可打包的项目包：{assets_root}（每个项目目录需包含 {PACK_FILE}）")
+    invalid = [item for item in items if item.get("error") is not None]
+    if invalid:
+        details = "；".join(f"{item['path']}：{item['error']}" for item in invalid)
+        raise PackError(f"项目包清单无效，无法打包：{details}")
+    keys = [item["key"] for item in items]
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicates:
+        raise PackError(f"多个项目包使用同一个 key，无法打包：{'、'.join(duplicates)}")
+    entries: list[tuple[str, Path]] = []
+    skipped = 0
+    for item in items:
+        pack_dir = Path(item["path"]).resolve()
+        try:
+            manifest = load_pack_manifest(pack_dir)
+            members, pack_skipped = _collect_pack_members(pack_dir, output)
+        except (ProjectError, OSError) as exc:
+            raise PackError(str(exc)) from exc
+        prefix = f"packs/{manifest['key']}/"
+        entries.extend((prefix + rel, path) for rel, path in members)
+        skipped += pack_skipped
+    _raise_abs_paths(_find_local_abs_paths(entries), "打包")
+    _write_archive(output, entries)
+    return {
+        "output": str(output),
+        "keys": keys,
+        "files": len(entries),
         "skipped": skipped,
     }
 
@@ -237,6 +348,12 @@ def import_pack(archive: Path, assets_root: Path, *, replace: bool = False) -> P
             manifest = load_pack_manifest(temp_dir)
         except ProjectError as exc:
             raise PackError(str(exc)) from exc
+        _raise_abs_paths(
+            _find_local_abs_paths(
+                [(rel.as_posix(), temp_dir.joinpath(*rel.parts)) for _, rel in files]
+            ),
+            "导入",
+        )
         dest = assets_root.joinpath(*manifest["key"].split("/"))
         dest.parent.mkdir(parents=True, exist_ok=True)
         backup: Path | None = None

@@ -1,0 +1,15 @@
+version: 1
+flow: t17707-count-warehouse-options
+description: 日常盘点新增弹窗按接口参数排除和新海外仓，核对下拉与搜索结果，不提交业务单据
+env: test
+steps:
+  - name: 打开日常盘点
+    goto: ${BASE_URL}/wms/inventoryCount/dailyCount
+    wait_url: {path: /wms/inventoryCount/dailyCount}
+    wait_visible: {css: ".toolbar-action-btn:has-text('新增盘点任务')"}
+  - name: 核对仓库请求、选项和搜索
+    impl: scripts/t17707_count_warehouse_options.py:run
+  - name: 关闭新增弹窗
+    click: {css: ".create-count-modal .standard-modal-close"}
+    wait_hidden: {css: ".create-count-modal"}
+

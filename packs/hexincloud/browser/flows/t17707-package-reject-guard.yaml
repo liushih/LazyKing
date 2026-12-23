@@ -1,0 +1,43 @@
+version: 1
+flow: t17707-package-reject-guard
+description: T-17707 海外仓包裹在包裹列表点「驳回出库」被拦截
+env: test
+vars:
+  package_no: {required: true, description: 海外仓待处理包裹号}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 切到发货中
+    click: {css: ".view-option:has-text('发货中')"}
+    wait_response: /oms/package/list
+
+  - name: 查询目标包裹
+    fill: {css: "label[data-query-field-key='packageNoKeyword'] textarea"}
+    value: "${package_no}"
+
+  - name: 触发查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 定位目标行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-reject-outbound-menu}
+
+  - name: 点驳回出库
+    click: {testid: package-reject-outbound-menu}
+    wait_visible: {testid: package-reject-confirm-dialog}
+
+  - name: 确认驳回
+    click: {testid: package-reject-confirm-submit}
+
+  - name: 结果提示海外仓拦截
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

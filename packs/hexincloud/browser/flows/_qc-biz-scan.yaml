@@ -1,0 +1,13 @@
+version: 1
+flow: _qc-biz-scan
+description: 扫描 test 环境「业务确认」状态的包裹质检单，供只发合格品复放选单
+env: test
+vars: {}
+steps:
+  - name: 打开包裹质检列表（触发登录）
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 扫描业务确认状态的单
+    impl: scripts/verify_biz_confirm.py:scan_biz_confirm_rows

@@ -1,0 +1,16 @@
+version: 1
+flow: _probe-qc-list
+description: 探测包裹质检列表行文本与表头
+env: dev
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 等待列表渲染
+    wait_visible: {css: "table tbody tr"}
+    timeout: 120000
+
+  - name: 打印行文本
+    impl: scripts/qc_qa2_probe.py:dump

@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-outbound-ship
+description: 加工出库待出库行「更多」→ 转至已出库，输出 order_id/order_no
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 转至已出库
+    impl: scripts/processing_demo.py:ship_outbound
+    timeout: 180000

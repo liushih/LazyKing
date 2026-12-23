@@ -1,0 +1,14 @@
+version: 1
+flow: unsourced-return-bug-demo
+description: 演示无源退件新建后进入提交待恢复，点击重试提交仍无法恢复
+env: test
+vars:
+  sku: {default: "MT200067-SK3-L2", description: 无源退件商品SKU}
+steps:
+  - name: 新建无源退件并断言接口返回提交待恢复
+    impl: scripts/logistics_test.py:demo_unsourced_pending
+    timeout: 180000
+
+  - name: 点击重试提交并断言仍提交待恢复
+    impl: scripts/logistics_test.py:demo_unsourced_retry
+    timeout: 120000

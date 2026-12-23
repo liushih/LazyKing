@@ -1,0 +1,7 @@
+version: 1
+flow: t17707-local-review-6758
+description: 其他出库反查年度任务并返回列表，通用导出仅捕获参数
+env: test
+steps:
+  - name: 本地页面读数据及导出入参校验
+    impl: scripts/t17707_local_review_6758.py:run

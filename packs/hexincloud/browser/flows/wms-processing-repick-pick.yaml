@@ -1,0 +1,24 @@
+version: 1
+flow: wms-processing-repick-pick
+description: 加工前检补拣：按补拣拣货单分配 → 打印 → 完成拣货
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+  pick_no: {required: true, description: 补拣拣货单号}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+
+  - name: 分配拣货员
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 120000
+
+  - name: A4 打印
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 120000
+
+  - name: 完成拣货
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 120000

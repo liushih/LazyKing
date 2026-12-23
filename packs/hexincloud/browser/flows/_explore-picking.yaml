@@ -1,0 +1,14 @@
+version: 1
+flow: _explore-picking
+description: 探索：打开拣货列表并落盘结构
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+
+  - name: 记录页面结构
+    impl: scripts/ui_probe.py:dump_named

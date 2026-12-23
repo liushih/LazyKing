@@ -1,0 +1,11 @@
+version: 1
+flow: t18091-picking-prints-regression
+description: T-18091 加工出库拣货单打印回归（补打按单拣货单、补拣拣货单）
+env: test
+vars:
+  out_no_1: {required: true, description: 加工出库单号}
+  items: {default: "补打按单拣货单,补拣拣货单", description: 逗号分隔的打印菜单项}
+steps:
+  - name: 拣货单类打印菜单项回归
+    impl: scripts/t18091_sku_print.py:check_other_prints
+    timeout: 180000

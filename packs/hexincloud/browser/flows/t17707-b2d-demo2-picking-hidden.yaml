@@ -1,0 +1,28 @@
+version: 1
+flow: t17707-b2d-demo2-picking-hidden
+description: T-17707 B2D 出库演示 2：拣货中页签隐藏未发货海外仓镜像单
+env: test
+vars:
+  out_no: {default: WOS26090901013, description: B2D 拣货中海外仓镜像单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 切到拣货中页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='PICKING']"}
+    wait_response: {url_contains: outboundStatus=PICKING}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询拣货中海外镜像单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 拣货中海外镜像单不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${out_no}", exact: true}, eq: 0}

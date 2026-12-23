@@ -1,0 +1,29 @@
+version: 1
+flow: requisition-two-outbound-look
+description: 打开领用中申请，看同一 SKU 是否能出现在两张已出库单上
+env: dev
+steps:
+  - name: 打开领用申请列表
+    goto: ${BASE_URL}/wms/requisition
+    wait_url: {contains: /wms/requisition}
+    wait_visible: {role: button, name: 搜索, exact: true}
+
+  - name: 打开状态下拉
+    click: {css: ".filter-field:has(.filter-label:text-is(\"状态\")) .el-select"}
+    wait_visible: {role: option, name: 领用中, exact: true}
+
+  - name: 选领用中
+    click: {role: option, name: 领用中, exact: true}
+
+  - name: 点搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /requisition/list, status: 200}
+    expect_count: {locator: {css: "table.order-table tbody tr"}, min: 1}
+
+  - name: 打开第一条详情
+    click: {css: "table.order-table tbody tr:first-child button.business-link"}
+    wait_url: {contains: /requisitionChild/detail}
+    wait_visible: {text: 出库与交接, exact: true}
+
+  - name: 看出库与交接
+    click: {text: 出库与交接, exact: true}

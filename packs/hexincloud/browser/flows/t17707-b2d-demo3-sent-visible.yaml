@@ -1,0 +1,27 @@
+version: 1
+flow: t17707-b2d-demo3-sent-visible
+description: T-17707 B2D 出库演示 3：已发货页签展示已发货海外仓单
+env: test
+vars:
+  out_no: {default: HD261213000007, description: B2D 已发货海外仓单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 切到已发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='SEND']"}
+    wait_response: {url_contains: outboundStatus=SEND}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询已发货海外单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 已发货海外单正常展示
+    press: Enter
+    wait_visible: {text: "${out_no}", exact: true}

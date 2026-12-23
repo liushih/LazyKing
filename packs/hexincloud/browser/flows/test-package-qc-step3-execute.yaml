@@ -1,0 +1,58 @@
+version: 1
+flow: test-package-qc-step3-execute
+description: test 环境：待执行质检单录入 1 件疵品并提交结果，进入待绑定
+env: test
+vars:
+  qc_id: {default: "913965146488070161", description: 质检单 id}
+  qc_no: {default: QA261127001002, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: tab, name: 质检执行}
+    timeout: 60000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 60000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+    timeout: 60000
+
+  - name: 打开不良品分类下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 选择不良品分类
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 打开疵品数录入
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .qc-defect-count-tag"}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 填写疵品数 1
+    fill: {css: ".standard-modal:visible input[placeholder='0']"}
+    value: "1"
+
+  - name: 关闭数量弹窗
+    click: {role: button, name: 关闭, last: true}
+
+  - name: 疵品行显示 1 件
+    expect_text: {locator: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .qc-defect-count-tag"}, equals: "1"}
+
+  - name: 提交结果
+    click: {role: button, name: 提交结果}
+    timeout: 60000
+
+  - name: 超半数二次确认（有则点）
+    click: {role: button, name: 确定, exact: true, last: true}
+    optional: true
+    timeout: 5000
+
+  - name: 进入待绑定（出现绑定供应商）
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 60000

@@ -1,0 +1,25 @@
+version: 1
+flow: t14452-b2d-wait-send
+description: 14452 回归：B2D 出库待发货页签，可提货行的单号列提货行显示「未生成正式提货单」
+env: test
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 切到待发货页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待发货')"}
+    wait_response: {url_contains: planTab=WAIT_SEND_DIRECT, status: 200}
+
+  - name: 提货单状态选可提货
+    impl: scripts/t14452_delivery_no.py:b2d_filter_pickable
+
+  - name: 搜索可提货
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /wms/pickingPlan/list, status: 200}
+
+  - name: 行内提货断言
+    impl: scripts/t14452_delivery_no.py:b2d_assert_delivery_line
+    timeout: 60000

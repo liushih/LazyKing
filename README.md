@@ -6,9 +6,9 @@ GitHub：<https://github.com/liushih/LazyKing>
 
 ## 边界先说清楚
 
-- **进 LazyKing 仓库**：通用运行时代码、技能规则、模板和测试；判断标准是「换一个项目还能直接用」。
-- **项目共享资产包**：非密共享资产（`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程）放在可配置的 `assets_dir` 下，一个项目一个包 `<assets_dir>/<key>/`，含 `pack.yaml`。用 `scripts/project.py pack` 打包、`import-pack` 导入分享；工具也兼容旧布局 `<业务仓库>/.data-tools/`。
-- **不进任何 git，也不进共享资产包**：个人配置与密钥（`personal.yaml`、`.env`、`.token.json`）、台账、报告产物、浏览器登录态与诊断包，以及整个 `~/.data-tools/`。旧的仓库内 `data-tools/` 工具副本和生成的技能入口已废弃。
+- **进 LazyKing 仓库**：通用运行时代码、技能规则、模板、测试，以及各业务的项目共享测试资产包（放在 `packs/<key>/`，如 `packs/hexincloud/`）；判断标准是「换一个项目还能直接用」。
+- **项目共享资产包**：非密共享资产（`adapter.yaml`、`pitfalls.md`、`report.yaml`、`git_hosts.yaml`、`jenkins.yaml`、`personal.example.yaml`、`.env.example`、`scripts/`、`templates/`、`browser/` 下的配置与流程）默认放在 LazyKing 仓库的 `packs/<key>/`，含 `pack.yaml`，可通过 git 或 zip 分发。用 `scripts/project.py pack`（单个项目）或 `pack --all`（全部项目）打包，解压到 LazyKing 根目录即可使用；工具也兼容旧布局 `<业务仓库>/.data-tools/`。
+- **不进任何 git，也不进共享资产包**：个人配置与密钥（`personal.yaml`、`.env`、`.token.json`）、台账、报告产物、浏览器登录态与诊断包，默认放本机 `<TOOLS_DIR>/.local/`（整个目录已被 `.gitignore` 忽略）。旧的 `~/.data-tools/` 不再作为默认位置。
 
 ## 能做什么
 
@@ -36,7 +36,7 @@ cd C:\project\LazyKing
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-建虚拟环境、装依赖，并把工具目录写入 `%USERPROFILE%\.data-tools\config.yaml`。
+建虚拟环境、装依赖，并把工具目录写入 `<TOOLS_DIR>/.local/config.yaml`；默认本机私有数据与共享资产包分别在 LazyKing 的 `.local/` 与 `packs/`。
 
 ### 2. 全局安装技能入口
 
@@ -55,11 +55,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 
 ### 3. clone 业务仓库，直接使用
 
-用 git clone 拿到业务仓库（或打开已有仓库），先配置测试资产目录并导入同事分享的资产包（只需一次）：
+用 git clone 拿到业务仓库（或打开已有仓库）。共享资产包默认就在 LazyKing 仓库的 `packs/<key>/`；如果同事另外发来 zip，解压到 LazyKing 根目录即可（zip 内以 `packs/` 开头）：
 
 ```powershell
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" set-assets-dir D:\data-tools-assets
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" import-pack D:\share\hexincloud-test-assets.zip
+Expand-Archive -Path D:\share\hexincloud-test-assets.zip -DestinationPath <TOOLS_DIR> -Force
 ```
 
 然后在仓库目录里新开会话，直接说：
@@ -68,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 接入 B2D 提货单业务
 ```
 
-按提示给接口地址、账号即可；账号密码只写本机 `~/.data-tools/projects/<key>/.env`（用 `config.py set-secret`），不要写进共享资产包或对话。接入完成后就能直接说「造 100 张提货单」。项目身份由当前仓库的 git remote 自动识别，不需要手填项目 ID；资产包的 `pack.yaml` 用 `remotes` 把仓库映射到短 key（例如 `hexincloud`、`legacy-erp`、`overseas-wms`），同一项目的多份 clone 共用资产包与个人配置、运行目录各自隔离。
+按提示给接口地址、账号即可；账号密码只写本机 `<TOOLS_DIR>/.local/projects/<key>/.env`（用 `config.py set-secret`），不要写进共享资产包、git 或对话。接入完成后就能直接说「造 100 张提货单」。项目身份由当前仓库的 git remote 自动识别，不需要手填项目 ID；资产包的 `pack.yaml` 用 `remotes` 把仓库映射到短 key（例如 `hexincloud`、`legacy-erp`、`overseas-wms`），同一项目的多份 clone 共用资产包与个人配置、运行目录各自隔离。
 
 > 工具只在本机全局装一份，不再复制进业务仓库。技能入口和插件只分发规则，不带 Python 依赖，所以工具仓库必须 clone 到本机并跑过 `setup.ps1`。
 
@@ -85,10 +84,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 
 ## 项目资产包与本机私有数据
 
-推荐把**项目共享测试资产**放在可配置的 `assets_dir` 下，一个项目一个目录（例如 `D:/data-tools-assets/hexincloud`、`D:/data-tools-assets/legacy-erp`、`D:/data-tools-assets/overseas-wms`）：
+**项目共享测试资产**默认放在 LazyKing 仓库的 `packs/<key>/` 下，一个项目一个目录（例如 `packs/hexincloud`、`packs/legacy-erp`、`packs/overseas-wms`）。包内只有非密共享文件，可直接提交进 LazyKing git，也方便整目录打 zip 发给同事：
 
 ```text
-<assets_dir>/<项目key>/                 # 测试资产包，可用 project.py set-assets-dir 配置根目录
+packs/<项目key>/                        # 默认的测试资产包根目录（= <TOOLS_DIR>/packs）
 ├── pack.yaml                           # 清单：version/key/name/remotes（仓库 remote → 短 key）
 ├── adapter.yaml                        # 业务规则，${VAR} 占位
 ├── pitfalls.md                         # 造数/接口坑库
@@ -100,25 +99,27 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 └── browser/                            # browser.yaml、flows/、controls.md、pitfalls.md
 ```
 
-旧布局的业务仓库根 `.data-tools/` 仍作为未配置资产包时的兜底兼容。共享文件只写团队事实与 `${KEY}` 占位符，不写密码、令牌、个人账号、个人标识或本机绝对路径。`pack.yaml` 的 `remotes` 声明这个包对应哪些 git remote；项目 key 可以是短 key，不再强求等于归一化 remote。
+旧的 `<业务仓库>/.data-tools/` 仍作为对应 key 没有资产包时的兜底兼容；`set-assets-dir` 或 `DATA_TOOLS_ASSETS_DIR` 可把资产根指到别处。共享文件只写团队事实与 `${KEY}` 占位符，不写密码、令牌、个人账号、个人标识或本机绝对路径。`pack.yaml` 的 `remotes` 声明这个包对应哪些 git remote；项目 key 可以是短 key，不再强求等于归一化 remote。
 
 用项目资产包命令管理：
 
 ```powershell
-# 设置本机资产包根目录（写入 ~/.data-tools/config.yaml 的 assets_dir，也可用 DATA_TOOLS_ASSETS_DIR）
-"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" set-assets-dir D:\data-tools-assets
-# 查看所有已导入项目包
+# 查看所有项目包
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" list
-# 在业务仓库目录里，把当前项目共享资产打包给同事；自动排除 personal.yaml、.env、.token*.json、state、reports、profiles、__pycache__ 等
+# 在业务仓库目录里，把当前项目共享资产打包成 zip（zip 内路径为 packs/<key>/...）
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" pack --output D:\share\hexincloud-test-assets.zip
-# 同事收到 zip 后导入到自己的 assets_dir（zip 内已带 <key>/ 目录，也可手动解压到 assets_dir 下）
+# 把 packs/ 下所有项目包打进一个 zip
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" pack --all --output D:\share\all-test-assets.zip
+# 同事收到 zip 后解压到 LazyKing 根目录即可直接使用（zip 内自带 packs/ 前缀）
+Expand-Archive -Path D:\share\all-test-assets.zip -DestinationPath <TOOLS_DIR> -Force
+# 也可以只导入单个项目包到资产目录（覆盖时加 --replace）
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" import-pack D:\share\hexincloud-test-assets.zip
 ```
 
-个人与运行数据放在本机 `~/.data-tools/`（可用 `DATA_TOOLS_HOME` 覆盖）：
+个人与运行数据默认放 `<TOOLS_DIR>/.local/`（整个目录在 `.gitignore` 中，可用 `DATA_TOOLS_HOME` 覆盖）：
 
 ```text
-~/.data-tools/
+<TOOLS_DIR>/.local/
 ├── config.yaml                        # tools_dir、assets_dir 与 data_tools 更新设置
 ├── repos.yaml                         # 本机仓库注册表：项目 key → 本机仓库根路径
 ├── backups/                           # 仅本机迁移备份（可选）
@@ -133,9 +134,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
         └── browser/                   # profile、运行结果、诊断包、探索快照、trace、断点
 ```
 
-- **共享资产包只写团队事实与 `${KEY}` 占位符**；AI 按技能维护 `<assets>/`。外部资产包由维护人打包分发；如果仍使用仓库 `.data-tools/` 旧布局，由你通过 `git-workflow` 提交。
-- **个人配置与密钥只写 `<local>`**：`project-setup` 会生成 `~/.data-tools/projects/<项目key>/personal.yaml` 与 `.env`，并把团队示例里的键清单带过来；密码用 `config.py set-secret` 填，不要贴进对话。
-- **打包/导入自带排除与校验**：`project.py pack` 跳过个人/运行文件，`import-pack` 拒绝包含 `.env`、`personal.yaml`、`.token*`、状态/报告等文件的压缩包，并校验 `pack.yaml`。旧布局的 `.data-tools/.gitignore` 仅作为防误提交兜底。
+- **共享资产包只写团队事实与 `${KEY}` 占位符**；AI 按技能维护 `<assets>/`。默认放 `packs/<key>/` 可随 LazyKing git 提交或打包；旧布局则由你通过 `git-workflow` 提交进业务仓库。
+- **个人配置与密钥只写 `<local>`**：`project-setup` 会生成 `<TOOLS_DIR>/.local/projects/<项目key>/personal.yaml` 与 `.env`，并把团队示例里的键清单带过来；密码用 `config.py set-secret` 填，不要贴进对话。
+- **打包/导入自带排除与校验**：`project.py pack` / `pack --all` 跳过个人/运行文件，并拒绝共享文件里的本机绝对路径；`import-pack` 拒绝包含 `.env`、`personal.yaml`、`.token*`、状态/报告等文件或本机绝对路径的压缩包，并校验 `pack.yaml`。旧布局的 `.data-tools/.gitignore` 仅作为防误提交兜底。
 - 用 `scripts/project.py show --json` 可查看当前解析出的 `key`、`assets`、`assets_source`、`local`、`workspace`；`list --json` 可查看所有项目包及本机配置是否就绪。步骤与同事接入流程见 [使用说明 §12](docs/usage.md#十二项目资产本机私有数据与迁移)。
 
 ## 同项目多份 clone
@@ -173,17 +174,17 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DATA_TOOLS_DIR` | `~/.data-tools/config.yaml` 的 `tools_dir` | 工具目录；技能定位执行入口，插件市场/Codex 源技能在未渲染时按它查找工具目录 |
-| `DATA_TOOLS_HOME` | `%USERPROFILE%\.data-tools` | 本机私有根：`config.yaml`、`repos.yaml`、`projects/<项目key>/`；不用于查找共享资产 |
-| `DATA_TOOLS_ASSETS_DIR` | `~/.data-tools/config.yaml` 的 `assets_dir` | 项目共享测试资产包根目录；每个项目位于 `<assets_dir>/<项目key>/`，优先于配置文件 |
+| `DATA_TOOLS_DIR` | `<TOOLS_DIR>/.local/config.yaml` 的 `tools_dir` | 工具目录；技能定位执行入口，插件市场/Codex 源技能在未渲染时按它查找工具目录 |
+| `DATA_TOOLS_HOME` | `<TOOLS_DIR>/.local` | 本机私有根：`config.yaml`、`repos.yaml`、`projects/<项目key>/`；不用于查找共享资产 |
+| `DATA_TOOLS_ASSETS_DIR` | `<TOOLS_DIR>/.local/config.yaml` 的 `assets_dir`，未设置时为 `<TOOLS_DIR>/packs` | 项目共享测试资产包根目录；每个项目位于 `<assets_dir>/<项目key>/`，优先于配置文件 |
 | `DATA_TOOLS_PROJECT_KEY` | 从当前仓库 git remote 匹配 `pack.yaml` 的 remotes（或兼容旧 remote 归一化） | 显式覆盖项目 key（等价于命令的 `--project <key>`）；也支持在项目包目录内直接运行 |
 | `DATA_TOOLS_WORKSPACE` | `<仓库目录名>-<哈希>` | 显式覆盖工作副本 id，用作运行数据目录名，必须是合法的单段目录名 |
 
-项目身份来自当前仓库的 git remote 与 `pack.yaml` 的 `remotes` 映射（支持短 key，如 `hexincloud`、`legacy-erp`、`overseas-wms`，与磁盘位置无关）；没有 pack.yaml 时兼容旧的归一化 key（`host/owner/repo`）。命令默认在业务仓库根或其子目录自动识别项目，也可以直接在资产包目录内运行或传 `--project <key>`。四个路径：仓库根 `<root>`、项目共享资产 `<assets>`（外部包 `<assets_dir>/<key>/` 或旧布局 `<root>/.data-tools/`）、项目私有 `~/.data-tools/projects/<项目key>/`、工作副本运行目录 `<local>/workspaces/<工作副本id>/`。
+项目身份来自当前仓库的 git remote 与 `pack.yaml` 的 `remotes` 映射（支持短 key，如 `hexincloud`、`legacy-erp`、`overseas-wms`，与磁盘位置无关）；没有 pack.yaml 时兼容旧的归一化 key（`host/owner/repo`）。命令默认在业务仓库根或其子目录自动识别项目，也可以直接在资产包目录内运行或传 `--project <key>`。四个路径：仓库根 `<root>`、项目共享资产 `<assets>`（默认 `<TOOLS_DIR>/packs/<key>/`，或旧布局 `<root>/.data-tools/`）、项目私有 `<TOOLS_DIR>/.local/projects/<项目key>/`、工作副本运行目录 `<local>/workspaces/<工作副本id>/`。
 
 `DATA_TOOLS_HOME` 解析后不能等于或位于当前项目的共享资产目录（`.data-tools/` 或测试资产包）内，否则解析器直接报错。
 
-**DSH 沙箱说明**：DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录，而 `~/.data-tools` 在工作区外。需要写台账、报告或浏览器运行产物时，把 `DATA_TOOLS_HOME` 指到仓库内独立的本地目录（例如 `<仓库>/.data-tools-local`，由你自行忽略、不进 git），或让该会话使用完全访问权限。**不能指向共享资产目录（旧布局 `<仓库>/.data-tools/` 或测试资产包 `<assets_dir>/<key>/`）**，解析器会拒绝。只读查库不受影响。
+**DSH 沙箱说明**：DSH 的 `workspace-write` 沙箱只允许写工作区和临时目录，而默认的 `<TOOLS_DIR>/.local` 可能在业务工作区外。需要写台账、报告或浏览器运行产物时，把 `DATA_TOOLS_HOME` 指到仓库内独立的本地目录（例如 `<仓库>/.data-tools-local`，由你自行忽略、不进 git），或让该会话使用完全访问权限。**不能指向共享资产目录（旧布局 `<仓库>/.data-tools/` 或测试资产包 `<assets_dir>/<key>/`）**，解析器会拒绝。只读查库不受影响。
 
 ## 文档地图
 

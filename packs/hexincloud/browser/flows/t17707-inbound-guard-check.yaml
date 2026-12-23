@@ -1,0 +1,11 @@
+version: 1
+flow: t17707-inbound-guard-check
+description: T-17707 调拨入库审核/上架旧入口拦截实测
+env: test
+steps:
+  - name: 打开系统首页
+    goto: ${BASE_URL}/index
+    wait_url: {contains: /index}
+
+  - name: 调用四个旧入口并记录返回
+    impl: scripts/t17707_inbound_guard_check.py:run

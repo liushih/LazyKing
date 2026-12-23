@@ -1,0 +1,8 @@
+version: 1
+flow: package-qc-notify-repick
+description: T-16603 补拣完成按拣货数建单。建单字段、重复拣货拦截、无拣货数不建单。
+env: dev
+vars: {}
+steps:
+  - name: 补拣建单并核对
+    impl: scripts/package_qc_notify_repick_check.py:check_notify_repick

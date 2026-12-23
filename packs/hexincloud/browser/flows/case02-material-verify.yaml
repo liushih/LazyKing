@@ -1,0 +1,78 @@
+version: 1
+flow: case02-material-verify
+description: 用例02 新建的材料规格/颜色在材料开发下拉里可搜到
+env: test
+vars:
+  category: {default: 1208测试材料-谢佳润, description: 材料分类末级}
+  spec: {default: T1208SLSH, description: 新建规格代码}
+  color_name: {default: 1208测试颜色-刘师豪, description: 新建色名}
+steps:
+  - name: 打开材料开发新建
+    goto: ${BASE_URL}/product/materialDevChild/form
+    wait_visible: {css: ".mf-field:has(.mf-label:text-is(\"分类\")) .mf-category .query-btn"}
+
+  - name: 打开材料分类
+    click: {css: ".mf-field:has(.mf-label:text-is(\"分类\")) .mf-category .query-btn"}
+    wait_visible: {css: ".category-drawer"}
+
+  - name: 搜索分类
+    fill: {css: ".category-search input"}
+    value: "${category}"
+    wait_visible: {role: button, name: "${category}", exact: true}
+
+  - name: 选择分类
+    click: {role: button, name: "${category}", exact: true}
+    wait_hidden: {css: ".category-drawer"}
+
+  - name: 选择季节
+    click: {css: ".mf-field:has(.mf-label:text-is(\"季节\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选中夏季
+    click: {role: option, name: 夏, exact: true}
+
+  - name: 切到材料SKU页签
+    click: {role: button, name: 材料SKU}
+    wait_visible: {role: button, name: 设置属性}
+
+  - name: 打开设置属性
+    click: {role: button, name: 设置属性}
+    wait_visible: {css: ".sku-attr-modal"}
+
+  - name: 切到材料规格库
+    click: {role: button, name: 材料规格库}
+    expect_count: {locator: {css: ".sku-attr-chip"}, min: 1}
+
+  - name: 搜索新建规格
+    fill: {css: ".sku-attr-search input"}
+    value: "${spec}"
+    expect_count: {locator: {css: ".sku-attr-chip"}, eq: 1}
+
+  - name: 选择新建规格
+    click: {role: button, name: "${spec}", exact: true}
+    expect_text: {locator: {css: ".sku-attr-picked"}, contains: "${spec}"}
+
+  - name: 切到材料颜色库
+    click: {role: button, name: 材料颜色库}
+
+  - name: 清空属性搜索
+    fill: {css: ".sku-attr-search input"}
+    value: ""
+    expect_count: {locator: {css: ".sku-attr-chip"}, min: 1}
+
+  - name: 搜索新建颜色
+    fill: {css: ".sku-attr-search input"}
+    value: "${color_name}"
+    expect_count: {locator: {css: ".sku-attr-chip"}, eq: 1}
+
+  - name: 选择新建颜色
+    click: {css: ".sku-attr-chip", last: true}
+    expect_count: {locator: {css: ".sku-attr-picked .sku-attr-tag"}, min: 2}
+
+  - name: 确认属性
+    click: {css: ".sku-attr-modal .standard-modal-footer .query-btn-primary"}
+    wait_hidden: {css: ".sku-attr-modal"}
+
+  - name: 新规格新颜色已生成SKU
+    expect_text: {locator: {css: ".sku-tag-board"}, contains: "${spec}"}
+    expect_text: {locator: {css: ".sku-tag-board"}, contains: "${color_name}"}

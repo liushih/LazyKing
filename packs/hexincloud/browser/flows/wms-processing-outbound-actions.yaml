@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-outbound-actions
+description: 加工出库页长尾动作巡检（打开弹窗后关闭）
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 巡检出库动作
+    impl: scripts/processing_demo.py:tour_outbound_actions
+    timeout: 240000

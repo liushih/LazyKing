@@ -1,0 +1,15 @@
+version: 1
+flow: issue-return-uat-original
+description: 按截图原样复测 UAT 领用退还提交
+env: uat
+vars:
+  app_id: {required: true, description: 领用申请主键}
+  app_no: {required: true, description: 领用申请单号}
+steps:
+  - name: 打开领用单详情
+    goto: ${BASE_URL}/requisitionChild/detail?id=${app_id}
+    wait_visible: {role: button, name: 申请退还, exact: true}
+
+  - name: 核对原单并按四行数量提交需要质检的退还
+    impl: scripts/issue_return_uat_original.py:submit_return
+    timeout: 60000

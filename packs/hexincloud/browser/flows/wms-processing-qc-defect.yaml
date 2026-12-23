@@ -1,0 +1,12 @@
+version: 1
+flow: wms-processing-qc-defect
+description: 加工来源包裹质检：分配 → 执行 → 录疵品行件数 → 提交结果
+env: dev
+vars:
+  qc_no: {required: true, description: 质检单号}
+  defect_qty: {default: 1, description: 疵品件数}
+  inspector: {default: 程序猿, description: 质检员显示名}
+steps:
+  - name: 质检并录疵品
+    impl: scripts/processing_demo.py:submit_qc_with_defect
+    timeout: 300000

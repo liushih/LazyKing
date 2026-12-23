@@ -1,0 +1,25 @@
+version: 1
+flow: dispute-list-check
+description: 打开采购争议单列表，确认包裹质检争议单渲染
+env: dev
+vars:
+  d1: {default: ZYD26111201009, description: 仓储确认生成的争议单}
+  d2: {default: ZYD26111201010, description: 业务确认只发合格品生成的争议单}
+steps:
+  - name: 打开首页
+    goto: ${BASE_URL}/index
+    wait_url: {path: /index}
+
+  - name: 展开采购菜单
+    click: {text: 采购, exact: true}
+
+  - name: 点击采购争议单列表
+    click: {text: 采购争议单列表, exact: true}
+    wait_url: {contains: /purchase/aftersaleDispute/oms}
+    wait_response: /oms/purchaseDispute/list
+
+  - name: 第一张争议单可见
+    wait_visible: {text: "${d1}", exact: true}
+
+  - name: 第二张争议单可见
+    wait_visible: {text: "${d2}", exact: true}

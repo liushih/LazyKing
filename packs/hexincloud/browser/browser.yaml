@@ -1,0 +1,38 @@
+version: 1
+project: hexincloud
+envs:
+  dev:
+    base_url: "http://192.168.66.11"
+    LATE_QC_LABEL: "后期质检"
+  test:
+    base_url: "http://192.168.66.12"
+    LATE_QC_LABEL: "尾期质检"
+    OVERSEAS_WMS_BASE_URL: "https://hexin-wms-trial.hexincloud.workers.dev"
+    OVERSEAS_WMS_USERNAME: "${OVERSEAS_WMS_USERNAME}"
+    OVERSEAS_WMS_PASSWORD: "${OVERSEAS_WMS_PASSWORD}"
+  local:
+    base_url: http://localhost
+    LATE_QC_LABEL: "尾期质检"
+  demo:
+    base_url: "http://localhost:5173"
+    LATE_QC_LABEL: "尾期质检"
+defaults:
+  env: dev
+  timeout_ms: 60000
+  headless: false
+login:
+  url: ${BASE_URL}/login
+  username: ${HEXIN_USERNAME}
+  password: ${HEXIN_PASSWORD}
+  steps:
+    - click: {role: button, name: 使用账号密码登录}
+      optional: true
+    - fill: {placeholder: 手机号}
+      value: ${username}
+    - fill: {placeholder: 密码}
+      value: ${password}
+    - click: {role: button, name: 登 录}
+  success:
+    url_path: /index
+    localStorage:
+      Admin-Token: ".+"

@@ -1,0 +1,25 @@
+version: 1
+flow: test-package-qc-execute-probe
+description: test 环境探索：待执行详情切到质检执行页签，添加疵品行并导出结构
+env: test
+vars:
+  qc_id: {default: "913965146488070161", description: 质检单 id}
+  qc_no: {default: QA261127001002, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: tab, name: 质检执行}
+    timeout: 60000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 60000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+    timeout: 60000
+
+  - name: 导出执行页结构
+    impl: scripts/browser_dump.py:dump

@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-picking-print
+description: 拣货列表：按加工出库单号打印 A4 拣货单并进入下一环节
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打印 A4 拣货单
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 180000

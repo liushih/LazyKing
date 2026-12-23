@@ -1,0 +1,16 @@
+version: 1
+flow: package-qc-assign-modal-dev
+description: QA261118001003 包裹质检行分配改弹窗真实验收
+env: dev
+vars:
+  qc_no: {required: true}
+  inspector: {default: 程序猿}
+  submit: {default: "false"}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 验证并执行分配弹窗
+    impl: scripts/package_qc_assign_modal_demo.py:run

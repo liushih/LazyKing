@@ -1,0 +1,16 @@
+version: 1
+flow: wms-processing-order-reissue
+description: 加工单返单
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  reason: {default: 演示-返单, description: 原因}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 返单
+    impl: scripts/processing_demo.py:order_reissue
+    timeout: 180000

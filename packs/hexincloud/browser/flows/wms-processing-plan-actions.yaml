@@ -1,0 +1,42 @@
+version: 1
+flow: wms-processing-plan-actions
+description: 加工计划长尾动作：保存草稿 → 提交审核 → 驳回 → 编辑保存 → 操作日志
+env: dev
+vars:
+  draft: {default: Y, description: 新建时保存草稿}
+  sku: {default: MT200277-BE1s-XL/XXL, description: 加工 SKU}
+  qty: {default: 2, description: 计划数量}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+
+  - name: 填表并保存草稿
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+
+  - name: 草稿提交审核
+    impl: scripts/processing_demo.py:plan_submit_draft
+    timeout: 120000
+
+  - name: 审核不通过
+    impl: scripts/processing_demo.py:plan_reject
+    timeout: 120000
+
+  - name: 编辑并保存草稿
+    impl: scripts/processing_demo.py:plan_edit
+    timeout: 120000
+
+  - name: 打开操作日志
+    impl: scripts/processing_demo.py:plan_log
+    timeout: 120000
+
+  - name: 导出列表与明细
+    impl: scripts/processing_demo.py:plan_exports
+    timeout: 120000

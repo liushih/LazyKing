@@ -1,0 +1,32 @@
+version: 1
+flow: cpjc-demo-bind
+description: 待绑定包裹质检：绑定供应商生成疵品进出确认（演示中段）
+env: dev
+vars:
+  qc_id: {required: true, description: 包裹质检单 id}
+  qc_no: {required: true, description: 包裹质检单号}
+steps:
+  - name: 打开质检详情（待绑定）
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 90000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 绑定供应商}
+
+  - name: 展开供应商下拉
+    click: {css: "section.standard-modal:visible .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定，生成疵品进出确认
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+    timeout: 90000
+
+  - name: 读取生成的疵品进出确认单号
+    impl: scripts/cpjc_demo.py:read_confirm_no

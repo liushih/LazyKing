@@ -1,0 +1,85 @@
+version: 1
+flow: processing-outbound-delivery-gate
+description: 加工出库提货单门禁：未生成提货单拦截 → 生成提货单 → 未上传附件拦截 → 上传附件成功（不转已出库）
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号（待出库且未生成提货单）}
+steps:
+  - name: 打开加工出库单列表
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 按出库单号筛选
+    fill: {css: 'label[data-query-field-key="outNo"] input'}
+    value: "${out_no}"
+
+  - name: 搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位目标出库单行
+    use_row: {text: "${out_no}"}
+    as: row
+    wait_visible: true
+
+  - name: 展开行内更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 生成提货单, exact: true}
+
+  - name: 未生成提货单时点转至已出库
+    click: {text: 转至已出库, exact: true, last: true}
+    wait_visible: {text: 确认转至已出库, exact: false}
+
+  - name: 确认转至已出库（未生成提货单）
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/ship
+    wait_text: {locator: {css: ".batch-result-reason"}, contains: 未生成提货单}
+
+  - name: 关闭结果弹窗（未生成提货单）
+    click: {css: ".standard-modal-close"}
+    wait_hidden: {css: ".batch-result-reason"}
+
+  - name: 收起菜单
+    press: Escape
+
+  - name: 再次展开更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 生成提货单, exact: true}
+
+  - name: 生成提货单
+    click: {text: 生成提货单, exact: true, last: true}
+    wait_response: /wms/processingOutbound/delivery
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单已生成：DO}
+
+  - name: 收起菜单（生成后）
+    press: Escape
+
+  - name: 有单号未传附件时展开菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 上传提货单附件, exact: true}
+
+  - name: 有单号未传附件时点转至已出库
+    click: {text: 转至已出库, exact: true, last: true}
+    wait_visible: {text: 确认转至已出库, exact: false}
+
+  - name: 确认转至已出库（附件未上传）
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/ship
+    wait_text: {locator: {css: ".batch-result-reason"}, contains: 未上传附件}
+
+  - name: 关闭结果弹窗（附件未上传）
+    click: {css: ".standard-modal-close"}
+    wait_hidden: {css: ".batch-result-reason"}
+
+  - name: 收起菜单（附件拦截后）
+    press: Escape
+
+  - name: 展开更多菜单（上传前）
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 上传提货单附件, exact: true}
+
+  - name: 上传提货单附件
+    impl: scripts/delivery_upload.py:upload_delivery_file
+    wait_response: /wms/processingOutbound/deliveryAttachment
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单附件已上传}

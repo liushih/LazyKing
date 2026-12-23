@@ -13,7 +13,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 from runtime import config  # noqa: E402
-from runtime.pack import PackError, import_pack, pack_assets  # noqa: E402
+from runtime.pack import PackError, import_pack, pack_all, pack_assets  # noqa: E402
 from runtime.project import ProjectError, list_packs, resolve_project  # noqa: E402
 
 
@@ -32,8 +32,9 @@ def _build_parser() -> argparse.ArgumentParser:
     list_cmd.add_argument("--json", action="store_true")
     list_cmd.add_argument("--assets-dir", default=None)
 
-    pack = sub.add_parser("pack", help="把当前项目共享资产打包成 zip")
+    pack = sub.add_parser("pack", help="把当前项目或全部项目共享资产打包成 zip")
     pack.add_argument("--project", default=None)
+    pack.add_argument("--all", action="store_true", help="打包资产目录下全部项目包")
     pack.add_argument("--output", default=None)
 
     import_cmd = sub.add_parser("import-pack", help="导入别人分享的项目资产包")
@@ -93,9 +94,6 @@ def _cmd_set_assets_dir(args: argparse.Namespace) -> int:
 def _cmd_list(args: argparse.Namespace) -> int:
     try:
         root = Path(args.assets_dir).expanduser().resolve() if args.assets_dir else config.assets_root()
-        if root is None:
-            print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或设置 DATA_TOOLS_ASSETS_DIR")
-            return 2
         packs = list_packs(root)
         home = config.data_home().resolve()
     except config.ConfigError as exc:
@@ -148,7 +146,19 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_pack(args: argparse.Namespace) -> int:
+    if args.all and args.project:
+        print("[参数] --all 不能与 --project 同时使用")
+        return 2
     try:
+        if args.all:
+            output = Path(args.output) if args.output else Path.cwd() / "data-tools-packs.zip"
+            result = pack_all(config.assets_root(), output)
+            keys = "、".join(result["keys"])
+            print(
+                f"已打包：{result['output']}（{keys}；{result['files']} 个文件，"
+                f"跳过 {result['skipped']} 个个人/运行文件）"
+            )
+            return 0
         project = resolve_project(args.project)
         output = Path(args.output) if args.output else Path.cwd() / (
             project.key.replace("/", "-") + "-test-assets.zip"
@@ -157,7 +167,10 @@ def _cmd_pack(args: argparse.Namespace) -> int:
     except (config.ConfigError, PackError, OSError) as exc:
         print(f"[错误] {exc}")
         return 2
-    print(f"已打包：{result['output']}（{result['files']} 个文件，跳过 {result['skipped']} 个个人/运行文件）")
+    print(
+        f"已打包：{result['output']}（{result['key']}；{result['files']} 个文件，"
+        f"跳过 {result['skipped']} 个个人/运行文件）"
+    )
     return 0
 
 
@@ -169,9 +182,6 @@ def _cmd_import_pack(args: argparse.Namespace) -> int:
         return 2
     except OSError as exc:
         print(f"[错误] {exc}")
-        return 2
-    if root is None:
-        print("[配置] 未配置测试资产目录：请先运行 set-assets-dir <目录>，或加 --assets-dir <目录>")
         return 2
     try:
         dest = import_pack(Path(args.archive), root, replace=args.replace)

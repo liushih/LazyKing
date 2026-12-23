@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-picking-assign
+description: 拣货列表：按加工出库单号分配拣货员
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开拣货列表并分配拣货员
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 180000

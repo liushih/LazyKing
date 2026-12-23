@@ -1,0 +1,77 @@
+version: 1
+flow: b2d-page-qa2-complete
+description: 页面操作演示②：补拣重检单 分配 → 质检执行 → 提交结果（合格）
+env: dev
+vars:
+  qc_no: {default: QA261204001008, description: 补拣重检单号}
+  inspector: {default: 程序猿, description: 质检员}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 高亮质检单关键字段
+    impl: scripts/b2d_page_demo.py:qc_hl_row
+    timeout: 60000
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 等待详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 180000
+
+  - name: 高亮来源与数量
+    impl: scripts/b2d_page_demo.py:qc_hl_detail
+    timeout: 60000
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+
+  - name: 高亮已分配
+    impl: scripts/b2d_page_demo.py:qc_hl_assigned
+    timeout: 60000
+
+  - name: 回到列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位（待执行）
+    use_row: {text: "${qc_no}"}
+    as: qc_row_exec
+    wait_visible: true
+
+  - name: 打开执行详情
+    click: {in: qc_row_exec, role: button, name: 详情}
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 提交结果}
+    timeout: 180000
+
+  - name: 高亮质检执行
+    impl: scripts/b2d_page_demo.py:qc_hl_exec
+    timeout: 60000
+
+  - name: 提交合格结果
+    click: {role: button, name: 提交结果}
+    wait_text: {locator: {css: "body"}, contains: 完成}
+
+  - name: 高亮质检完成
+    impl: scripts/b2d_page_demo.py:qc_hl_done
+    timeout: 60000

@@ -1,0 +1,30 @@
+version: 1
+flow: t17707-overseas-sort-guard
+description: T-17707 海外仓拣货单在待分拣页签点「分拣」被拦截
+env: dev
+vars:
+  out_no: {required: true, description: 海外仓拣货单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待分拣页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待分拣')"}
+    wait_response: {url_contains: outboundStatus=WAIT_SORT}
+
+  - name: 定位海外仓拣货单行
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: sort_row
+    wait_visible: true
+
+  - name: 勾选待分拣行
+    impl: scripts/t17583_steps.py:check_row_checkbox
+
+  - name: 点分拣
+    click: {css: ".toolbar-action-btn:has-text('分拣')"}
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}
+
+  - name: 未跳转分拣大屏
+    expect_count: {locator: {css: "[class*=sortTaskScreen]"}, eq: 0}

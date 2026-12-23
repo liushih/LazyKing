@@ -1,0 +1,42 @@
+version: 1
+flow: b14331-po-order-qc-requirement
+description: B-14331 采购单新增页质检要求下拉只展示采购四项，库内巡检/重组质检不再出现
+env: test
+vars:
+  LATE_QC_LABEL:
+    required: true
+    description: late_qc 的字典文案（test 为「尾期质检」，dev 为「后期质检」，见 browser.yaml envs）
+steps:
+  - name: 打开采购单新增页
+    goto: ${BASE_URL}/purchase/poOrderDetail?type=add&from=/purchase/orderFollow/poOrder
+    wait_url: {contains: /purchase/poOrderDetail}
+
+  - name: 等待表单加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检要求')"}
+    timeout: 90000
+
+  - name: 展开质检要求下拉
+    click: {css: ".el-form-item:has(.el-form-item__label:has-text('质检要求')) .el-select"}
+    wait_visible: {css: ".el-select-dropdown__item:visible"}
+    timeout: 90000
+
+  - name: 下拉选项恰好四项
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, eq: 4}
+
+  - name: 保留前期质检
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: 前期质检}
+
+  - name: 保留中期质检
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: 中期质检}
+
+  - name: 保留尾期质检
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: "${LATE_QC_LABEL}"}
+
+  - name: 保留装箱质检
+    expect_text: {locator: {css: ".el-select-dropdown:visible"}, contains: 装箱质检}
+
+  - name: 不再出现库内巡检
+    expect_hidden: {css: ".el-select-dropdown__item:visible:has-text('库内巡检')"}
+
+  - name: 不再出现重组质检
+    expect_hidden: {css: ".el-select-dropdown__item:visible:has-text('重组质检')"}

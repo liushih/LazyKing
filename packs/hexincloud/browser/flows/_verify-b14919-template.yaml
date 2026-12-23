@@ -1,0 +1,21 @@
+version: 1
+flow: _verify-b14919-template
+description: B-14919 测试环境验证：重组工单导入模板下载包含说明行和必填星号
+env: test
+vars:
+  evidence_dir:
+    default: ""
+    description: 截图与下载文件输出目录
+steps:
+  - name: 打开重组工单列表
+    goto: ${BASE_URL}/wms/reorganization
+    wait_visible: {role: button, name: 导入, exact: true}
+    timeout: 60000
+
+  - name: 进入公共导入并下载校验模板
+    impl: scripts/verify_b14919.py:open_import_and_download
+    timeout: 120000
+
+  - name: 生成模板内容标注证据图
+    impl: scripts/verify_b14919.py:build_evidence
+    timeout: 60000

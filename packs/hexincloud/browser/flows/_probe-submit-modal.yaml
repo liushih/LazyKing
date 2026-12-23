@@ -1,0 +1,10 @@
+version: 1
+flow: _probe-submit-modal
+description: 探测场景三提交加工弹窗按钮状态
+env: dev
+vars:
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 弹窗状态
+    impl: scripts/b2d_page_demo.py:submit_probe
+    timeout: 180000

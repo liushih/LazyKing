@@ -1,0 +1,13 @@
+version: 1
+flow: transfer-demand-multi-no-query
+description: test 环境复测调拨需求单列表单号批量查询：调拨需求单号/调拨损失出库单号单值、逗号空格换行多值精确、中文逗号与超 200 拦截、POST 翻页
+env: test
+steps:
+  - name: 打开调拨需求单列表
+    goto: ${BASE_URL}/wms/WMS/transferDemand
+    wait_url: {contains: /wms/WMS/transferDemand}
+    wait_response: /wms/transferDemand/list
+    timeout: 60000
+
+  - name: 验证调拨需求单号与调拨损失出库单号批量查询
+    impl: scripts/transfer_demand_batch_no_check.py:verify_all

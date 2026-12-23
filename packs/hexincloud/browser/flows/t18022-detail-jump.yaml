@@ -1,0 +1,13 @@
+version: 1
+flow: t18022-detail-jump
+description: T-18022 订单详情计划号跳转 WMS 加工计划详情并清理旧筛选
+env: test
+vars:
+  order_no: {required: true, description: 系统单号}
+  package_no: {required: true, description: 包裹编号}
+  plan_no: {required: true, description: 加工计划号}
+  expect_attachment: {default: "", description: 详情应展示的附件名}
+steps:
+  - name: 设置旧筛选并从详情跳转计划
+    impl: scripts/t18022_jump.py:jump_and_check
+    timeout: 180000

@@ -1,0 +1,114 @@
+version: 1
+flow: package-qc-demo
+description: T-16603 慢速演示包裹质检数据怎么来的：保存质检要求 → 转仓 → 出库通知质检 → 质检列表看到待分配单
+env: dev
+vars:
+  remark: {default: "T-16603 演示：包裹质检数据来源", description: 质检备注}
+steps:
+  - name: 准备一张未转仓的 B2C 包裹（造单脚本）
+    impl: scripts/package_qc_demo_prep.py:prepare
+
+  - name: 打开订单履约-包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 按包裹号查询
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-requirement-menu}
+
+  - name: 打开质检要求弹窗
+    click: {testid: package-qc-requirement-menu}
+    wait_response: /oms/packageQc/requirement
+    wait_visible: {testid: package-qc-requirement-dialog}
+
+  - name: 是否质检选是
+    impl: scripts/package_qc_demo_prep.py:ensure_need_qc
+
+  - name: 填写质检备注
+    fill: {testid: package-qc-requirement-remark}
+    value: "${remark}"
+
+  - name: 保存质检要求
+    click: {testid: package-qc-requirement-submit}
+    wait_response: {url_contains: /oms/packageQc/requirement, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 已保存质检要求}
+
+  - name: 再次打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    expect_count: {locator: {text: 转至仓库}, min: 1}
+
+  - name: 打开转仓预览
+    click: {role: button, name: 转至仓库, exact: true, last: true}
+    wait_response: /oms/package/batchTransferWarehousePreview
+    wait_visible: {css: ".transfer-preview-modal"}
+
+  - name: 确认转仓
+    click: {css: ".transfer-preview-modal .query-btn-primary"}
+    wait_response: {url_contains: /oms/package/batchTransferWarehouse, status: 200}
+
+  - name: 读取转仓后的出库单号
+    impl: scripts/package_qc_demo_prep.py:read_outbound
+
+  - name: 完成拣货（通知质检按钮在待核单页签）
+    impl: scripts/package_qc_demo_prep.py:complete_picking
+
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: 定位该出库行
+    use_row: {text: "${outbound_no}", checkbox: "input.standard-checkbox"}
+    as: out_row
+    wait_visible: true
+
+  - name: 勾选出库行
+    check: {in: out_row, css: "input.standard-checkbox"}
+
+  - name: 点通知质检
+    click: {text: 通知质检, exact: true, last: true}
+    wait_text: {locator: {css: "body"}, contains: 张出库单通知质检}
+
+  - name: 确认通知质检
+    click: {role: button, name: 确定, last: true}
+    wait_response: {url_contains: /oms/packageQc/notify, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 已通知}
+
+  - name: 核对生成的质检单
+    impl: scripts/package_qc_demo_prep.py:read_qc
+
+  - name: 打开采购-质检管理-包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 切到待分配页签
+    click: {css: ".delivery-status-tabs .delivery-status-tab:has-text('待分配')"}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位新建的质检单
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 状态为待分配
+    expect_text: {locator: {css: "body"}, contains: 待分配}

@@ -1,0 +1,11 @@
+version: 1
+flow: issue-return-qc-type-filter
+description: 现有其他入库质检列表的质检类型筛选项包含领用退还入库
+env: dev
+steps:
+  - name: 打开其他入库质检
+    goto: ${BASE_URL}/purchase/qc/otherInboundQc
+    wait_url: {contains: /purchase/qc/otherInboundQc}
+
+  - name: 展开质检类型
+    impl: scripts/issue_return_page_check.py:qc_type_filter

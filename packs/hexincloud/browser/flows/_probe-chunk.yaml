@@ -1,0 +1,7 @@
+version: 1
+flow: _probe-chunk
+description: 在已加载 JS 中搜 核单 相关 chunk
+env: dev
+steps:
+  - name: 搜索 chunk
+    impl: scripts/qc_qa2_probe.py:find_chunk

@@ -1,0 +1,11 @@
+version: 1
+flow: t18091-processing-sku-no-detail
+description: T-18091 无明细加工出库单不弹窗、不提交
+env: test
+vars:
+  out_no_1: {required: true, description: 无明细加工出库单号}
+  expected_msg: {default: "没有可打印的标签", description: 期望提示包含的文案}
+steps:
+  - name: 无明细单据拦截
+    impl: scripts/t18091_sku_print.py:check_no_detail
+    timeout: 120000

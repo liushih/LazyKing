@@ -1,0 +1,10 @@
+version: 1
+flow: t16991-overseas-inbound-entry-guard
+description: T-16991 海外仓调拨入库单在入库列表禁用批量审核/一键上架且无行菜单
+env: dev
+vars:
+  in_no: {required: true, description: 海外仓调拨入库单号}
+steps:
+  - name: 勾选海外仓入库单并校验入口
+    impl: scripts/t16991_orderin_guard.py:run
+    timeout: 120000

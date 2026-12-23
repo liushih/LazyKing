@@ -1,0 +1,13 @@
+version: 1
+flow: _demo-package-qc-assign-dialog
+description: 可见浏览器演示包裹质检分配弹窗修复
+env: dev
+vars: {}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+
+  - name: 演示分配弹窗
+    impl: scripts/_demo_package_qc_assign_dialog.py:run
+    timeout: 180000

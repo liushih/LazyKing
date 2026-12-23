@@ -1,0 +1,12 @@
+version: 1
+flow: wms-processing-inbound-create
+description: 加工入库新增：选加工出库单 → 填完工良品 → 保存并提交，输出 in_id/in_no
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+  order_no: {required: true, description: 加工单号}
+  qty: {default: 3, description: 完工良品数}
+steps:
+  - name: 新增入库并提交
+    impl: scripts/processing_demo.py:inbound_create_submit
+    timeout: 180000

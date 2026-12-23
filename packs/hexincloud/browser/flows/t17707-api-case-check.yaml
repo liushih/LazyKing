@@ -1,0 +1,11 @@
+version: 1
+flow: t17707-api-case-check
+description: T-17707 历史包裹签收与调拨旧入口接口实测
+env: test
+steps:
+  - name: 打开系统首页
+    goto: ${BASE_URL}/index
+    wait_url: {contains: /index}
+
+  - name: 调用接口并记录返回
+    impl: scripts/t17707_api_case_check.py:run

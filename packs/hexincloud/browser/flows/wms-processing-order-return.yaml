@@ -1,0 +1,15 @@
+version: 1
+flow: wms-processing-order-return
+description: 加工单行「更多」→ 回货登记
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 回货登记
+    impl: scripts/processing_demo.py:order_return
+    timeout: 180000

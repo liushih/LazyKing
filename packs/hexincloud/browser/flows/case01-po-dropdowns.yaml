@@ -1,0 +1,49 @@
+version: 1
+flow: case01-po-dropdowns
+description: 用例01 采购单新增：供应商、收货仓库主数据能选到
+env: test
+vars:
+  company: {default: 厦门和新国际贸易有限公司, description: 所属分公司}
+  vendor: {default: 漳浦芊苇制衣有限公司, description: 现成供应商}
+  warehouse: {default: 厦门普货仓, description: 现成收货仓库}
+steps:
+  - name: 打开采购单新增
+    goto: ${BASE_URL}/purchase/poOrderDetail?type=add
+    wait_url: {contains: /purchase/poOrderDetail}
+    wait_visible: {css: ".el-form-item__label:text-is(\"供应商:\")"}
+
+  - name: 展开所属分公司
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"所属分公司:\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择所属分公司
+    click: {role: option, name: "${company}", exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"所属分公司:\"))"}, contains: "${company}"}
+
+  - name: 展开供应商下拉
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商:\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 搜索供应商
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商:\")) input.el-select__input"}
+    value: "${vendor}"
+    wait_visible: {role: option, name: "${vendor}", exact: true}
+    timeout: 20000
+
+  - name: 选择供应商
+    click: {role: option, name: "${vendor}", exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"供应商:\"))"}, contains: "${vendor}"}
+
+  - name: 展开收货仓库
+    click: {css: ".el-form-item:has(.el-form-item__label:text-is(\"收货仓库:\")) .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 搜索收货仓库
+    fill: {css: ".el-form-item:has(.el-form-item__label:text-is(\"收货仓库:\")) input.el-select__input"}
+    value: "${warehouse}"
+    wait_visible: {role: option, name: "${warehouse}", exact: true}
+    timeout: 20000
+
+  - name: 选择收货仓库
+    click: {role: option, name: "${warehouse}", exact: true}
+    expect_text: {locator: {css: ".el-form-item:has(.el-form-item__label:text-is(\"收货仓库:\"))"}, contains: "${warehouse}"}

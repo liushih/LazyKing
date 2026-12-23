@@ -1,0 +1,12 @@
+version: 1
+flow: _debug-inbound-options
+description: 调试：新增加工入库弹窗的出库单下拉选项
+env: dev
+steps:
+  - name: 打开加工入库
+    goto: ${BASE_URL}/wms/processingInbound
+    wait_url: {contains: /wms/processingInbound}
+    wait_response: /wms/processingInbound/list
+  - name: 抓下拉
+    impl: scripts/processing_inbound.py:probe_outbound_options
+    timeout: 90000

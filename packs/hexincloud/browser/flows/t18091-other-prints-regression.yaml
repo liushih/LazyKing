@@ -1,0 +1,11 @@
+version: 1
+flow: t18091-other-prints-regression
+description: T-18091 加工出库其他打印项回归（UPC 标签、加工箱唛、出库标签）
+env: test
+vars:
+  out_no_1: {required: true, description: 加工出库单号}
+  items: {default: "UPC 标签,加工箱唛,出库标签", description: 逗号分隔的打印菜单项}
+steps:
+  - name: 其他打印菜单项回归
+    impl: scripts/t18091_sku_print.py:check_other_prints
+    timeout: 180000

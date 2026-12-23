@@ -125,6 +125,7 @@ def project_env(make_repo, tmp_path, monkeypatch):
     from runtime.project import resolve_project
 
     monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("DATA_TOOLS_ASSETS_DIR", str(tmp_path / "assets"))
     monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
     monkeypatch.delenv("DATA_TOOLS_WORKSPACE", raising=False)
     repo = make_repo()

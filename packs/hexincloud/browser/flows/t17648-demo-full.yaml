@@ -1,0 +1,107 @@
+version: 1
+flow: t17648-demo-full
+description: T-17648 演示：处理中展示 → 核单推送封箱 → 驳回 → 再次推送
+env: dev
+vars:
+  out_no: {required: true, description: 出库单号}
+  pkg_no: {required: true, description: 包裹号}
+  weight: {default: "1", description: 核单重量 kg}
+  expected_status: {default: PACKING_OUT}
+  expected_pack: {default: WAIT_PUSH_SEAL}
+steps:
+  - name: 1 核单大屏扫描包裹（认领占用）
+    impl: scripts/t17648_demo.py:scan_only
+    timeout: 180000
+
+  - name: 1 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 1 切到待核单
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    timeout: 120000
+
+  - name: 1 定位目标出库单
+    use_row: {text: "${out_no}"}
+    as: row1
+    wait_visible: true
+    timeout: 120000
+
+  - name: 1 核对处理中姓名正常显示
+    impl: scripts/t17648_assert.py:assert_processing_yes
+
+  - name: 2 核单大屏扫描并称重
+    impl: scripts/t17648_demo.py:scan_and_weight
+    timeout: 240000
+
+  - name: 2 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 2 切到待推送封箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待推送封箱')"}
+    wait_response: {url_contains: planTab=WAIT_PUSH_SEAL}
+    timeout: 120000
+
+  - name: 2 定位目标出库单
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: row2
+    wait_visible: true
+    timeout: 120000
+
+  - name: 2 核对已进入待推送封箱
+    impl: scripts/t17648_demo.py:assert_status
+
+  - name: 3 勾选目标出库单
+    click: {in: row2, css: "input.standard-checkbox"}
+
+  - name: 3 点击驳回
+    click: {css: "[data-testid='first-leg-reject-package-btn']"}
+
+  - name: 3 确认驳回
+    click: {role: button, name: 确定, last: true}
+    wait_response: /wms/firstLegGroupPack/rejectPackage
+    timeout: 120000
+
+  - name: 3 等待切回待核单
+    wait_visible: {css: ".picking-plan-status-tabs .delivery-status-tab.active:has-text('待核单')"}
+    timeout: 120000
+
+  - name: 3 等待列表刷新为待核单
+    wait_text: {locator: {css: "table tbody tr:has-text('${out_no}')"}, contains: 待核单}
+    timeout: 120000
+
+  - name: 3 定位驳回后的出库单
+    use_row: {text: "${out_no}"}
+    as: row3
+    wait_visible: true
+    timeout: 120000
+
+  - name: 3 核对处理中已释放
+    impl: scripts/t17648_assert.py:assert_processing_no
+
+  - name: 4 再次核单大屏扫描并称重
+    impl: scripts/t17648_demo.py:scan_and_weight
+    timeout: 240000
+
+  - name: 4 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 4 切到待推送封箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待推送封箱')"}
+    wait_response: {url_contains: planTab=WAIT_PUSH_SEAL}
+    timeout: 120000
+
+  - name: 4 定位目标出库单
+    use_row: {text: "${out_no}"}
+    as: row4
+    wait_visible: true
+    timeout: 120000
+
+  - name: 4 核对再次进入待推送封箱
+    impl: scripts/t17648_demo.py:assert_status

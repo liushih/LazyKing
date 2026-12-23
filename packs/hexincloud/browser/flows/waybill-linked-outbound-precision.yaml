@@ -1,0 +1,40 @@
+version: 1
+flow: waybill-linked-outbound-precision
+description: 核对运单关联出库单的请求主键、详情单号和商品明细
+env: demo
+vars:
+  logistics_id: {required: true, description: 物流订单主键}
+  waybill_no: {required: true, description: 物流订单号}
+  source_no: {required: true, description: 关联出库单号}
+  outbound_id: {required: true, description: 出库单主键}
+steps:
+  - name: 打开运单管理
+    goto: ${BASE_URL}/logistics/logisticsOrder/waybillManagement
+    wait_response: /oms/logisticsOrder/list
+
+  - name: 选择物流订单号查询维度
+    impl: scripts/t17707_steps.py:select_waybill_id_type_order_no
+
+  - name: 输入物流订单号
+    fill: {css: "input.filter-control[placeholder='请输入']"}
+    value: "${waybill_no}"
+
+  - name: 查询运单并等待详情按钮
+    press: Enter
+    wait_visible: {role: button, name: "${waybill_no}", exact: true}
+
+  - name: 打开运单详情核对关联单号
+    click: {role: button, name: "${waybill_no}", exact: true}
+    wait_response: "/oms/logisticsOrder/${logistics_id}"
+    timeout: 15000
+    wait_visible: {css: ".waybill-detail-table tbody tr:first-child .waybill-source-link"}
+    expect_text: {locator: {css: ".waybill-detail-table tbody tr:first-child .waybill-source-link"}, equals: "${source_no}"}
+
+  - name: 点击关联单号核对完整出库单主键
+    click: {css: ".waybill-detail-table tbody tr:first-child .waybill-source-link"}
+    wait_response: "/wms/orderOut/${outbound_id}"
+    wait_visible: {css: ".order-out-detail-modal"}
+
+  - name: 核对出库详情单号与商品列表
+    wait_text: {locator: {css: ".order-out-detail-modal"}, contains: "${source_no}"}
+    wait_visible: {css: ".order-out-detail-modal .order-out-product-table tbody tr:first-child"}

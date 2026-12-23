@@ -1,0 +1,23 @@
+version: 1
+flow: t18022-orderlist-explore
+description: T-18022 探索：订单/手工单列表搜索、勾选、批量菜单与弹窗
+env: test
+vars:
+  entry: {default: order, description: order 或 manualOrder}
+  order_nos: {required: true, description: 系统单号，逗号或换行分隔}
+steps:
+  - name: 搜索订单
+    impl: scripts/t18022_explore.py:search_order
+    timeout: 60000
+
+  - name: 勾选订单
+    impl: scripts/t18022_explore.py:select_rows
+    timeout: 30000
+
+  - name: 展开批量操作
+    impl: scripts/t18022_explore.py:open_batch_menu
+    timeout: 30000
+
+  - name: 点击批量创建库内加工
+    impl: scripts/t18022_explore.py:click_batch_inner
+    timeout: 60000

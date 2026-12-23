@@ -1,0 +1,22 @@
+version: 1
+flow: purchase-dispute-route-retest
+description: 复测采购争议单旧路由重定向到实际菜单路由并正常加载页面
+env: test
+steps:
+  - name: 打开采购争议单旧路由并等待页面加载
+    goto: ${BASE_URL}/purchase/disputeOrder
+    wait_visible: {testid: dispute-order-page}
+    timeout: 60000
+
+  - name: 断言旧路由已重定向且列表页面正常
+    impl: scripts/purchase_dispute_route_retest.py:verify_old_route
+    timeout: 60000
+
+  - name: 打开采购争议单实际菜单路由并等待页面加载
+    goto: ${BASE_URL}/purchase/aftersaleDispute/oms
+    wait_visible: {testid: dispute-order-page}
+    timeout: 60000
+
+  - name: 断言实际菜单路由列表页面正常
+    impl: scripts/purchase_dispute_route_retest.py:verify_direct_route
+    timeout: 60000

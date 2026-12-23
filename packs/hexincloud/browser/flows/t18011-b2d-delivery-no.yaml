@@ -1,0 +1,68 @@
+version: 1
+flow: t18011-b2d-delivery-no
+description: T-18011 B2D 出库列表提货单号：发货仓为和新海外仓显示「-」，普通仓保持原规则
+env: test
+vars:
+  hx_send_no: {default: HD261204000025, description: 已发货-和新海外仓-正式提货单}
+  hx_send_empty_no: {default: HD261213000008, description: 已发货-和新海外仓-空提货单号}
+  normal_send_no: {default: WOS26121601423, description: 已发货-普通仓-正式提货单}
+  hx_sealed_no: {default: WOS26121301485, description: 已封箱-和新海外仓-空提货单号}
+  normal_wait_send_no: {default: WOS26120808101, description: 待发货-普通仓-可提货占位号}
+  normal_wait_send_formal_no: {default: WOS26120801425, description: 待发货-普通仓-已上传正式提货单}
+  normal_wait_check_no: {default: WOS26121501590, description: 核单装箱-普通仓-空提货单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 待拣货页签不展示提货行
+    impl: scripts/t18011_delivery_no.py:assert_no_delivery_line
+
+  - name: 切到已发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='SEND']"}
+    wait_response: {url_contains: outboundStatus=SEND, status: 200}
+
+  - name: 已发货-和新海外仓-正式提货单显示横线
+    impl: scripts/t18011_delivery_no.py:check_hx_send_formal
+
+  - name: 已发货-和新海外仓-空提货单号显示横线
+    impl: scripts/t18011_delivery_no.py:check_hx_send_empty
+
+  - name: 已发货-普通仓-正式提货单保持原号
+    impl: scripts/t18011_delivery_no.py:check_normal_send_formal
+
+  - name: 切到已封箱页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='SEALED']"}
+    wait_response: {url_contains: outboundStatus=SEALED, status: 200}
+
+  - name: 已封箱-和新海外仓-空提货单号显示横线
+    impl: scripts/t18011_delivery_no.py:check_hx_sealed_empty
+
+  - name: 切到待发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_SEND']"}
+    wait_response: {url_contains: planTab=WAIT_SEND_DIRECT, status: 200}
+
+  - name: 待发货-普通仓可提货显示未生成正式提货单
+    impl: scripts/t18011_delivery_no.py:check_normal_wait_send_pickable
+
+  - name: 待发货-普通仓已上传显示正式提货单号
+    impl: scripts/t18011_delivery_no.py:check_normal_wait_send_uploaded
+
+  - name: 切到核单装箱页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_CHECK']"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK, status: 200}
+
+  - name: 核单装箱-普通仓空提货单号显示未生成正式提货单
+    impl: scripts/t18011_delivery_no.py:check_normal_wait_check_empty
+
+  - name: 切到全部页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='ALL']"}
+    wait_response: {url_contains: /wms/pickingPlan/list, status: 200}
+
+  - name: 全部-和新海外仓-正式提货单显示横线
+    impl: scripts/t18011_delivery_no.py:check_hx_all_formal
+
+  - name: 全部-普通仓-正式提货单保持原号
+    impl: scripts/t18011_delivery_no.py:check_normal_all_formal

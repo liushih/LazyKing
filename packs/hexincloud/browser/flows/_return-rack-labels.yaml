@@ -1,0 +1,8 @@
+version: 1
+flow: _return-rack-labels
+description: 返架中心加工来源中文显示校验
+env: demo
+steps:
+  - name: 校验来源类型/单据类型文案
+    impl: scripts/return_rack_labels.py:labels
+    timeout: 180000

@@ -1,0 +1,14 @@
+version: 1
+flow: transfer-outbound-send-badge
+description: test 环境复测调拨出库已发货页签角标：未筛选时展示已发货数量，按真实出库单号筛选后随结果更新
+env: test
+steps:
+  - name: 打开调拨出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundTransfer
+    wait_url: {contains: /wms/outbound/outboundTransfer}
+    wait_response: /wms/pickingPlan/list
+    timeout: 60000
+
+  - name: 核验已发货页签角标随筛选更新
+    impl: scripts/transfer_outbound_send_badge_check.py:run
+    timeout: 120000

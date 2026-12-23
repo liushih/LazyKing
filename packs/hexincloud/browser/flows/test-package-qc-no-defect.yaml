@@ -1,0 +1,25 @@
+version: 1
+flow: test-package-qc-no-defect
+description: test 环境：待执行单不录疵品直接提交，质检完成
+env: test
+vars:
+  qc_id: {default: "913965146488070161", description: 质检单 id}
+  qc_no: {default: QA261127001002, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: tab, name: 质检执行}
+    timeout: 60000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 提交结果}
+    timeout: 60000
+
+  - name: 提交结果
+    click: {role: button, name: 提交结果}
+    timeout: 60000
+
+  - name: 无疵品直接完成
+    wait_text: {locator: {css: "body"}, contains: 质检完成}
+    timeout: 60000

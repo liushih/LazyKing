@@ -1,0 +1,19 @@
+version: 1
+flow: test-b2c-waitcheck-probe
+description: test 环境探索：B2C 出库切到待核单，导出表格与按钮
+env: test
+vars:
+  out_no: {default: WOS26113001065, description: 出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    timeout: 60000
+
+  - name: 导出页面结构
+    impl: scripts/browser_dump.py:dump

@@ -1,0 +1,40 @@
+version: 1
+flow: overseas-allot-inbound-audit
+description: 海外仓备货入库质检并审核入库
+env: test
+vars:
+  out_no: {required: true, description: 配货出库计划单号}
+steps:
+  - name: 打开备货入库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y47
+    wait_visible: {text: 备货入库}
+
+  - name: 切换待审核页签
+    click: {role: tab, name: 待审核, exact: true}
+    wait_visible: {role: textbox, name: 出库计划, exact: true}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 等待入库单
+    wait_visible: {text: "${out_no}", exact: true}
+
+  - name: 定位入库行
+    use_row: {text: "${out_no}"}
+    as: row
+
+  - name: 打开质检
+    click: {in: row, role: button, name: 质检}
+    wait_visible: {css: '[role="dialog"]:visible'}
+
+  - name: 审核入库
+    click: {role: button, name: 审核入库, exact: true}
+    wait_visible: {text: 确定要将该记录审核通过吗？}
+
+  - name: 确认审核
+    click: {role: button, name: 确定, exact: true}
+    wait_hidden: {css: '[role="dialog"]:visible'}

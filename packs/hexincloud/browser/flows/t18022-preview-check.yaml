@@ -1,0 +1,21 @@
+version: 1
+flow: t18022-preview-check
+description: T-18022 只读核查批量加载、取消重开和请求次数
+env: test
+vars:
+  entry: {default: order}
+  order_nos: {required: true}
+steps:
+  - name: 核对弹窗加载及预检请求
+    impl: scripts/t18022_preview_check.py:run
+    timeout: 100000
+  - name: 核对计划字段
+    expect_display:
+      locator: {testid: batch-inner-processing-dialog}
+      fields: [批量创建库内加工, 计划信息]
+      scan: false
+  - name: 取消预览
+    click: {css: '[data-testid="batch-inner-processing-dialog"] .standard-modal-close'}
+  - name: 关窗后单独比对预检件数与当前普通订单详情
+    impl: scripts/t18022_preview_check.py:verify_details
+    timeout: 90000

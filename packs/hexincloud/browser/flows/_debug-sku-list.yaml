@@ -1,0 +1,11 @@
+version: 1
+flow: _debug-sku-list
+description: 调试：导出加工计划 SKU 选择器第一页候选
+env: dev
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_visible: {css: 'table tbody tr'}
+  - name: 导出候选 SKU
+    impl: scripts/debug_sku_pick.py:dump_candidates

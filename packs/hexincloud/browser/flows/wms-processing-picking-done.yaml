@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-picking-done
+description: 拣货列表：按加工出库单号拣货并完成（保存并拣货完成）
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 拣货并完成
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 180000

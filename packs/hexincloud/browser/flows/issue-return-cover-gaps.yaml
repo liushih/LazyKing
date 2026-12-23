@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-cover-gaps
+description: 混合质检、库存、物流、作废后再退、旧单
+env: dev
+steps:
+  - name: 补测剩余点
+    impl: scripts/cover_gaps.py:cover

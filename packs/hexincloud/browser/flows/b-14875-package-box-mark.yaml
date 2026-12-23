@@ -1,0 +1,34 @@
+version: 1
+flow: b-14875-package-box-mark
+description: B-14875 包裹页未勾选包裹时不显示批量「填写箱唛」，勾选待处理包裹后显示。
+env: test
+vars:
+  package_no: {default: BO20261220001023, description: 待处理包裹号}
+steps:
+  - name: 打开包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 未勾选包裹时批量操作禁用且无填写箱唛
+    impl: scripts/b14875_package_box_mark_check.py:check_no_selection
+
+  - name: 查询待处理包裹
+    fill: {css: "[data-query-field-key='packageNoKeyword'] textarea"}
+    value: "${package_no}"
+
+  - name: 搜索待处理包裹
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 定位待处理包裹行
+    use_row: {text: "${package_no}", checkbox: "input.standard-checkbox"}
+    as: package_row
+    wait_visible: true
+
+  - name: 勾选待处理包裹
+    click: {in: package_row, css: "input.standard-checkbox"}
+
+  - name: 批量操作下拉出现填写箱唛
+    impl: scripts/b14875_package_box_mark_check.py:open_batch_dropdown

@@ -1,0 +1,13 @@
+version: 1
+flow: package-qc-assign-result-list
+description: 只读确认已分配包裹质检单进入待执行
+env: dev
+vars:
+  qc_no: {required: true}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+  - name: 验证待执行列表
+    impl: scripts/package_qc_assign_result_list_check.py:run

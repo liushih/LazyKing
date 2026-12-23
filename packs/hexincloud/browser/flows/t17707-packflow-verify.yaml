@@ -1,0 +1,14 @@
+version: 1
+flow: t17707-packflow-verify
+description: T-17707 装箱大屏、批量和物流接口与数据验证
+env: test
+vars:
+  phase: {default: add, description: 执行阶段 add/old/clear/split/logistics/oneclick/cross}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+
+  - name: 执行装箱大屏批量和物流验证
+    impl: scripts/t17707_packflow_test.py:run
+    timeout: 600000

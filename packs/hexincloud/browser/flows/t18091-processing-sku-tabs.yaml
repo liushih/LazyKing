@@ -1,0 +1,8 @@
+version: 1
+flow: t18091-processing-sku-tabs
+description: T-18091 加工出库各页签打印菜单均显示批量打印SKU
+env: test
+steps:
+  - name: 逐个页签核对打印菜单入口
+    impl: scripts/t18091_sku_print.py:check_tabs
+    timeout: 180000

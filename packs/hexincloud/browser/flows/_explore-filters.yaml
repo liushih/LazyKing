@@ -1,0 +1,15 @@
+version: 1
+flow: _explore-filters
+description: 探索：列出页面可见筛选字段
+env: dev
+vars:
+  path: {default: /wms/outboundOps/pickingList, description: 页面路径}
+steps:
+  - name: 打开页面
+    goto: ${BASE_URL}${path}
+    wait_url: {contains: "${path}"}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 列出筛选字段
+    impl: scripts/ui_probe.py:probe_visible_filters

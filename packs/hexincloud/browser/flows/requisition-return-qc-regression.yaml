@@ -1,0 +1,13 @@
+version: 1
+flow: requisition-return-qc-regression
+description: T-16651 领用退还弹窗校验，并按需要质检退 1 件
+env: dev
+vars:
+  app_id: {default: "906190096422920233", description: 已发放且可核销的领用申请主键}
+steps:
+  - name: 打开领用详情
+    goto: ${BASE_URL}/requisitionChild/detail?id=${app_id}
+    wait_visible: {role: button, name: 申请退还, exact: true}
+
+  - name: 校验弹窗并提交需要质检的退还
+    impl: scripts/requisition_return_regression.py:submit_one

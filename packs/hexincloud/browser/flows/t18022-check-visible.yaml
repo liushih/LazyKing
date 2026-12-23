@@ -1,0 +1,12 @@
+version: 1
+flow: t18022-check-visible
+description: T-18022 核对候选订单在列表是否可见
+env: test
+vars:
+  entry: {required: true, description: order 或 manualOrder}
+  order_nos: {required: true, description: 逗号或换行分隔}
+  require_any: {default: N}
+steps:
+  - name: 查询候选订单
+    impl: scripts/t18022_check_visible.py:run
+    timeout: 60000

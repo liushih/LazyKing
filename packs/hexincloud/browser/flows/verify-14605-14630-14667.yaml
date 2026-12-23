@@ -1,0 +1,32 @@
+version: 1
+flow: verify-14605-14630-14667
+description: 在 test 环境验证 14605 入库单默认倒序、14630 搜索类型禁止手工输入、14667 页签标题统一
+env: test
+vars:
+  shot_dir:
+    default: ""
+    description: 截图与 JSON 输出目录
+steps:
+  - name: 打开入库单查询
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+    wait_response: /wms/orderIn/list
+    timeout: 60000
+
+  - name: 验证 14605 默认创建时间倒序
+    impl: scripts/verify_14605_14630_14667.py:verify_14605
+    timeout: 60000
+
+  - name: 验证 14630 搜索类型禁止手工输入
+    impl: scripts/verify_14605_14630_14667.py:verify_14630
+    timeout: 60000
+
+  - name: 打开其他入库质检
+    goto: ${BASE_URL}/purchase/qc/otherInboundQc
+    wait_url: {contains: /purchase/qc/otherInboundQc}
+    wait_response: /oms/otherInboundQc/list
+    timeout: 60000
+
+  - name: 验证 14667 跳转页签标题
+    impl: scripts/verify_14605_14630_14667.py:verify_14667
+    timeout: 60000

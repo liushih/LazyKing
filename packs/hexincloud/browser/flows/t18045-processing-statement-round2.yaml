@@ -1,0 +1,31 @@
+version: 1
+flow: t18045-processing-statement-round2
+description: T-18045 委外加工对账单 test 环境第二轮全流程 UI 复测（新筛选排序/导入记录抽屉/详情页签与弹窗/批量上传/审批驳回重提/作废/导入提交/导出）
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: UI 列表筛选与金额排序
+    impl: scripts/t18045_round2_ui_steps.py:run_list_search_sort
+
+  - name: UI 导入弹窗内导入记录抽屉
+    impl: scripts/t18045_round2_ui_steps.py:run_import_record_from_modal
+
+  - name: UI 详情页排序/附件/确认/发票/提交审核/日志
+    impl: scripts/t18045_round2_ui_steps.py:run_detail_pages_and_dialogs
+
+  - name: UI 批量上传附件与发票弹窗
+    impl: scripts/t18045_round2_ui_steps.py:run_batch_upload_dialogs
+
+  - name: UI 批量确认提交/驳回重提通过/作废
+    impl: scripts/t18045_round2_ui_steps.py:run_batch_workflow_and_void
+
+  - name: UI 导入弹窗下载模板并提交
+    impl: scripts/t18045_round2_ui_steps.py:run_import_dialog_submit
+
+  - name: UI 导出对账单信息
+    impl: scripts/t18045_round2_ui_steps.py:run_export_ui

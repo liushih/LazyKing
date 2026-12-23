@@ -1,0 +1,14 @@
+version: 1
+flow: _b14779-list-aside
+description: B-14779 查看 test 待执行列表行
+env: test
+steps:
+  - name: 打开疵品进出确认列表
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+  - name: 切到待执行页签
+    click: {css: "[data-testid=defect-in-out-exec-tab] button:has-text('待执行')"}
+    wait_response: /wms/defectInOutConfirm/list
+  - name: 看列表
+    impl: scripts/b14779_shot.py:dump_rows

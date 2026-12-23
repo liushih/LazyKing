@@ -20,7 +20,7 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `<TOOLS_DIR>/.local/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
 2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
 3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
 4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
@@ -43,7 +43,7 @@ description: >-
 
 ## 路径
 
-`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包 `<assets_dir>/<key>/` 或旧布局 `<仓库>/.data-tools/`），`assets_source` 为 `pack` 或 `repo`；`<local>` 是本机私有目录 `~/.data-tools/projects/<key>/`（`personal.yaml`、`.env`、`.token.json`，不进任何 git）；`<workspace>` 是 `<local>/workspaces/<workspace-id>/`（台账、报告、运行状态）。
+`<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：`<assets>` 是当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包 `<assets_dir>/<key>/` 或旧布局 `<仓库>/.data-tools/`），`assets_source` 为 `pack` 或 `repo`；`<local>` 是本机私有目录 `<TOOLS_DIR>/.local/projects/<key>/`（`personal.yaml`、`.env`、`.token.json`，不进任何 git）；`<workspace>` 是 `<local>/workspaces/<workspace-id>/`（台账、报告、运行状态）。
 
 规则细节按需读取：`<TOOLS_DIR>/skills/_references/adapter-contract.md`（字段与步骤写法）、`runtime-contract.md`（占位符、重试、verify）。
 

@@ -1,0 +1,40 @@
+version: 1
+flow: _prepare-processing-outbound-nosend
+description: 准备演示数据：新建无质检委外加工计划并推进到待出库
+env: dev
+vars:
+  sku: {default: MT200277-BE1s-XL/XXL, description: 加工 SKU}
+  qty: {default: 3, description: 计划数量}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+  - name: 新建并提交计划
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+  - name: 审核计划
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000
+  - name: 转至仓库
+    impl: scripts/processing_demo.py:transfer_plan
+    timeout: 120000
+  - name: 分配拣货员
+    impl: scripts/processing_demo.py:assign_picker
+    timeout: 180000
+  - name: A4 打印
+    impl: scripts/processing_demo.py:print_picking
+    timeout: 180000
+  - name: 拣货完成
+    impl: scripts/processing_demo.py:pick_and_complete
+    timeout: 180000
+  - name: 推送装箱
+    impl: scripts/processing_demo.py:push_packing
+    timeout: 180000
+  - name: 一键装箱完成
+    impl: scripts/processing_demo.py:complete_packing
+    timeout: 180000

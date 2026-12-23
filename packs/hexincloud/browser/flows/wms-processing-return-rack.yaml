@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-return-rack
+description: 返架中心待返架行 → 抽屉 → 一键返架
+env: dev
+vars:
+  task_no: {required: true, description: 返架任务号}
+steps:
+  - name: 一键返架
+    impl: scripts/processing_demo.py:return_rack_one_click
+    timeout: 180000

@@ -1,6 +1,6 @@
 # 适配层契约（adapter.yaml）
 
-位置：`<assets>/adapter.yaml`（`project.py show --json` 的 `assets`；外部资产包或旧布局 `<仓库>/.data-tools/`）。个人非敏感值与密钥写 `<local>/personal.yaml` 与 `<local>/.env`（`<local>` = `~/.data-tools/projects/<项目key>/`）。同目录的示例文件 `adapter.example.yaml` 沿用模板说明；共享文件只写团队事实与 `${KEY}` 占位符。
+位置：`<assets>/adapter.yaml`（`project.py show --json` 的 `assets`；外部资产包或旧布局 `<仓库>/.data-tools/`）。个人非敏感值与密钥写 `<local>/personal.yaml` 与 `<local>/.env`（`<local>` = `<TOOLS_DIR>/.local/projects/<项目key>/`）。同目录的示例文件 `adapter.example.yaml` 沿用模板说明；共享文件只写团队事实与 `${KEY}` 占位符。
 
 ## 顶层字段
 

@@ -1,0 +1,29 @@
+version: 1
+flow: test-package-qc-bind-mismatch
+description: test 环境：绑定件数与质检单疵品数不一致应被拦截
+env: test
+vars:
+  qc_id: {default: "915131841084825672", description: 质检单 id}
+  qc_no: {default: QA261130001006, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 60000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 件数改为 2（大于疵品数 1）
+    fill: {css: ".standard-modal:visible input[type=number]"}
+    value: "2"
+
+  - name: 点确定
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    timeout: 60000
+
+  - name: 提示件数不一致
+    expect_text: {locator: {css: ".el-message"}, contains: 不等于}
+    timeout: 60000

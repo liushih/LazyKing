@@ -1,0 +1,27 @@
+version: 1
+flow: requisition-open-one
+description: 按申请单号打开领用详情并记下状态和按钮
+env: dev
+vars:
+  application_no: {default: LY906160542576795676, description: 申请单号}
+steps:
+  - name: 打开领用申请列表
+    goto: ${BASE_URL}/wms/requisition
+    wait_url: {contains: /wms/requisition}
+    wait_visible: {css: ".filter-field:has(.filter-label:text-is(\"申请单号\")) input"}
+
+  - name: 填申请单号
+    fill: {css: ".filter-field:has(.filter-label:text-is(\"申请单号\")) input"}
+    value: "${application_no}"
+
+  - name: 搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /requisition/list, status: 200}
+
+  - name: 打开详情
+    click: {css: "table.order-table tbody tr:first-child button.business-link", last: true}
+    wait_url: {contains: /requisitionChild/detail}
+    wait_visible: {text: 申请数量与责任余额}
+
+  - name: 记录页面
+    impl: scripts/requisition_dump.py:dump

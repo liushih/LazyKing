@@ -1,0 +1,36 @@
+version: 1
+flow: t17832-reorg-hx-to-hx-approve
+description: 审核通过手工重组调拨需求单
+env: test
+vars:
+  demand_no: {required: true, description: 调拨需求单号}
+steps:
+  - name: 打开调拨需求单列表
+    goto: ${BASE_URL}/wms/WMS/transferDemand
+    wait_url: {contains: /wms/WMS/transferDemand}
+
+  - name: 按需求单号查询
+    fill: {testid: transfer-demand-search-input}
+    value: "${demand_no}"
+
+  - name: 执行查询
+    press: Enter
+    wait_response: {url_contains: /wms/transferDemand/list, status: 200}
+    wait_visible: {text: "${demand_no}", exact: true}
+
+  - name: 定位需求单行
+    use_row: {text: "${demand_no}"}
+    as: row
+
+  - name: 打开行更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 审核通过, exact: true}
+
+  - name: 点击审核通过
+    click: {text: 审核通过, exact: true, last: true}
+    wait_visible: {css: ".el-dialog:visible"}
+
+  - name: 确认审核通过
+    click: {role: button, name: 确定, exact: true}
+    wait_response: {url_contains: /approve, status: 200}
+    wait_hidden: {css: ".el-dialog:visible"}

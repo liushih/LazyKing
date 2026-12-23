@@ -1,0 +1,5 @@
+version: 1
+key: overseas-wms
+name: 重构海外仓 WMS
+remotes:
+  - http://git.hexincorp.cn:36359/hexincloud/hexin-wms.git

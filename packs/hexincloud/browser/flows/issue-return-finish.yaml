@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-finish
+description: 补完领用退还剩余回归并清理上一轮多开的待审核单
+env: dev
+steps:
+  - name: 补完剩余点
+    impl: scripts/issue_return_finish.py:finish

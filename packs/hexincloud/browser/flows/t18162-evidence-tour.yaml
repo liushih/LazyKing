@@ -1,0 +1,31 @@
+version: 1
+flow: t18162-evidence-tour
+description: T-18162 全新单据关键证据演示：加工计划已完成（列表/详情）+ B2D 出库缺货异常
+env: test
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+  qty: {required: true, description: 计划数}
+  finished_qty: {required: true, description: 补做后完工数}
+  sale_out_no: {required: true, description: B2D 销售出库单号}
+  expect_status: {default: 缺货异常, description: 期望的 B2D 出库状态文案}
+  shot_tag: {default: demo, description: 截图标识}
+steps:
+  - name: 打开加工计划列表
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+    timeout: 60000
+
+  - name: 校验补做完成后加工计划列表与详情
+    impl: scripts/t18162_steps.py:verify_plan_completed_ui
+    timeout: 90000
+
+  - name: 打开出库单查询
+    goto: ${BASE_URL}/wms/outbound/orderOut
+    wait_url: {contains: /wms/outbound/orderOut}
+    wait_response: /wms/orderOut/list
+    timeout: 60000
+
+  - name: 校验 B2D 出库状态
+    impl: scripts/t18162_steps.py:verify_outbound_status_ui
+    timeout: 90000

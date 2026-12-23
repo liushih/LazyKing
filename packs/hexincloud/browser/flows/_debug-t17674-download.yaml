@@ -1,0 +1,33 @@
+version: 1
+flow: _debug-t17674-download
+description: 诊断导出下载在自动化浏览器里的落盘文件名与内容
+env: test
+vars:
+  affiliation: {default: "T17674归属-20261208", description: 物流方式归属筛选值}
+steps:
+  - name: 打开物流方式列表
+    goto: ${BASE_URL}/logistics/logisticsMode/type
+    wait_url: {contains: /logisticsMode/type}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeAffiliation\"] input"}
+
+  - name: 填写物流方式归属
+    fill: {placeholder: 请输入物流方式归属}
+    value: ${affiliation}
+
+  - name: 按归属查询
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+
+  - name: 导出
+    click: {role: button, name: 导出, exact: true}
+    wait_response: {url_contains: /masterdata/logisticsType/export, status: 200}
+    expect_visible: {css: ".user-task-progress-dialog"}
+
+  - name: 抓取下载名称与内容
+    impl: scripts/t17674_steps.py:capture_export_download
+    timeout: 240000

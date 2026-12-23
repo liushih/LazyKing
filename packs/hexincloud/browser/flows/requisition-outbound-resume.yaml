@@ -1,0 +1,88 @@
+version: 1
+flow: requisition-outbound-resume
+description: 从待拣货继续：打印时关掉系统打印框，再完成拣货、核单和现场交付
+env: dev
+vars:
+  app_id: {required: true, description: 领用申请主键}
+  out_no: {required: true, description: 领用出库单号}
+steps:
+  - name: 打开仓库拣货核单
+    goto: ${BASE_URL}/requisitionChild/picking
+    wait_visible: {role: tab, name: 拣货中}
+
+  - name: 读取拣货单号
+    impl: scripts/requisition_ui.py:read_picking_order_no
+
+  - name: 打开拣货列表（按单号预填）
+    goto: ${BASE_URL}/wms/outboundOps/pickingList?pickingOrderNo=${picking_order_no}
+    wait_visible: {role: tab, name: 全部}
+
+  - name: 定位拣货任务行
+    use_row: {text: "${picking_order_no}", checkbox: "input.standard-checkbox"}
+    as: pickrow
+    wait_visible: true
+
+  - name: 打开拣货任务更多
+    click: {in: pickrow, role: button, name: 更多}
+    wait_visible: {text: 完成拣货任务, last: true}
+
+  - name: 打开完成拣货任务
+    click: {text: 完成拣货任务, last: true}
+    wait_visible: {text: 拣货详情, exact: true}
+
+  - name: 确认完成拣货
+    click: {css: ".el-dialog:visible button.el-button--primary"}
+    wait_response: {url_contains: /wms/pickList/completePick}
+    wait_hidden: {text: 拣货详情, exact: true}
+
+  - name: 回到领用仓库履约（核单）
+    goto: ${BASE_URL}/requisitionChild/picking
+    wait_visible: {role: tab, name: 待核单}
+
+  - name: 切到待核单
+    click: {role: tab, name: 待核单}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    expect_count: {locator: {css: "table tbody tr"}, min: 1}
+
+  - name: 定位待核单行
+    use_row: {text: "${out_no}", checkbox: "input.standard-checkbox"}
+    as: checkrow
+    wait_visible: true
+
+  - name: 勾选待核单行
+    check: {in: checkrow, css: "input.standard-checkbox"}
+
+  - name: 打开核单菜单
+    click: {role: button, name: 核单, exact: true, last: true}
+
+  - name: 选择包裹编号核单
+    click: {text: 包裹编号核单, exact: true, last: true}
+    wait_visible: {css: "input.weight-input"}
+
+  - name: 输入核单重量
+    fill: {css: "input.weight-input"}
+    value: "1"
+
+  - name: 提交重量完成核单
+    press: Enter
+    wait_response: {url_contains: /checkTask/submitWeight}
+
+  - name: 回到领用详情
+    goto: ${BASE_URL}/requisitionChild/detail?id=${app_id}
+    wait_visible: {text: 出库与交接, exact: true}
+
+  - name: 打开出库与交接
+    click: {text: 出库与交接, exact: true}
+    wait_visible: {text: 确认现场交付, exact: true}
+
+  - name: 确认现场交付
+    click: {text: 确认现场交付, exact: true}
+    wait_visible: {css: ".el-message-box"}
+
+  - name: 确认交付弹窗
+    click: {css: ".el-message-box .el-button--primary"}
+    wait_response: {url_contains: /issue}
+    wait_hidden: {css: ".el-message-box"}
+
+  - name: 断言已发放
+    expect_text: {locator: {css: ".requisition-content"}, contains: 已发放}

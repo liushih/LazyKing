@@ -1,0 +1,28 @@
+version: 1
+flow: task-c-verify-shortage
+description: T3 校验：拣货单/出库单/计划三处状态与缺货标记取证，并输出报告
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 校验拣货单行状态与可操作项
+    impl: scripts/task_c_shortage.py:verify_pick_list_row
+    timeout: 90000
+
+  - name: 校验出库单缺货异常状态
+    impl: scripts/task_c_shortage.py:verify_outbound
+    timeout: 120000
+
+  - name: 校验计划缺货数与补货入口
+    impl: scripts/task_c_shortage.py:verify_plan
+    timeout: 120000
+
+  - name: 输出验证报告
+    impl: scripts/task_c_shortage.py:write_report
+    timeout: 60000

@@ -1,0 +1,17 @@
+version: 1
+flow: processing-inbound-aqc-submit
+description: 加工入库：选已出库单录入完工良品并保存并提交，触发加工后质检
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号（已出库、未入完）}
+  sku: {required: true, description: 出库明细 SKU}
+  good_qty: {required: true, description: 完工良品数}
+steps:
+  - name: 打开加工入库
+    goto: ${BASE_URL}/wms/processingInbound
+    wait_url: {contains: /wms/processingInbound}
+    wait_response: /wms/processingInbound/list
+
+  - name: 新增入库并提交
+    impl: scripts/processing_inbound.py:create_inbound_and_submit
+    timeout: 120000

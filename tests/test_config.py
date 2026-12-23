@@ -25,15 +25,28 @@ def test_substitute_reports_missing_var():
         config.substitute("${NOPE}", {})
 
 
-def test_data_home_defaults_to_user_home_without_env(monkeypatch, tmp_path):
+def test_data_home_defaults_to_tool_repo_local(monkeypatch):
     monkeypatch.delenv("DATA_TOOLS_HOME", raising=False)
+    assert config.data_home() == config.tool_root() / ".local"
+
+
+def test_assets_root_defaults_to_tool_repo_packs(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    assert config.assets_root() == config.tool_root() / "packs"
+
+
+def test_assets_root_env_and_config_override_default(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    repo = tmp_path / "repo"
-    (repo / ".data-tools").mkdir(parents=True)
-    monkeypatch.setattr(Path, "home", lambda: home)
-    monkeypatch.chdir(repo)
-    assert config.data_home() == home / ".data-tools"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    configured = tmp_path / "assets"
+    config.set_assets_dir(configured)
+    assert config.assets_root() == configured.resolve()
+    override = tmp_path / "override"
+    monkeypatch.setenv("DATA_TOOLS_ASSETS_DIR", str(override))
+    assert config.assets_root() == override.resolve()
 
 
 def test_load_values_merges_personal_and_env(tmp_path):

@@ -1,0 +1,12 @@
+version: 1
+flow: overseas-job-retry
+description: 海外仓任务队列重试 stopped/failed 任务
+env: test
+vars:
+  job_id: {required: true, description: 任务队列消息 ID}
+steps:
+  - name: 打开任务队列
+    goto: ${OVERSEAS_WMS_BASE_URL}/system/jobs
+    wait_visible: {text: 任务队列}
+  - name: 重试任务
+    impl: scripts/overseas_steps.py:retry_job

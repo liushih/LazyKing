@@ -1,0 +1,12 @@
+version: 1
+flow: package-qc-export-content
+description: T-16603 包裹质检导出内容核对。下载列表与明细 xlsx，核对表头与数据行。
+env: dev
+vars:
+  qc_no: {default: QA261112001015, description: 明细导出用的质检单号}
+steps:
+  - name: 导出列表并核对内容
+    impl: scripts/package_qc_export_check.py:export_list_check
+
+  - name: 导出明细并核对内容
+    impl: scripts/package_qc_export_check.py:export_detail_check

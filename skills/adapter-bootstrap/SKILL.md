@@ -14,7 +14,7 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `<TOOLS_DIR>/.local/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
 2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
 3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
 4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
@@ -36,7 +36,7 @@ description: >-
 `<TOOLS_DIR>` 按第 0 步解析。其余路径由第 0 步 `project.py show --json` 得到：
 
 - `<assets>`：当前项目的共享资产目录（`project.py show --json` 的 `assets`；推荐外部资产包 `<assets_dir>/<key>/`，也兼容旧布局 `<仓库>/.data-tools/`），放 `adapter.yaml`、`pitfalls.md`、`scripts/`、模板与示例。
-- `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`，不进任何 git。
+- `<local>`：本机私有目录 `<TOOLS_DIR>/.local/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`，不进任何 git。
 - `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`，放台账、报告与浏览器运行产物。
 
 ## 执行

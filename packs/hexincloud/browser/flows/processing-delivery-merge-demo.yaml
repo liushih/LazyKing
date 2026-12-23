@@ -1,0 +1,36 @@
+version: 1
+flow: processing-delivery-merge-demo
+description: 加工出库合并提货回归/演示：勾选两张待上传加工提货单 → 合并预览（合计件数/重量）→ 确认合并 → 上传附件 → 转已发货
+env: dev
+vars:
+  out_no_a: {required: true, description: 第一张加工出库单号（待出库，提货单待上传）}
+  out_no_b: {required: true, description: 第二张加工出库单号（同仓库、同主体，待出库）}
+steps:
+  - name: 打开出库页以便进入仓储菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+
+  - name: 进入提货单管理
+    impl: scripts/processing_delivery_merge.py:open_delivery_page
+
+  - name: 勾选第一张加工提货单
+    impl: scripts/processing_delivery_merge.py:select_row_a
+
+  - name: 勾选第二张加工提货单
+    impl: scripts/processing_delivery_merge.py:select_row_b
+
+  - name: 打开合并提货预览
+    impl: scripts/processing_delivery_merge.py:open_merge_preview
+
+  - name: 确认合并
+    impl: scripts/processing_delivery_merge.py:confirm_merge
+
+  - name: 校验合并后只剩一张提货单
+    impl: scripts/processing_delivery_merge.py:verify_merged_row
+
+  - name: 上传提货单附件
+    impl: scripts/processing_delivery_merge.py:upload_attachment
+
+  - name: 转已发货
+    impl: scripts/processing_delivery_merge.py:row_ship

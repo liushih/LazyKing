@@ -1,0 +1,28 @@
+version: 1
+flow: case02-spec-create
+description: 用例02 材料规格库新增规格（规格代码仅允许大写字母和数字）
+env: test
+vars:
+  spec_name: {default: 1208规格-刘师豪, description: 规格名称}
+  spec_code: {default: T1208SLSH, description: 规格代码，大写字母数字}
+steps:
+  - name: 打开材料规格库
+    goto: ${BASE_URL}/product/mrp/materialSpec
+    wait_visible: {role: button, name: 添加材料规格}
+
+  - name: 打开添加规格
+    click: {role: button, name: 添加材料规格}
+    wait_visible: {css: ".el-dialog:visible .material-spec-form"}
+
+  - name: 填写规格名称
+    fill: {placeholder: 请输入规格名称}
+    value: "${spec_name}"
+
+  - name: 填写规格代码
+    fill: {placeholder: 仅大写字母和数字}
+    value: "${spec_code}"
+
+  - name: 保存规格
+    click: {css: ".el-dialog:visible .toolbar-action-btn"}
+    wait_hidden: {css: ".el-dialog:visible .material-spec-form"}
+    expect_text: {locator: {css: "body"}, contains: "${spec_code}"}

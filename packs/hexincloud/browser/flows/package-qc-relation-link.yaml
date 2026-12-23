@@ -1,0 +1,21 @@
+version: 1
+flow: package-qc-relation-link
+description: T-16603 包裹质检列表点击关联单号，按来源跳到对应 B2C 出库页。
+env: dev
+vars:
+  qc_no: {default: QA261112001020, description: 带 B2C 出库关联的质检单}
+  package_no: {default: BO20261102001001, description: 关联单号上的包裹号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 点击关联单号
+    click: {in: qc_row, role: button, name: "${package_no}", exact: true}
+    wait_visible: {css: ".delivery-status-tab", last: true}

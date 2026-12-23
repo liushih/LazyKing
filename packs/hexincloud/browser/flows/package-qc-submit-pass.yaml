@@ -1,0 +1,32 @@
+version: 1
+flow: package-qc-submit-pass
+description: 包裹质检待执行单提交合格（无疵品），用于验证加工前质检完成后放行下游
+env: dev
+vars:
+  qc_no: {required: true, description: 待执行质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 提交结果}
+    timeout: 180000
+
+  - name: 提交结果
+    click: {role: button, name: 提交结果}
+    wait_text: {locator: {css: ".el-message"}, contains: 已提交}
+
+  - name: 确认完成
+    click: {role: button, name: 确定}
+    optional: true

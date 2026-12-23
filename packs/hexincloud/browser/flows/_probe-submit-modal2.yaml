@@ -1,0 +1,10 @@
+version: 1
+flow: _probe-submit-modal2
+description: 提交加工弹窗填数后点击确定的行为
+env: dev
+vars:
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 填数提交
+    impl: scripts/b2d_page_demo.py:submit_probe2
+    timeout: 180000

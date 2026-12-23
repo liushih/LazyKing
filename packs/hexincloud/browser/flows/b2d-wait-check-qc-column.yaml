@@ -1,0 +1,50 @@
+version: 1
+flow: b2d-wait-check-qc-column
+description: B2D 出库「核单装箱」列表新增【质检】列（内容对齐 B2C 待核单：是否需要/单号/状态），并确认待拣货页签不展示、B2C 待核单不受影响
+env: dev
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到核单装箱页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: 校验质检列位置与真实内容
+    impl: scripts/b2d_qc_column_check.py:dump
+
+  - name: 演示：高亮 B2D 质检列
+    impl: scripts/b2d_qc_column_check.py:highlight
+
+  - name: 表头出现质检列
+    expect_count: {locator: {css: "thead th:has-text('质检')"}, min: 1}
+
+  - name: 列表有数据
+    expect_count: {locator: {css: "table tbody tr"}, min: 1}
+
+  - name: 质检单元格展示是否需要等子行
+    expect_count: {locator: {css: "table tbody td:has-text('是否需要')"}, min: 1}
+
+  - name: 切到待拣货页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待拣货')"}
+    wait_response: {url_contains: outboundStatus=WAIT_PICK}
+
+  - name: 待拣货不展示质检列
+    expect_count: {locator: {css: "thead th:has-text('质检')"}, eq: 0}
+
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: B2C 待核单仍有质检列
+    expect_count: {locator: {css: "thead th:has-text('质检')"}, min: 1}
+
+  - name: 演示：B2C 同一列
+    impl: scripts/b2d_qc_column_check.py:highlight_b2c

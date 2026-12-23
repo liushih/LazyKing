@@ -1,0 +1,19 @@
+version: 1
+flow: t17707-inbound-visible
+description: T-17707 入库单查询列表展示指定入库单
+env: test
+vars:
+  in_no: {required: true, description: 应可见的入库单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+    wait_visible: {placeholder: 请输入入库单号}
+
+  - name: 查询入库单
+    fill: {placeholder: 请输入入库单号}
+    value: "${in_no}"
+
+  - name: 入库单展示
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}

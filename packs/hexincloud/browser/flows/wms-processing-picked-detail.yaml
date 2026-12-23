@@ -1,0 +1,12 @@
+version: 1
+flow: wms-processing-picked-detail
+description: 库存查询按 SKU 打开「已拣数量」明细，断言加工拣货行与数量
+env: dev
+vars:
+  sku: {required: true, description: 库存 SKU}
+  expect_qty: {required: false, description: 期望出现的已拣数量}
+  picking_no: {required: false, description: 期望出现的拣货单号}
+steps:
+  - name: 校验已拣明细
+    impl: scripts/processing_demo.py:check_picked_detail
+    timeout: 180000

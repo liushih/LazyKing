@@ -21,7 +21,7 @@ description: >-
 
 ## 第 0 步：环境检查
 
-1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `~/.data-tools/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
+1. 解析 `<TOOLS_DIR>`：安装时已替换为实际路径就直接用；仍是字面占位符时（插件市场/Codex 全局块），按 `DATA_TOOLS_DIR` 环境变量 > `<TOOLS_DIR>/.local/config.yaml` 的 `tools_dir` 解析；仍找不到就提示先运行 LazyKing 的 `setup.ps1`，不向上查找 `data-tools/`。
 2. 解释器优先 `<TOOLS_DIR>/.venv/Scripts/python.exe`（Windows）或 `<TOOLS_DIR>/.venv/bin/python`（POSIX）。
 3. 没有 venv 时检查 `py -3.11 --version` / `py -3 --version` / `python --version` / `python3 --version`，要求 Python 3.11+。
 4. 都没有或版本过低：提示用户到 https://www.python.org/downloads/ 下载安装 Python 3.11+，勾选 Add to PATH；停止，不代装。
@@ -46,10 +46,10 @@ description: >-
 `<TOOLS_DIR>` 按第 0 步解析。`<assets>`、`<local>`、`<workspace>` 由第 0 步 `project.py show --json` 得到：
 
 - `<assets>`：当前项目的共享资产目录（`project.py show --json` 的 `assets`；外部资产包或旧布局 `.data-tools/`），放 `report.yaml`、报告模板 `<assets>/templates/<类型>.md`。
-- `<local>`：本机私有目录 `~/.data-tools/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`。
+- `<local>`：本机私有目录 `<TOOLS_DIR>/.local/projects/<key>/`，放 `personal.yaml`、`.env`、`.token.json`。
 - `<workspace>`：本机工作副本目录 `<local>/workspaces/<workspace-id>/`；报告产物、采集缓存 `.collect/` 以及 `.audience`、`.role` 都写 `<workspace>/reports/`。
 
-`report.yaml` 多仓库：`git.repos` 写项目 key（即其他仓库 `project.py show --json` 的 `key`，或等价 remote URL，如 `git.example.com/team/hexincloud`、`git.example.com/team/admin-web`），不写本机绝对路径。运行时通过 `~/.data-tools/repos.yaml` 把 key 解析到本机仓库路径；当前项目优先用当前仓库根，其他仓库取本机登记的第一个仍存在的路径。解析不到时采集结果会告警是哪个 key；先 clone 对应仓库并在其中运行一次任意命令完成登记后重试。
+`report.yaml` 多仓库：`git.repos` 写项目 key（即其他仓库 `project.py show --json` 的 `key`，或等价 remote URL，如 `git.example.com/team/hexincloud`、`git.example.com/team/admin-web`），不写本机绝对路径。运行时通过 `<TOOLS_DIR>/.local/repos.yaml` 把 key 解析到本机仓库路径；当前项目优先用当前仓库根，其他仓库取本机登记的第一个仍存在的路径。解析不到时采集结果会告警是哪个 key；先 clone 对应仓库并在其中运行一次任意命令完成登记后重试。
 
 ## 执行
 

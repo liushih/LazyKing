@@ -1,0 +1,5 @@
+version: 1
+key: hexincloud
+name: 鑫云
+remotes:
+  - http://git.hexincorp.cn:36359/hexincloud/hexincloud.git

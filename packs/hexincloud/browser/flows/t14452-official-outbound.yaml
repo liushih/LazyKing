@@ -1,0 +1,24 @@
+version: 1
+flow: t14452-official-outbound
+description: 14452 回归：官方仓调拨出库可提货行的提货单列在页面与导出都显示「未生成正式提货单」
+env: test
+vars:
+  official_out_no: {default: "WOT26113001018", description: 可提货提货单对应的官方仓出库单号}
+steps:
+  - name: 打开官方仓调拨出库（深链待发货）
+    goto: ${BASE_URL}/wms/outbound/officialTransferOutbound?outNo=${official_out_no}
+    wait_url: {contains: /wms/outbound/officialTransferOutbound}
+    wait_response: {url_contains: /wms/officialTransferOutbound/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 页面行断言
+    impl: scripts/t14452_delivery_no.py:official_assert_row
+    timeout: 60000
+
+  - name: 提交导出
+    click: {css: "#officialTransferOutboundTablePanel .list-export-btn"}
+    wait_response: {url_contains: listExport/submit, status: 200}
+
+  - name: 下载并核对导出
+    impl: scripts/t14452_delivery_no.py:official_download_and_check
+    timeout: 240000

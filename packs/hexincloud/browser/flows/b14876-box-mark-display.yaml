@@ -1,0 +1,49 @@
+version: 1
+flow: b14876-box-mark-display
+description: B-14876 打印箱唛前端显示优化：文案统一为「箱唛」、箱唛悬浮提示复用库存查询表头提示组件
+env: test
+vars:
+  package_no: {default: T18116-S6J2-PENDING, description: 包裹管理查询包裹号}
+steps:
+  - name: 打开统一打印中心-模板管理
+    goto: ${BASE_URL}/wms/warehouseBasic/print?tab=template
+    wait_url: {contains: /wms/warehouseBasic/print}
+    wait_response: /wms/printTemplate/list
+
+  - name: 校验新增标签模板弹窗箱唛文案与悬浮提示
+    impl: scripts/verify_b14876.py:verify_template_dialog
+
+  - name: 打开包裹管理
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 按包裹号查询
+    fill: {css: "[data-query-field-key=packageNoKeyword] textarea"}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    timeout: 60000
+
+  - name: 校验包裹填写箱唛弹窗文案与悬浮提示
+    impl: scripts/verify_b14876.py:verify_package_dialog
+
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到已封箱页签
+    click: {css: ".erp-view-tabs__item[data-tab-key='SEALED']"}
+    wait_response: {url_contains: outboundStatus=SEALED}
+
+  - name: 校验 B2D 列头、批量填写箱唛弹窗与提示
+    impl: scripts/verify_b14876.py:verify_b2d_list_and_dialog
+
+  - name: 打开库存查询
+    impl: scripts/verify_b14876.py:open_inventory
+
+  - name: 校验库存查询表头提示回归
+    impl: scripts/verify_b14876.py:verify_inventory_tip

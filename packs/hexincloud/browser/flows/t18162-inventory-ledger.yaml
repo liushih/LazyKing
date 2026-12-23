@@ -1,0 +1,14 @@
+version: 1
+flow: t18162-inventory-ledger
+description: T-18162 手工数据库存操作流水留证：按业务单号/业务子单号逐步筛选并截图
+env: test
+steps:
+  - name: 打开库存操作流水
+    goto: ${BASE_URL}/wms/stock/inventoryTransaction
+    wait_url: {contains: /wms/stock/inventoryTransaction}
+    wait_response: /wms/inventoryTransaction/list
+    timeout: 60000
+
+  - name: 逐步筛选并截图
+    impl: scripts/t18162_steps.py:inventory_ledger_shots
+    timeout: 240000

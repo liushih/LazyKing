@@ -1,0 +1,16 @@
+version: 1
+flow: b2d-page-gate-block
+description: 页面操作演示：核单装箱质检列 + 提交加工被未完成质检拦截
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  pkg_no: {default: BO20261204001017}
+  proc_no: {default: JGN202612041005}
+steps:
+  - name: 出库核单装箱质检列
+    impl: scripts/b2d_page_demo.py:outbound_qc
+    timeout: 180000
+
+  - name: 提交加工被拦
+    impl: scripts/b2d_page_demo.py:submit_processing
+    timeout: 240000

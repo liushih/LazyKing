@@ -1,0 +1,42 @@
+version: 1
+flow: wms-processing-demo-resume
+description: 从加工单回货完成继续：提交加工质检 → 后检 → 入库 → 入库检 → 审核上架 → 完成
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  order_id: {required: true, description: 加工单 id}
+  out_no: {required: true, description: 加工出库单号}
+  plan_no: {required: true, description: 加工计划单号}
+  qty: {default: 3, description: 入库完工良品数}
+steps:
+  - name: 提交加工质检
+    impl: scripts/processing_demo.py:order_submit_qc
+    timeout: 180000
+
+  - name: 后检分配并提交合格
+    impl: scripts/processing_demo.py:qc_pass
+    timeout: 180000
+
+  - name: 加工入库保存并提交
+    impl: scripts/processing_demo.py:inbound_create_submit
+    timeout: 180000
+
+  - name: 入库后检分配并提交合格
+    impl: scripts/processing_demo.py:qc_pass_inbound
+    timeout: 180000
+
+  - name: 入库审核
+    impl: scripts/processing_demo.py:inbound_audit
+    timeout: 120000
+
+  - name: 一键上架
+    impl: scripts/processing_demo.py:inbound_putaway
+    timeout: 120000
+
+  - name: 加工完成
+    impl: scripts/processing_demo.py:order_finish
+    timeout: 120000
+
+  - name: 计划已完成
+    impl: scripts/processing_demo.py:plan_status_check
+    timeout: 60000

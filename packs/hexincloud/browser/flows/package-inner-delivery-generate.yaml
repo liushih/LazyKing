@@ -1,0 +1,27 @@
+version: 1
+flow: package-inner-delivery-generate
+description: 提货单已是待上传时，上传附件并转已发货
+env: dev
+vars:
+  delivery_no: {required: true, description: 提货单号}
+steps:
+  - name: 打开 B2C 出库以便点菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+
+  - name: 打开提货单管理
+    impl: scripts/package_inner_ship.py:open_delivery_menu
+
+  - name: 填出库单号
+    impl: scripts/package_inner_ship.py:fill_delivery_outbound_no
+
+  - name: 搜索
+    click: {role: button, name: 搜索, last: true}
+    wait_response: {url_contains: /wms/deliveryOrder}
+
+  - name: 上传附件
+    impl: scripts/package_inner_ship.py:upload_delivery_attachment
+
+  - name: 转已发货
+    impl: scripts/package_inner_ship.py:confirm_batch_ship

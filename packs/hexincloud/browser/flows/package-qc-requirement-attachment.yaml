@@ -1,0 +1,9 @@
+version: 1
+flow: package-qc-requirement-attachment
+description: T-16603 质检要求附件往返。上传图片→保存要求→查询到附件→移除后清空。
+env: dev
+vars:
+  package_id: {default: "908721151860199437", description: 带普通质检要求的包裹 id}
+steps:
+  - name: 上传并核对附件
+    impl: scripts/package_qc_requirement_attachment_check.py:attachment_roundtrip

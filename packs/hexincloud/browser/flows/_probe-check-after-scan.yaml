@@ -1,0 +1,10 @@
+version: 1
+flow: _probe-check-after-scan
+description: 探测核单称重大屏扫描后的控件
+env: dev
+vars:
+  pkg_no: {default: BO20261204001017}
+steps:
+  - name: 扫描包裹并导出页面
+    impl: scripts/b2d_page_demo.py:check_after_scan
+    timeout: 120000

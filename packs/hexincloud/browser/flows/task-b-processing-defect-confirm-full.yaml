@@ -1,0 +1,121 @@
+version: 1
+flow: task-b-processing-defect-confirm-full
+description: T2 加工入库后检有疵品：新增入库并提交 → 分配质检员 → 录入 1 件疵品提交 → 断言直接生成疵品进出确认 → 确认页可查可开
+env: dev
+vars:
+  out_no: {default: "", description: 已出库且未入完的加工出库单号；留空则先自动造一张（计划须要求加工后质检）}
+  sku: {default: "MT200277-BE1s-XL/XXL", description: 出库明细 SKU（造数时使用）}
+  good_qty: {default: "2", description: 完工良品数（造数时按发货数-1 自动设置）}
+  inspector: {default: 程序猿, description: 质检员显示名}
+  defect_qty: {default: "1", description: 疵品数}
+steps:
+  - name: 准备已发货加工出库单（未给 out_no 时自动造数）
+    impl: scripts/task_b_defect_flow.py:prepare_sent_outbound
+    timeout: 180000
+
+  - name: 打开加工入库
+    goto: ${BASE_URL}/wms/processingInbound
+    wait_url: {contains: /wms/processingInbound}
+    wait_response: /wms/processingInbound/list
+
+  - name: 新增入库并提交（落库确认）
+    impl: scripts/task_b_defect_flow.py:create_inbound_and_submit
+    timeout: 180000
+
+  - name: 找到本次入库与加工后质检单
+    impl: scripts/task_b_defect_flow.py:read_inbound_qc
+    timeout: 120000
+
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情（待分配）
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 等待详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+
+  - name: 分配后返回列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位（待执行）
+    use_row: {text: "${qc_no}"}
+    as: qc_row_exec
+    wait_visible: true
+
+  - name: 打开执行详情
+    click: {in: qc_row_exec, role: button, name: 详情}
+
+  - name: 等待执行详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 120000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 180000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    wait_visible: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    timeout: 60000
+
+  - name: 打开不良品分类下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择不良品分类
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 打开疵品数录入
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .qc-defect-count-tag"}
+    wait_visible: {text: 填写疵品数, exact: true}
+
+  - name: 填写本 SKU 疵品数
+    fill: {css: "table.package-qc-qty-table tbody tr:has-text('${sku}') input"}
+    value: "${defect_qty}"
+
+  - name: 关闭疵品数弹窗
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_hidden: {text: 填写疵品数, exact: true}
+
+  - name: 提交质检结果
+    click: {css: ".package-qc-footer .query-btn-primary"}
+
+  - name: 确认超过半数提示
+    click: {role: button, name: 确定, exact: true, last: true}
+    optional: true
+    timeout: 5000
+
+  - name: 断言疵品进出确认已生成（数据库）
+    impl: scripts/task_b_defect_flow.py:assert_after_submit
+    timeout: 120000
+
+  - name: 质检详情显示疵品数量与确认单号
+    impl: scripts/task_b_defect_flow.py:open_qc_detail_and_assert
+    timeout: 120000
+
+  - name: 疵品进出确认页可查并打开
+    impl: scripts/task_b_defect_flow.py:open_defect_confirm_page
+    timeout: 120000

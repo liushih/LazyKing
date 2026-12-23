@@ -1,0 +1,16 @@
+version: 1
+flow: _explore-picking-pick
+description: 探索：打开拣货行「拣货」弹窗
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 打开拣货弹窗
+    impl: scripts/ui_probe.py:probe_picking_pick_dialog
+    timeout: 120000

@@ -42,3 +42,14 @@ def test_gitlab_rule_ignores_short_prefix_mention(tmp_path):
     f = tmp_path / "a.md"
     f.write_text("示例令牌形式为 glpat-… 不含真实值\n", encoding="utf-8")
     assert scan([f]) == []
+
+
+def test_shared_packs_allow_team_intranet_urls_but_still_flag_tokens(tmp_path):
+    pack = tmp_path / "packs" / "demo"
+    pack.mkdir(parents=True)
+    config = pack / "adapter.yaml"
+    config.write_text("base_url: http://192.168.1.10:8080\n", encoding="utf-8")  # noqa: secrets
+    assert scan([config]) == []
+    leaked = pack / "notes.txt"
+    leaked.write_text("glpat-abcdefghij0123456789\n", encoding="utf-8")  # noqa: secrets
+    assert scan([leaked])

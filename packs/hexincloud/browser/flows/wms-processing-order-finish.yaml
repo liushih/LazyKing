@@ -1,0 +1,15 @@
+version: 1
+flow: wms-processing-order-finish
+description: 加工单勾选后工具栏「加工完成」
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 加工完成
+    impl: scripts/processing_demo.py:order_finish
+    timeout: 120000

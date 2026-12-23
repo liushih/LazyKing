@@ -1,0 +1,13 @@
+version: 1
+flow: _explore-inbound-create
+description: 探索：加工入库新增弹窗
+env: dev
+steps:
+  - name: 打开加工入库
+    goto: ${BASE_URL}/wms/processingInbound
+    wait_url: {contains: /wms/processingInbound}
+    wait_response: /wms/processingInbound/list
+
+  - name: 打开新增入库
+    impl: scripts/ui_probe.py:probe_inbound_create
+    timeout: 90000

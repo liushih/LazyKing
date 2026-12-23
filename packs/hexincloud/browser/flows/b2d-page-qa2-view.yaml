@@ -1,0 +1,15 @@
+version: 1
+flow: b2d-page-qa2-view
+description: 页面演示：补拣完成后自动生成的 QA2（待分配）与详情
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  pkg_no: {default: BO20261204001017}
+steps:
+  - name: 质检列表看自动建单
+    impl: scripts/b2d_page_demo.py:qa2_new_list
+    timeout: 180000
+
+  - name: 质检详情关键字段
+    impl: scripts/b2d_page_demo.py:qa2_detail
+    timeout: 180000

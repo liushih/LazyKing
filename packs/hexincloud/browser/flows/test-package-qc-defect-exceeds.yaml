@@ -1,0 +1,47 @@
+version: 1
+flow: test-package-qc-defect-exceeds
+description: test 环境：疵品数超过发货数应被拦截，再改为合法数量提交
+env: test
+vars:
+  qc_id: {default: "915603129322602511", description: 质检单 id}
+  qc_no: {default: QA261201001010, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: tab, name: 质检执行}
+    timeout: 60000
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 60000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+    timeout: 60000
+
+  - name: 打开不良品分类下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 选择分类
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 疵品数填 2（超发货数）
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .qc-defect-count-tag"}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 输入 2
+    fill: {css: ".standard-modal:visible input[placeholder='0']"}
+    value: "2"
+
+  - name: 关闭数量弹窗
+    click: {role: button, name: 关闭, last: true}
+
+  - name: 提交应被拦截
+    click: {role: button, name: 提交结果}
+    expect_text: {locator: {css: "body"}, contains: 疵品数}
+    timeout: 60000

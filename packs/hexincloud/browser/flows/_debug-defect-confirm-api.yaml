@@ -1,0 +1,14 @@
+version: 1
+flow: _debug-defect-confirm-api
+description: 调试：直接调疵品进出确认接口并落盘响应
+env: dev
+vars:
+  confirm_id: {required: true, description: 确认单ID}
+steps:
+  - name: 打开疵品进出确认
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+  - name: 调确认接口
+    impl: scripts/defect_confirm_debug.py:confirm_and_dump
+    timeout: 60000

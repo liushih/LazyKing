@@ -1,0 +1,20 @@
+version: 1
+flow: overseas-wms-login
+description: 登录海外仓 trial 环境
+env: test
+steps:
+  - name: 打开海外仓首页
+    goto: ${OVERSEAS_WMS_BASE_URL}
+    wait_visible: {css: 'input[autocomplete="username"]'}
+
+  - name: 输入账号
+    fill: {css: 'input[autocomplete="username"]'}
+    value: ${OVERSEAS_WMS_USERNAME}
+
+  - name: 输入密码
+    fill: {css: 'input[type="password"]'}
+    value: ${OVERSEAS_WMS_PASSWORD}
+
+  - name: 登录
+    click: {role: button, name: 登录, exact: true}
+    wait_url: {contains: /app}

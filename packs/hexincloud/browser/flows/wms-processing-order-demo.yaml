@@ -1,0 +1,24 @@
+version: 1
+flow: wms-processing-order-demo
+description: 加工单流程演示：提交加工 → 回货登记 → 提交加工质检
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  order_id: {required: true, description: 加工单 id}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 提交加工
+    impl: scripts/processing_demo.py:order_submit
+    timeout: 180000
+
+  - name: 回货登记
+    impl: scripts/processing_demo.py:order_return
+    timeout: 180000
+
+  - name: 提交加工质检
+    impl: scripts/processing_demo.py:order_submit_qc
+    timeout: 180000

@@ -1,0 +1,50 @@
+version: 1
+flow: _regression-cancel-filtered
+description: 回归：按出库单号筛选后取消加工出库（合并组最后一张）
+env: dev
+vars:
+  out_no: {required: true}
+  reason: {default: 页面联调-合并组取消, description: 取消原因}
+steps:
+  - name: 打开加工出库单列表
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 按出库单号筛选
+    fill: {css: 'label[data-query-field-key="outNo"] input'}
+    value: "${out_no}"
+
+  - name: 搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 定位目标出库单行
+    use_row: {text: "${out_no}"}
+    as: row
+    wait_visible: true
+
+  - name: 展开行内更多菜单
+    click: {in: row, role: button, name: 更多}
+    wait_visible: {text: 取消, exact: true}
+
+  - name: 点击取消菜单项
+    click: {text: 取消, exact: true}
+    wait_visible: {text: 取消加工出库, exact: true}
+
+  - name: 填写取消原因
+    fill: {css: ".el-message-box__input input"}
+    value: "${reason}"
+    wait_visible: {css: ".el-message-box__btns .el-button--primary"}
+
+  - name: 确定提交原因
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_visible: {text: 返架完成后出库单作废, exact: false}
+
+  - name: 等原因弹窗关闭
+    wait_hidden: {text: 取消加工出库, exact: true}
+
+  - name: 二次确认取消
+    click: {css: ".el-message-box__btns .el-button--primary"}
+    wait_response: /wms/processingOutbound/cancel
+    wait_text: {locator: {css: ".el-message"}, contains: 成功}

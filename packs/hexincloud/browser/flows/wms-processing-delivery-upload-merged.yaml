@@ -1,0 +1,17 @@
+version: 1
+flow: wms-processing-delivery-upload-merged
+description: 对已有合并提货单上传附件（不发货），用于转已出库整组回归
+env: dev
+vars:
+  out_no_a: {required: true, description: 合并提货单下任一加工出库单号}
+steps:
+  - name: 打开出库页以便进入仓储菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+
+  - name: 进入提货单管理
+    impl: scripts/processing_delivery_merge.py:open_delivery_page
+
+  - name: 上传提货单附件
+    impl: scripts/processing_delivery_merge.py:upload_attachment

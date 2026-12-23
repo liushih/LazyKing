@@ -1,0 +1,8 @@
+version: 1
+flow: package-qc-data-permission-restore
+description: T-16603 数据权限用例收尾。清空测试账号的用户数据权限。
+env: dev
+vars: {}
+steps:
+  - name: 清空用户店铺范围
+    impl: scripts/package_qc_data_permission_check.py:restore_user_scope

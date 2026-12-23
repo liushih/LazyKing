@@ -1,0 +1,68 @@
+version: 1
+flow: processing-qc-defect-submit
+description: 加工来源质检单：进入质检执行，录 1 件疵品并提交，列表进入待仓储确认疵品数
+env: dev
+vars:
+  qc_no: {required: true, description: 质检单号（待执行）}
+  defect_qty: {default: "1", description: 疵品数}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 提交结果}
+    timeout: 180000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+
+  - name: 打开疵品商品行下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择疵品商品行
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 打开疵品数弹窗
+    click: {css: ".qc-defect-count-tag >> nth=0"}
+    wait_visible: {text: 填写疵品数, exact: true}
+
+  - name: 填写疵品数
+    fill: {css: ".package-qc-qty-table tbody tr >> nth=0 >> input"}
+    value: "${defect_qty}"
+
+  - name: 关闭疵品数弹窗
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn"}
+
+  - name: 提交结果
+    click: {role: button, name: 提交结果}
+    timeout: 180000
+
+  - name: 确认超过半数提示
+    click: {role: button, name: 确定, last: true}
+    optional: true
+
+  - name: 回到列表
+    wait_url: {contains: /purchase/qc/packageQc}
+    timeout: 180000
+
+  - name: 切到待仓储确认页签
+    click: {role: tab, name: 待仓储确认疵品数}
+    wait_visible: {text: "${qc_no}", exact: false}
+    timeout: 60000
+
+  - name: 校验列表状态
+    impl: scripts/qc_after_inbound_demo.py:assert_row_status
+    timeout: 60000

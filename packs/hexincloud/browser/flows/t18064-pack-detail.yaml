@@ -1,0 +1,37 @@
+version: 1
+flow: t18064-pack-detail
+description: T-18064 B2D 出库打印装箱明细：已封箱按箱/按批次预览，待发货按箱/按批次预览
+env: test
+vars:
+  sealed_no: {default: WOS26121701740, description: 已封箱同批订单A（2箱，含同箱多SKU）}
+  wait_send_no: {default: WOS26121701742, description: 待发货订单C（1箱）}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 已封箱：筛选并勾选A单，确认双入口
+    impl: scripts/t18064_ui.py:sealed_list
+    timeout: 120000
+
+  - name: 已封箱：按箱预览（两箱两页）
+    impl: scripts/t18064_ui.py:sealed_box_preview
+    timeout: 180000
+
+  - name: 已封箱：按批次预览（同批A+B）
+    impl: scripts/t18064_ui.py:sealed_batch_preview
+    timeout: 120000
+
+  - name: 待发货：筛选并勾选C单，确认双入口
+    impl: scripts/t18064_ui.py:wait_send_list
+    timeout: 120000
+
+  - name: 待发货：按箱预览
+    impl: scripts/t18064_ui.py:wait_send_box_preview
+    timeout: 120000
+
+  - name: 待发货：按批次预览
+    impl: scripts/t18064_ui.py:wait_send_batch_preview
+    timeout: 120000

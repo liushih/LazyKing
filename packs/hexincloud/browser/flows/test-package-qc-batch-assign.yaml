@@ -1,0 +1,66 @@
+version: 1
+flow: test-package-qc-batch-assign
+description: test 环境：两张待分配单批量分配质检员
+env: test
+vars:
+  qa1: {default: QA261201001008, description: 质检单1}
+  qa2: {default: QA261201001009, description: 质检单2}
+  inspector: {default: 程序猿, description: 质检员}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 切到待分配页签
+    click: {css: ".delivery-status-tabs .delivery-status-tab:has-text('待分配')"}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 按两张单号查询
+    fill: {css: "[data-query-field-key=qcOrderNo] input"}
+    value: "${qa1},${qa2}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/packageQc/list
+    timeout: 60000
+
+  - name: 定位第一张
+    use_row: {text: "${qa1}", checkbox: "input.standard-checkbox"}
+    as: r1
+    wait_visible: true
+    timeout: 60000
+
+  - name: 定位第二张
+    use_row: {text: "${qa2}", checkbox: "input.standard-checkbox"}
+    as: r2
+    wait_visible: true
+    timeout: 60000
+
+  - name: 勾选两张
+    check: {in: r1, css: "input.standard-checkbox"}
+
+  - name: 勾选第二张
+    check: {in: r2, css: "input.standard-checkbox"}
+
+  - name: 点批量分配
+    click: {text: 批量分配, exact: true, last: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 弹窗显示已选两张
+    expect_text: {locator: {css: ".standard-modal:visible"}, contains: 已选 2 张}
+
+  - name: 展开质检员下拉
+    click: {css: ".standard-modal:visible .el-select:visible"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+    timeout: 60000
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 确定分配
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 分配成功}
+    timeout: 60000

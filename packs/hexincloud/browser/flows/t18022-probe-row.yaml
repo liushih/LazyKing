@@ -1,0 +1,10 @@
+version: 1
+flow: t18022-probe-row
+description: T-18022 探索：订单行操作菜单与详情入口
+env: test
+vars:
+  order_nos: {required: true}
+steps:
+  - name: 搜索并探测行操作
+    impl: scripts/t18022_probe_row.py:probe_row
+    timeout: 90000

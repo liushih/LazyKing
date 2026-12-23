@@ -1,0 +1,12 @@
+version: 1
+flow: requisition-create-submit
+description: 新建部门领用申请并提交，数量 4，供分两次出库
+env: dev
+steps:
+  - name: 打开新增申请
+    goto: ${BASE_URL}/requisitionChild/form
+    wait_url: {contains: /requisitionChild/form}
+    wait_visible: {text: 新增领用申请, exact: true}
+
+  - name: 填写并提交
+    impl: scripts/requisition_create.py:fill

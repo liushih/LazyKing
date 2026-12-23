@@ -1,0 +1,12 @@
+version: 1
+flow: package-qc-detail-skeleton
+description: T-16603 包裹质检详情骨架验收：结构、抽检比例可编辑、Tab 保留输入、明细表容器内横滚、只读态、暗色与 1024 窄屏
+env: dev
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 详情骨架验收
+    impl: scripts/package_qc_detail_skeleton_check.py:run

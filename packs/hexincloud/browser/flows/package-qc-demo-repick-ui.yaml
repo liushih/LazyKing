@@ -1,0 +1,306 @@
+version: 1
+flow: package-qc-demo-repick-ui
+description: 补拣分支演示（页面操作补拣）：仓储确认自动生成补拣单后，在拣货列表分配拣货员、打印、完成拣货，再自动建质检单
+env: dev
+vars:
+  remark: {default: "T-16603 全流程复跑：包裹质检数据来源", description: 质检备注}
+  inspector: {default: 程序猿, description: 质检员显示名}
+steps:
+  - name: 准备一张未转仓的 B2D 包裹
+    impl: scripts/package_qc_demo_prep.py:prepare_b2d_repick
+
+  - name: 打开订单履约-包裹列表
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+
+  - name: 按包裹号查询
+    fill: {placeholder: 包裹号/关联包裹号}
+    value: "${package_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /oms/package/list
+    wait_visible: {text: "${package_no}", exact: true}
+
+  - name: 定位包裹行
+    use_row: {text: "${package_no}"}
+    as: pkg_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    wait_visible: {testid: package-qc-requirement-menu}
+
+  - name: 打开质检要求弹窗
+    click: {testid: package-qc-requirement-menu}
+    wait_response: /oms/packageQc/requirement
+    wait_visible: {testid: package-qc-requirement-dialog}
+
+  - name: 是否质检选是
+    impl: scripts/package_qc_demo_prep.py:ensure_need_qc
+
+  - name: 填写质检备注
+    fill: {testid: package-qc-requirement-remark}
+    value: "${remark}"
+
+  - name: 保存质检要求
+    click: {testid: package-qc-requirement-submit}
+    wait_response: {url_contains: /oms/packageQc/requirement, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 已保存质检要求}
+
+  - name: 再次打开行更多菜单
+    click: {in: pkg_row, role: button, name: 更多}
+    expect_count: {locator: {text: 转至仓库}, min: 1}
+
+  - name: 打开转仓预览
+    click: {role: button, name: 转至仓库, exact: true, last: true}
+    wait_response: /oms/package/batchTransferWarehousePreview
+    wait_visible: {css: ".transfer-preview-modal"}
+
+  - name: 确认转仓
+    click: {css: ".transfer-preview-modal .query-btn-primary"}
+    wait_response: {url_contains: /oms/package/batchTransferWarehouse, status: 200}
+
+  - name: 读取转仓后的出库单号
+    impl: scripts/package_qc_demo_prep.py:read_outbound
+
+  - name: 完成拣货（通知质检按钮在待核单页签）
+    impl: scripts/package_qc_demo_prep.py:complete_picking
+
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+
+  - name: 定位该出库行
+    use_row: {text: "${outbound_no}", checkbox: "input.standard-checkbox"}
+    as: out_row
+    wait_visible: true
+
+  - name: 勾选出库行
+    check: {in: out_row, css: "input.standard-checkbox"}
+
+  - name: 点通知质检
+    click: {text: 通知质检, exact: true, last: true}
+    wait_text: {locator: {css: "body"}, contains: 张出库单通知质检}
+
+  - name: 确认通知质检
+    click: {role: button, name: 确定, last: true}
+    wait_response: {url_contains: /oms/packageQc/notify, status: 200}
+    wait_text: {locator: {css: "body"}, contains: 已通知}
+
+  - name: 核对生成的质检单
+    impl: scripts/package_qc_demo_prep.py:read_qc
+
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位待分配质检单
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 等待详情加载
+    wait_visible: {css: ".el-form-item__label:has-text('质检部备注')"}
+    timeout: 180000
+
+  - name: 展开质检员下拉
+    click: {text: 请选择质检员, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择质检员
+    click: {text: "${inspector}", exact: true, last: true}
+
+  - name: 提交分配
+    click: {css: ".package-qc-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待执行}
+
+  - name: 分配后返回列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位（待执行）
+    use_row: {text: "${qc_no}"}
+    as: qc_row_exec
+    wait_visible: true
+
+  - name: 打开执行详情
+    click: {in: qc_row_exec, role: button, name: 详情}
+
+  - name: 切到质检执行页签
+    click: {role: tab, name: 质检执行}
+    wait_visible: {role: button, name: 添加疵品行}
+    timeout: 180000
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+
+  - name: 打开疵品商品行下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择疵品商品行
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 填写疵品数
+    fill: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> td:nth-child(2) input"}
+    value: "1"
+
+  - name: 提交结果
+    click: {role: button, name: 提交结果}
+
+  - name: 确认超过半数提示
+    click: {role: button, name: 确定, last: true}
+    optional: true
+
+  - name: 等待待绑定
+    wait_text: {locator: {css: "body"}, contains: 待绑定}
+
+  - name: 回到列表定位待绑定
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 重新定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row2
+    wait_visible: true
+
+  - name: 打开详情绑定供应商
+    click: {in: qc_row2, role: button, name: 详情}
+
+  - name: 等待绑定按钮
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 180000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 绑定供应商}
+
+  - name: 展开供应商下拉
+    click: {css: "section.standard-modal:visible .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+
+  - name: 回到列表定位待仓储确认
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+    wait_visible: {text: "${qc_no}", exact: true}
+
+  - name: 定位质检单行（仓储确认）
+    use_row: {text: "${qc_no}"}
+    as: qc_row3
+    wait_visible: true
+
+  - name: 打开详情做仓储确认
+    click: {in: qc_row3, role: button, name: 详情}
+
+  - name: 等待仓储确认按钮
+    wait_visible: {role: button, name: 仓储确认}
+    timeout: 180000
+
+  - name: 点仓储确认
+    click: {role: button, name: 仓储确认}
+
+  - name: 确认仓储确认
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 已确认}
+
+  - name: 读取补拣拣货单
+    impl: scripts/package_qc_demo_prep.py:read_repick_picking
+
+  - name: 打开拣货列表（按补拣单号预填）
+    goto: ${BASE_URL}/wms/outboundOps/pickingList?pickingOrderNo=${repick_picking_no}
+    wait_response: /wms/pickList/list
+
+  - name: 定位补拣任务行
+    use_row: {text: "${repick_picking_no}"}
+    as: repick_row
+    wait_visible: true
+
+  - name: 打开行更多
+    click: {in: repick_row, role: button, name: 更多}
+    wait_visible: {text: 分配拣货员}
+
+  - name: 点分配拣货员
+    click: {text: 分配拣货员, exact: true, last: true}
+    wait_visible: {css: ".assign-picker-dialog:visible"}
+
+  - name: 展开拣货人下拉
+    click: {text: 请选择用户（启用状态）, exact: true}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择拣货人
+    click: {text: 程序猿, exact: true, last: true}
+
+  - name: 确定分配
+    click: {css: ".assign-picker-dialog:visible .el-button--primary"}
+    wait_response: {url_contains: /wms/pickList/assignPicker, status: 200}
+
+  - name: 重新定位补拣任务行
+    use_row: {text: "${repick_picking_no}"}
+    as: repick_row2
+    wait_visible: true
+
+  - name: 行内点打印
+    click: {in: repick_row2, role: button, name: 打印, exact: true}
+    wait_response: /wms/pickList/previewQcA4
+    wait_visible: {text: A4预览打印, exact: true}
+
+  - name: 打印并进入下一环节
+    click: {text: 打印并进入下一环节, exact: true}
+    wait_response: {url_contains: /wms/pickList/confirmQcA4, status: 200}
+    wait_hidden: {text: A4预览打印, exact: true}
+
+  - name: 再次定位补拣任务行
+    use_row: {text: "${repick_picking_no}"}
+    as: repick_row3
+    wait_visible: true
+
+  - name: 打开行更多（完成拣货）
+    click: {in: repick_row3, role: button, name: 更多}
+    wait_visible: {text: 完成拣货任务}
+
+  - name: 点完成拣货任务
+    click: {text: 完成拣货任务, exact: true, last: true}
+    wait_visible: {text: 拣货详情, exact: true}
+
+  - name: 确认完成拣货
+    click: {css: ".el-dialog:visible button.el-button--primary"}
+    wait_response: {url_contains: /wms/pickList/completePick}
+    wait_hidden: {text: 拣货详情, exact: true}
+
+  - name: 读取补拣自动建的质检单
+    impl: scripts/package_qc_demo_prep.py:read_repick_qc
+
+  - name: 回到质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_response: /oms/packageQc/list
+
+  - name: 切到待分配页签
+    click: {css: ".delivery-status-tabs .delivery-status-tab:has-text('待分配')"}
+    wait_response: /oms/packageQc/list
+
+  - name: 看到补拣新建的质检单
+    use_row: {text: "${repick_qc_no}"}
+    as: repick_row
+    wait_visible: true

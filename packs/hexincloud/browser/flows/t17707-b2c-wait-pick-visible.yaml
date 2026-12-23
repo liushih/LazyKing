@@ -1,0 +1,25 @@
+version: 1
+flow: t17707-b2c-wait-pick-visible
+description: T-17707 国内仓未发货出库单正常出现在 B2C 待拣货列表
+env: test
+vars:
+  out_no: {required: true, description: 国内仓未发货出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询国内仓出库单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 触发查询
+    press: Enter
+
+  - name: 国内仓出库单正常展示
+    wait_visible: {text: "${out_no}", exact: true}

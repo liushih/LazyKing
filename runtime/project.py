@@ -256,8 +256,6 @@ def _trusted_pack_dir(pack_dir: Path | None, repo_root: Path | None) -> Path | N
     if repo_root is None:
         return pack_dir
     assets_root = config.assets_root()
-    if assets_root is None:
-        return None
     try:
         pack_resolved = pack_dir.resolve()
         assets_resolved = assets_root.resolve()
@@ -294,7 +292,7 @@ def _scan_packs(
     root: Path | None = None,
 ) -> tuple[list[tuple[Path, dict]], list[tuple[Path, ProjectError]]]:
     base = Path(root) if root is not None else config.assets_root()
-    if base is None or not base.is_dir():
+    if not base.is_dir():
         return [], []
     valid: list[tuple[Path, dict]] = []
     invalid: list[tuple[Path, ProjectError]] = []
@@ -351,20 +349,13 @@ def find_pack_by_remote(remote_key: str) -> tuple[Path, dict] | None:
 
 def _assets_for(key: str, repo_root: Path | None) -> tuple[Path, str]:
     assets_root = config.assets_root()
-    if assets_root is not None:
-        candidate = assets_root.joinpath(*key.split("/"))
-        if (candidate / PACK_FILE).is_file():
-            load_pack_manifest(candidate)
-            return candidate, "pack"
-        if repo_root is not None and (repo_root / ".data-tools").is_dir():
-            return repo_root / ".data-tools", "repo"
+    candidate = assets_root.joinpath(*key.split("/"))
+    if (candidate / PACK_FILE).is_file():
+        load_pack_manifest(candidate)
         return candidate, "pack"
-    if repo_root is None:
-        raise ProjectError(
-            "未配置测试资产目录：请先运行 scripts/project.py set-assets-dir <目录>，"
-            "或设置环境变量 DATA_TOOLS_ASSETS_DIR"
-        )
-    return repo_root / ".data-tools", "repo"
+    if repo_root is not None and (repo_root / ".data-tools").is_dir():
+        return repo_root / ".data-tools", "repo"
+    return candidate, "pack"
 
 
 def _build_project(
@@ -387,12 +378,11 @@ def _build_project(
             "请改到独立目录，例如 <仓库>/.data-tools-local"
         )
     assets_root = config.assets_root()
-    if assets_root is not None:
-        root_resolved = assets_root.resolve()
-        if local_home == root_resolved or root_resolved in local_home.parents or local_home in root_resolved.parents:
-            raise ProjectError(
-                "DATA_TOOLS_HOME 不能与测试资产目录 assets_dir 相同或互相包含；请改到独立目录"
-            )
+    root_resolved = assets_root.resolve()
+    if local_home == root_resolved or root_resolved in local_home.parents or local_home in root_resolved.parents:
+        raise ProjectError(
+            "DATA_TOOLS_HOME 不能与测试资产目录 assets_dir 相同或互相包含；请改到独立目录"
+        )
     local = local_home.joinpath("projects", *key.split("/"))
     workspace = local / "workspaces" / _workspace_name(root)
     return Project(

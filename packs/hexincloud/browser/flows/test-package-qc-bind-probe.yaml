@@ -1,0 +1,20 @@
+version: 1
+flow: test-package-qc-bind-probe
+description: test 环境探索：待绑定单打开绑定供应商弹窗并导出结构
+env: test
+vars:
+  qc_id: {default: "915597907728687121", description: 质检单 id}
+  qc_no: {default: QA261201001006, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 60000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 导出绑定弹窗
+    impl: scripts/browser_dump.py:dump

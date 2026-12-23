@@ -1,0 +1,7 @@
+version: 1
+flow: issue-return-finish-mixed
+description: 做完混合质检的库存和分单上架
+env: dev
+steps:
+  - name: 做完混合质检
+    impl: scripts/finish_mixed.py:finish_mixed

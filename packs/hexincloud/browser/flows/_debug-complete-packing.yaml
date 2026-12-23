@@ -1,0 +1,15 @@
+version: 1
+flow: _debug-complete-packing
+description: 调试：对指定加工出库执行一键装箱完成
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 打开加工出库
+    goto: ${BASE_URL}/wms/processingOutbound
+    wait_url: {contains: /wms/processingOutbound}
+    wait_response: /wms/processingOutbound/list
+
+  - name: 一键装箱完成
+    impl: scripts/processing_demo.py:complete_packing
+    timeout: 180000

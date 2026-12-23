@@ -1,0 +1,11 @@
+version: 1
+flow: wms-processing-order-actions
+description: 加工单页长尾动作巡检（打开弹窗后关闭）
+env: dev
+vars:
+  order_no_wait: {required: true, description: 待加工的单号}
+  order_no_done: {required: true, description: 回货完成的单号}
+steps:
+  - name: 巡检加工单动作
+    impl: scripts/processing_demo.py:tour_order_actions
+    timeout: 300000

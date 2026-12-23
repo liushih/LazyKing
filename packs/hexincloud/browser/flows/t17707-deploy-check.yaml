@@ -1,0 +1,51 @@
+version: 1
+flow: t17707-deploy-check
+description: T-17707 部署校验：未发货镜像出库/未上架镜像入库不展示，已发货/已上架仍展示
+env: test
+vars:
+  hidden_out_no: {required: true, description: 未发货的海外仓镜像出库单号}
+  sent_out_no: {required: true, description: 已发货的海外仓镜像出库单号}
+  hidden_in_no: {required: true, description: 未上架的海外仓镜像入库单号}
+  listed_in_no: {required: true, description: 已上架的海外仓镜像入库单号}
+steps:
+  - name: 打开出库单列表
+    goto: ${BASE_URL}/wms/outbound/orderOut
+    wait_url: {contains: /wms/outbound/orderOut}
+
+  - name: 查询未发货镜像出库
+    fill: {placeholder: 请输入出库单号}
+    value: "${hidden_out_no}"
+
+  - name: 未发货镜像出库不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${hidden_out_no}", exact: true}, eq: 0}
+
+  - name: 查询已发货镜像出库
+    fill: {placeholder: 请输入出库单号}
+    value: "${sent_out_no}"
+
+  - name: 已发货镜像出库仍展示
+    press: Enter
+    wait_visible: {text: "${sent_out_no}", exact: true}
+
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 查询未上架镜像入库
+    fill: {placeholder: 请输入入库单号}
+    value: "${hidden_in_no}"
+
+  - name: 未上架镜像入库不展示
+    press: Enter
+    wait_visible: {text: 暂无数据}
+    expect_count: {locator: {text: "${hidden_in_no}", exact: true}, eq: 0}
+
+  - name: 查询已上架镜像入库
+    fill: {placeholder: 请输入入库单号}
+    value: "${listed_in_no}"
+
+  - name: 已上架镜像入库仍展示
+    press: Enter
+    wait_visible: {text: "${listed_in_no}", exact: true}

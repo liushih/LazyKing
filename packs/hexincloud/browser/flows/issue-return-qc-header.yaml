@@ -1,0 +1,13 @@
+version: 1
+flow: issue-return-qc-header
+description: 其他入库质检详情应显示领用退还入库和库内疵品仓
+env: dev
+vars:
+  qc_id: {required: true, description: 质检单主键}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/otherInboundQcDetail?id=${qc_id}&mode=view
+    wait_visible: {text: 质检类型, exact: true}
+
+  - name: 核对质检类型和疵品仓
+    impl: scripts/issue_return_page_check.py:qc_header

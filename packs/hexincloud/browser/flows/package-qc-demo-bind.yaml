@@ -1,0 +1,50 @@
+version: 1
+flow: package-qc-demo-bind
+description: 包裹质检待绑定 → 绑定供应商 → 仓储确认（详情页用 standard-modal）
+env: dev
+vars:
+  qc_no: {required: true, description: 待绑定质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+
+  - name: 等待绑定供应商按钮
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 180000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: "section.standard-modal:visible"}
+    expect_text: {locator: {css: "section.standard-modal:visible"}, contains: 绑定供应商}
+
+  - name: 展开供应商下拉
+    click: {css: "section.standard-modal:visible .el-select >> nth=0"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择供应商
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 确定绑定
+    click: {css: "section.standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+
+  - name: 等待仓储确认按钮
+    wait_visible: {role: button, name: 仓储确认}
+    timeout: 180000
+
+  - name: 点仓储确认
+    click: {role: button, name: 仓储确认}
+
+  - name: 确认仓储确认
+    click: {role: button, name: 确定, last: true}
+    wait_text: {locator: {css: "body"}, contains: 已确认}

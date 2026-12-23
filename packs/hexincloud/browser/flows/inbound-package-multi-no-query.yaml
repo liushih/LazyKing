@@ -1,0 +1,13 @@
+version: 1
+flow: inbound-package-multi-no-query
+description: test 环境复测入库包裹列表单号批量查询：出库单号/调拨需求单号/物流单号的单值、逗号空格换行多值精确匹配、中文逗号拦截与翻页 POST
+env: test
+steps:
+  - name: 打开入库包裹列表
+    goto: ${BASE_URL}/wms/inbound/transferPackageReceive
+    wait_url: {contains: /wms/inbound/transferPackageReceive}
+    wait_response: /wms/transferPackageReceive/list
+    timeout: 60000
+
+  - name: 验证三个单号查询与翻页 POST
+    impl: scripts/inbound_package_batch_no_check.py:verify_all

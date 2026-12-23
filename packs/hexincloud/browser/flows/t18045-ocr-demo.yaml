@@ -1,0 +1,13 @@
+version: 1
+flow: t18045-ocr-demo
+description: T-18045 委外加工对账单维护发票 OCR 自动识别演示
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: 上传真实发票图片，展示 OCR 自动识别结果与明细
+    impl: scripts/t18045_ocr_demo_steps.py:run_ocr_demo

@@ -1,0 +1,11 @@
+version: 1
+flow: t18091-processing-sku-no-sku
+description: T-18091 明细缺 SKU 时提示无法批量打印且不弹窗
+env: test
+vars:
+  out_no_1: {required: true, description: 含缺 SKU 明细的加工出库单号}
+  expected_msg: {default: "明细缺少 SKU", description: 期望提示包含的文案}
+steps:
+  - name: 缺 SKU 明细拦截
+    impl: scripts/t18091_sku_print.py:check_no_detail
+    timeout: 120000

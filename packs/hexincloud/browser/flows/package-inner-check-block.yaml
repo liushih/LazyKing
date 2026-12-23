@@ -1,0 +1,24 @@
+version: 1
+flow: package-inner-check-block
+description: 包裹转仓库内完工不足时，分拣大屏按包裹核单被拒绝
+env: dev
+vars:
+  package_no: {required: true, description: 包裹单号}
+steps:
+  - name: 打开分拣大屏
+    goto: ${BASE_URL}/ops/checkTaskScreen
+    wait_url: {contains: /ops/checkTaskScreen}
+    wait_visible: {role: button, name: 按包裹}
+
+  - name: 切到按包裹
+    click: {role: button, name: 按包裹}
+    wait_visible: {css: "#cts-scan-input"}
+
+  - name: 输入包裹号
+    fill: {css: "#cts-scan-input"}
+    value: ${package_no}
+
+  - name: 确认扫描并看到完工不足
+    click: {role: button, name: 确认扫描}
+    allow_api_error: true
+    wait_text: {locator: {css: ".result-banner"}, contains: 出库单关联的加工计划完成数不足}

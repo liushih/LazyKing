@@ -1,0 +1,38 @@
+version: 1
+flow: defect-confirm-after-qc
+description: 加工后质检疵品进出确认：仓储点确定，验证质检单转业务确认、加工计划转待业务确认
+env: dev
+vars:
+  confirm_no: {required: true, description: 疵品进出确认单号}
+steps:
+  - name: 打开疵品进出确认
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_url: {contains: /wms/inbound/defectInOutConfirm}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 定位确认单行
+    use_row: {text: "${confirm_no}"}
+    as: confirm_row
+    wait_visible: true
+
+  - name: 点击确认
+    click: {in: confirm_row, testid: defect-in-out-confirm-btn}
+    wait_visible: {testid: defect-in-out-confirm-dialog}
+
+  - name: 提交确认
+    click: {testid: defect-in-out-confirm-submit}
+    wait_response: {url_contains: /wms/defectInOutConfirm/, status: 200}
+
+  - name: 回到列表
+    goto: ${BASE_URL}/wms/inbound/defectInOutConfirm
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 切到全部页签
+    click: {css: "button.delivery-status-tab:has-text('全部')"}
+    wait_response: /wms/defectInOutConfirm/list
+
+  - name: 断言已执行
+    use_row: {text: "${confirm_no}"}
+    as: confirm_row_after
+    wait_visible: {text: 已执行, exact: false}
+    timeout: 60000

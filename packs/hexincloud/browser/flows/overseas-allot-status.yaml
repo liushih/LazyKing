@@ -1,0 +1,12 @@
+version: 1
+flow: overseas-allot-status
+description: 查看海外仓出库计划状态
+env: test
+vars:
+  out_no: {required: true, description: 出库计划单号}
+steps:
+  - name: 打开配货出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y48
+    wait_visible: {text: 配货出库}
+  - name: 查询状态
+    impl: scripts/overseas_steps.py:report_allot_status

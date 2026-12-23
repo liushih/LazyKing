@@ -1,0 +1,33 @@
+version: 1
+flow: wms-processing-plan-create
+description: 页面新建加工计划（委外、需前后检）→ 提交 → 审核，输出 plan_id/plan_no
+env: dev
+vars:
+  sku: {default: MT200277-BE1s-XL/XXL, description: 加工 SKU}
+  qty: {default: 3, description: 计划数量}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 点击新建
+    click: {role: button, name: 新建, exact: true}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 30000
+
+  - name: 填表并提交
+    impl: scripts/processing_demo.py:create_plan
+    timeout: 180000
+
+  - name: 审核计划
+    impl: scripts/processing_demo.py:approve_plan
+    timeout: 90000
+
+  - name: 定位计划行
+    use_row: {text: "${plan_no}"}
+    as: plan_row
+    wait_visible: true
+
+  - name: 状态为待转仓
+    expect_text: {locator: {in: plan_row, text: 待转仓}, contains: 待转仓}

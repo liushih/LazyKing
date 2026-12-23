@@ -1,0 +1,46 @@
+version: 1
+flow: t17707-b2d-bind-overseas-guard
+description: T-17707 B2D 绑定和派发：按筛选绑定命中海外单被拦截
+env: test
+vars:
+  out_no: {default: HD261202000008, description: 临时可见的海外仓 B2D 待拣货单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 展开查询条件
+    click: {role: button, name: 展开, exact: true}
+    optional: true
+
+  - name: 查询海外待拣货单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${out_no}"
+
+  - name: 海外待拣货单展示
+    press: Enter
+    wait_visible: {text: "${out_no}", exact: true}
+
+  - name: 未勾选点绑定拣货员
+    click: {role: button, name: 绑定拣货员, exact: true}
+
+  - name: 确认按当前筛选绑定
+    click: {role: button, name: 确定, last: true}
+
+  - name: 绑定拣货人弹窗展示
+    wait_visible: {css: ".el-dialog:has-text('绑定拣货人')"}
+
+  - name: 打开拣货人下拉
+    click: {css: ".el-dialog:has-text('绑定拣货人') .el-select__wrapper"}
+
+  - name: 选择拣货人
+    click: {css: ".el-select-dropdown__item:visible"}
+
+  - name: 提交绑定被海外仓拦截
+    click: {css: ".el-dialog:has-text('绑定拣货人') button.el-button--primary"}
+    allow_api_error: true
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}
+
+  - name: 关闭绑定拣货人弹窗
+    click: {css: ".el-dialog:has-text('绑定拣货人') .el-dialog__headerbtn"}

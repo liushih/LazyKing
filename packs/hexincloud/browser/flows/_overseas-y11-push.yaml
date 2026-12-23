@@ -1,0 +1,37 @@
+version: 1
+flow: _overseas-y11-push
+description: 海外仓 B2C 出库未拣货页执行推送
+env: test
+vars:
+  pkg_no: {required: true, description: 包裹号}
+steps:
+  - name: 打开 B2C 出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y11
+    wait_visible: {text: B2C出库}
+
+  - name: 切换未拣货页签
+    click: {role: tab, name: 未拣货, exact: true}
+    wait_visible: {role: textbox, name: 包裹编号, exact: true}
+
+  - name: 输入包裹编号
+    fill: {role: textbox, name: 包裹编号, exact: true}
+    value: "${pkg_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+    wait_visible: {text: "${pkg_no}", exact: true}
+
+  - name: 勾选包裹
+    check: {css: 'input[aria-label="${pkg_no}"]'}
+
+  - name: 点击推送
+    click: {role: button, name: 推送, exact: true}
+
+  - name: 按拣货人推送
+    click: {role: menuitem, name: 按拣货人推送, exact: true}
+
+  - name: 不加急
+    click: {role: menuitem, name: 不加急, exact: true}
+
+  - name: 查看结果
+    impl: scripts/overseas_steps.py:dump_action_result

@@ -1,0 +1,25 @@
+version: 1
+flow: test-package-qc-step4-bind
+description: test 环境：待绑定单在详情绑定供应商，进入待仓储确认并生成疵品进出确认
+env: test
+vars:
+  qc_id: {default: "915597907728687121", description: 质检单 id}
+  qc_no: {default: QA261201001006, description: 质检单号}
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {role: button, name: 绑定供应商}
+    timeout: 60000
+
+  - name: 打开绑定供应商弹窗
+    click: {role: button, name: 绑定供应商}
+    wait_visible: {css: ".standard-modal:visible"}
+    timeout: 60000
+
+  - name: 弹窗列出待绑定清单
+    expect_text: {locator: {css: ".standard-modal:visible"}, contains: 待绑定清单}
+
+  - name: 确定绑定
+    click: {css: ".standard-modal:visible .standard-modal-footer .query-btn-primary"}
+    wait_text: {locator: {css: "body"}, contains: 待仓储确认}
+    timeout: 60000

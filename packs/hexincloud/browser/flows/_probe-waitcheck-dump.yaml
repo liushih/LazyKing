@@ -1,0 +1,8 @@
+version: 1
+flow: _probe-waitcheck-dump
+description: 核单装箱页签 API 返回与页面行
+env: dev
+steps:
+  - name: dump
+    impl: scripts/qc_qa2_probe.py:waitcheck_dump
+    timeout: 180000

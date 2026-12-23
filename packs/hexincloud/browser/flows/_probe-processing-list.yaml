@@ -1,0 +1,16 @@
+version: 1
+flow: _probe-processing-list
+description: 探测加工单列表行文本
+env: dev
+steps:
+  - name: 打开加工单列表
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 等待列表
+    wait_visible: {css: "table tbody tr:has-text('JGN202612041002')"}
+    timeout: 120000
+
+  - name: 打印行文本
+    impl: scripts/qc_qa2_probe.py:dump

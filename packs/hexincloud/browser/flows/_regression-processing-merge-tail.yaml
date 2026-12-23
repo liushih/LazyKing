@@ -1,0 +1,24 @@
+version: 1
+flow: _regression-processing-merge-tail
+description: 回归收尾（数据已合并）：校验合并行 → 上传附件 → 转已发货
+env: dev
+vars:
+  out_no_a: {required: true}
+  out_no_b: {required: true}
+steps:
+  - name: 打开出库页以便进入仓储菜单
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_hidden: {css: ".loading-mask"}
+
+  - name: 进入提货单管理
+    impl: scripts/processing_delivery_merge.py:open_delivery_page
+
+  - name: 校验合并后只剩一张提货单
+    impl: scripts/processing_delivery_merge.py:verify_merged_row
+
+  - name: 上传提货单附件
+    impl: scripts/processing_delivery_merge.py:upload_attachment
+
+  - name: 转已发货
+    impl: scripts/processing_delivery_merge.py:row_ship

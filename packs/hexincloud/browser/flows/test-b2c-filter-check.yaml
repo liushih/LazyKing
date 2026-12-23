@@ -1,0 +1,35 @@
+version: 1
+flow: test-b2c-filter-check
+description: test 环境：用列表可见的出库单号查询，验证过滤是否命中
+env: test
+vars:
+  out_no: {default: WOS26113001163, description: 列表上可见的出库单号}
+steps:
+  - name: 打开 B2C 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2c
+    wait_url: {contains: /wms/outbound/outboundB2c}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到待核单页签
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('待核单')"}
+    wait_response: {url_contains: outboundStatus=WAIT_CHECK}
+    timeout: 60000
+
+  - name: 展开高级筛选
+    click: {role: button, name: 展开, exact: true}
+    timeout: 60000
+
+  - name: 按出库单号查询
+    fill: {css: "[data-query-field-key=outboundOrderNo] textarea"}
+    value: "${out_no}"
+
+  - name: 点击查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: {url_contains: outboundOrderNo=}
+    timeout: 60000
+
+  - name: 查询后至少有一行
+    expect_count: {locator: {css: "table tbody tr"}, min: 1}
+
+  - name: 行内含目标单号
+    expect_visible: {text: "${out_no}"}

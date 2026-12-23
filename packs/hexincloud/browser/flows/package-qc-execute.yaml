@@ -1,0 +1,46 @@
+version: 1
+flow: package-qc-execute
+description: T-16603 包裹质检执行与提交（含 1 件疵品，提交后进入待绑定）
+env: dev
+vars:
+  qc_no: {default: QA261112001015, description: 本轮测试质检单号}
+steps:
+  - name: 打开包裹质检列表
+    goto: ${BASE_URL}/purchase/qc/packageQc
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_response: /oms/packageQc/list
+
+  - name: 定位质检单行
+    use_row: {text: "${qc_no}"}
+    as: qc_row
+    wait_visible: true
+
+  - name: 打开质检详情
+    click: {in: qc_row, role: button, name: 详情}
+    wait_visible: {text: 质检部备注, exact: true}
+
+  - name: 添加疵品行
+    click: {role: button, name: 添加疵品行}
+    expect_count: {locator: {css: "table.detail-table >> nth=1 >> tbody tr"}, min: 1}
+
+  - name: 打开疵品商品行下拉
+    click: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> .el-select"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择疵品商品行
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 填写疵品数
+    fill: {css: "table.detail-table >> nth=1 >> tbody tr >> nth=0 >> td:nth-child(2) input"}
+    value: "1"
+
+  - name: 提交结果
+    click: {css: ".package-qc-footer .query-btn-primary"}
+
+  - name: 确认超过半数提示
+    click: {role: button, name: 确定, last: true}
+    optional: true
+
+  - name: 回到列表并进入待绑定
+    wait_url: {contains: /purchase/qc/packageQc}
+    wait_text: {locator: {css: "body"}, contains: 待绑定}

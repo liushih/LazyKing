@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from runtime import config
-from runtime.pack import PackError, import_pack, pack_assets
+from runtime.pack import PackError, import_pack, pack_all, pack_assets
 from runtime.project import (
     ProjectError,
     list_packs,
@@ -175,10 +175,15 @@ def test_pack_assets_excludes_personal_and_runtime_files(tmp_path):
     assert result["skipped"] >= 1
     with zipfile.ZipFile(output) as zf:
         names = set(zf.namelist())
-    assert {"demo/pack.yaml", "demo/adapter.yaml", "demo/.env.example"} <= names
+    assert {"packs/demo/pack.yaml", "packs/demo/adapter.yaml", "packs/demo/.env.example"} <= names
     for name in names:
-        assert name.startswith("demo/")
-        assert name not in {"demo/personal.yaml", "demo/.env", "demo/.token.json", "demo/scripts/state.json"}
+        assert name.startswith("packs/demo/")
+        assert name not in {
+            "packs/demo/personal.yaml",
+            "packs/demo/.env",
+            "packs/demo/.token.json",
+            "packs/demo/scripts/state.json",
+        }
         assert not name.endswith(".pyc")
         assert "/reports/" not in f"/{name}"
         assert "/profiles/" not in f"/{name}"
@@ -581,6 +586,114 @@ def test_import_pack_replace_restores_existing_pack_when_move_fails(tmp_path, mo
         import_pack(archive, target, replace=True)
     assert (existing / "marker.txt").read_text(encoding="utf-8") == "old"
     assert not list(target.glob(".pack-backup-*"))
+
+
+def test_pack_all_bundles_every_pack_under_tool_packs_layout(tmp_path):
+    assets_root = tmp_path / "packs"
+    one = _write_pack(assets_root, "one", ["https://host/one.git"])
+    two = _write_pack(assets_root, "two", ["https://host/two.git"])
+    (one / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    (two / "browser" / "flows" / "smoke.yaml").write_text("version: 1\nflow: smoke\n", encoding="utf-8")
+    (two / ".env").write_text("PASS=secret\n", encoding="utf-8")
+
+    output = tmp_path / "all.zip"
+    result = pack_all(assets_root, output)
+
+    assert result["keys"] == ["one", "two"]
+    assert result["skipped"] >= 1
+    with zipfile.ZipFile(output) as zf:
+        names = set(zf.namelist())
+    assert "packs/one/pack.yaml" in names
+    assert "packs/one/adapter.yaml" in names
+    assert "packs/two/pack.yaml" in names
+    assert "packs/two/browser/flows/smoke.yaml" in names
+    assert not any(name.endswith("/.env") for name in names)
+
+    extracted = tmp_path / "extracted"
+    with zipfile.ZipFile(output) as zf:
+        zf.extractall(extracted)
+    assert (extracted / "packs" / "one" / "pack.yaml").is_file()
+    assert (extracted / "packs" / "two" / "pack.yaml").is_file()
+
+
+def test_pack_all_reports_invalid_or_empty_root(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(PackError, match="没有可打包"):
+        pack_all(empty, tmp_path / "a.zip")
+
+    broken_root = tmp_path / "broken"
+    bad = broken_root / "bad"
+    bad.mkdir(parents=True)
+    (bad / "pack.yaml").write_text("version: 99\nkey: bad\n", encoding="utf-8")
+    with pytest.raises(PackError, match="清单无效"):
+        pack_all(broken_root, tmp_path / "b.zip")
+
+
+def test_pack_rejects_local_absolute_paths(tmp_path):
+    pack = _write_pack(tmp_path / "assets", "demo", ["https://host/demo.git"])
+    (pack / "scripts" / "run.py").write_text(
+        "OUT = r'D:\\project\\demo\\out'\n", encoding="utf-8"
+    )
+    with pytest.raises(PackError, match="绝对路径"):
+        pack_assets(pack, tmp_path / "share.zip")
+
+    (pack / "scripts" / "run.py").write_text(
+        "OUT = r'D:\\project\\demo\\out'  # noqa: abs-path\n", encoding="utf-8"
+    )
+    assert pack_assets(pack, tmp_path / "share.zip")["files"] >= 2
+
+
+def test_pack_allows_system_font_paths_and_placeholders(tmp_path):
+    pack = _write_pack(tmp_path / "assets", "demo", ["https://host/demo.git"])
+    (pack / "scripts" / "font.py").write_text(
+        'FONT = "C:/Windows/Fonts/msyh.ttc"\n', encoding="utf-8"
+    )
+    (pack / "pitfalls.md").write_text(
+        "- 现象：报错 at d:/.../wms/returns/returnList\n", encoding="utf-8"
+    )
+    assert pack_assets(pack, tmp_path / "share.zip")["files"] >= 2
+
+
+def test_import_pack_rejects_local_absolute_paths(tmp_path):
+    archive = tmp_path / "abs.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("pack.yaml", "version: 1\nkey: demo\n")
+        zf.writestr("scripts/run.py", "PATH = '/Users/alice/config/.env'\n")
+    with pytest.raises(PackError, match="绝对路径"):
+        import_pack(archive, tmp_path / "target")
+    assert not (tmp_path / "target" / "demo").exists()
+
+
+def test_import_pack_accepts_tool_packs_prefix_archive(tmp_path):
+    source = _write_pack(tmp_path / "source", "demo", ["https://host/demo.git"])
+    (source / "adapter.yaml").write_text("version: 1\n", encoding="utf-8")
+    archive = tmp_path / "demo.zip"
+    pack_assets(source, archive)
+
+    dest = import_pack(archive, tmp_path / "target")
+    assert dest == (tmp_path / "target" / "demo").resolve()
+    assert (dest / "pack.yaml").is_file()
+    assert (dest / "adapter.yaml").is_file()
+
+
+def test_cli_pack_all(tmp_path, monkeypatch, capsys):
+    from scripts import project as project_cli
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    assets_root = tmp_path / "packs"
+    _write_pack(assets_root, "demo", ["https://host/demo.git"])
+    monkeypatch.setenv("DATA_TOOLS_ASSETS_DIR", str(assets_root))
+    output = tmp_path / "share.zip"
+    assert project_cli.main(["pack", "--all", "--output", str(output)]) == 0
+    out = capsys.readouterr().out
+    assert "demo" in out and output.name in out
+    with zipfile.ZipFile(output) as zf:
+        assert "packs/demo/pack.yaml" in zf.namelist()
+
+    assert project_cli.main(["pack", "--all", "--project", "demo"]) == 2
+    assert "--all" in capsys.readouterr().out
 
 
 def test_nested_pack_yaml_inside_valid_pack_is_ignored(make_repo, tmp_path, monkeypatch):

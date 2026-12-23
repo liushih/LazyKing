@@ -1,0 +1,55 @@
+version: 1
+flow: t17707-inventory-count-create-guard
+description: T-17707 海外仓新增盘点任务被拦截
+env: test
+vars:
+  warehouse_label: {required: true, description: 海外仓库名称}
+  sku: {required: true, description: 海外仓有库存的 SKU}
+  counter_name: {default: 程序猿, description: 盘点人}
+steps:
+  - name: 打开盘点列表
+    goto: ${BASE_URL}/wms/inventoryCount/dailyCount
+    wait_url: {contains: /wms/inventoryCount/dailyCount}
+
+  - name: 切到待开始盘点
+    click: {css: ".inventory-count-status-tab:has-text('待开始盘点')"}
+
+  - name: 新增盘点任务
+    click: {css: ".toolbar-action-btn:has-text('新增盘点任务')"}
+    wait_visible: {css: ".create-count-modal"}
+
+  - name: 打开仓库下拉
+    click: {text: 请选择仓库, exact: true}
+
+  - name: 搜索海外仓库
+    fill: {css: ".el-select-dropdown:visible input"}
+    value: "${warehouse_label}"
+
+  - name: 选择海外仓库项
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 打开盘点类型下拉
+    click: {text: 请选择盘点类型, exact: true}
+
+  - name: 选择盘点类型项
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 填写盘点 SKU
+    fill: {placeholder: 逗号分隔，如 SKU-A001,SKU-P001}
+    value: "${sku}"
+
+  - name: 打开盘点人选择
+    click: {text: 搜索并选择盘点人（最多勾选20人）, exact: true}
+
+  - name: 搜索盘点人
+    fill: {css: ".el-select-dropdown:visible input"}
+    value: "${counter_name}"
+
+  - name: 选择盘点人项
+    click: {css: ".el-select-dropdown__item:visible", last: true}
+
+  - name: 提交盘点任务
+    click: {css: ".create-count-modal .query-btn-primary"}
+
+  - name: 结果提示海外仓拦截
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

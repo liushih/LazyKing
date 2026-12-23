@@ -1,0 +1,18 @@
+version: 1
+flow: t18162-outbound-status
+description: T-18162 出库单查询页面状态留证（按预期状态断言并截图）
+env: test
+vars:
+  sale_out_no: {required: true, description: B2D 销售出库单号}
+  expect_status: {required: true, description: 期望的出库状态文案}
+  shot_tag: {required: true, description: 截图标识}
+steps:
+  - name: 打开出库单查询
+    goto: ${BASE_URL}/wms/outbound/orderOut
+    wait_url: {contains: /wms/outbound/orderOut}
+    wait_response: /wms/orderOut/list
+    timeout: 60000
+
+  - name: 校验出库状态并截图
+    impl: scripts/t18162_steps.py:verify_outbound_status_ui
+    timeout: 90000

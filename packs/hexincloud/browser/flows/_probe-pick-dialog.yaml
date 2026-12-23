@@ -1,0 +1,14 @@
+version: 1
+flow: _probe-pick-dialog
+description: 探测补拣拣货两个弹窗的操作字段
+env: dev
+vars:
+  pick_no: {required: true, description: 补拣拣货单号}
+steps:
+  - name: 完成拣货任务弹窗
+    impl: scripts/pick_probe.py:dump_complete
+    timeout: 180000
+
+  - name: 拣货弹窗
+    impl: scripts/pick_probe.py:dump_pick
+    timeout: 180000

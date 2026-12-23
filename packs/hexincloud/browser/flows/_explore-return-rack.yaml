@@ -1,0 +1,13 @@
+version: 1
+flow: _explore-return-rack
+description: 探索：返架中心列表结构（正确路由 outboundOps）
+env: dev
+steps:
+  - name: 打开返架中心
+    goto: ${BASE_URL}/wms/outboundOps/returnRack
+    wait_url: {contains: /wms/outboundOps/returnRack}
+    wait_response: /wms/returnRack/list
+    timeout: 60000
+
+  - name: 落盘
+    impl: scripts/ui_probe.py:dump_named

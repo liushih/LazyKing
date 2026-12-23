@@ -1,0 +1,16 @@
+version: 1
+flow: _explore-order-action
+description: 探索：加工单行操作弹窗
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  action: {default: 提交加工, description: 行操作}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 打开行操作
+    impl: scripts/ui_probe.py:probe_order_action
+    timeout: 120000

@@ -1,0 +1,37 @@
+version: 1
+flow: _overseas-y48-bind-inspect
+description: 探索海外仓配货出库绑定拣货人弹窗
+env: test
+vars:
+  out_no: {default: HD261210000010, description: 未拣货状态的出库计划单号}
+steps:
+  - name: 打开配货出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y48
+    wait_visible: {text: 配货出库}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出出库计划
+    wait_visible: {text: "${out_no}", exact: true}
+
+  - name: 勾选出库计划
+    check: {css: 'input[aria-label="${out_no}"]'}
+
+  - name: 打开绑定拣货人
+    click: {role: button, name: 绑定拣货人, exact: true}
+    wait_visible: {css: '[role="dialog"]:visible'}
+
+  - name: 等待拣货人加载
+    wait_hidden: {text: 正在加载…}
+
+  - name: 输出弹窗结构
+    impl: scripts/overseas_steps.py:dump_dialog
+
+  - name: 取消绑定
+    click: {role: button, name: 取消, exact: true}
+    wait_hidden: {css: '[role="dialog"]:visible'}

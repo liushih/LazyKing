@@ -1,0 +1,16 @@
+version: 1
+flow: _probe-qc-detail
+description: 探测补拣重检质检单详情页文本
+env: dev
+steps:
+  - name: 打开质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=916617718537572372&qcOrderNo=QA261204001003
+    wait_visible: {css: "body:has-text('质检部备注')"}
+
+  - name: 等待详情数据加载
+    wait_text: {locator: {css: "body"}, contains: QA261204001003}
+    timeout: 120000
+    timeout: 120000
+
+  - name: 打印详情文本
+    impl: scripts/qc_qa2_probe.py:dump_detail

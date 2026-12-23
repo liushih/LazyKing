@@ -1,0 +1,13 @@
+version: 1
+flow: t18045-processing-statement-gap-popper
+description: T-18045 发票编辑弹窗日期选择器层级检查
+env: test
+steps:
+  - name: 打开委外加工对账单列表
+    goto: ${BASE_URL}/finance/billManagement/processingStatement
+    wait_url: {contains: /finance/billManagement/processingStatement}
+    wait_response: {url_contains: /oms/processingStatement/list, status: 200}
+    wait_visible: {css: "#processing-statement-table"}
+
+  - name: 发票编辑日期选择器层级检查
+    impl: scripts/t18045_gap_ui_steps.py:run_invoice_date_popper_check

@@ -1,0 +1,10 @@
+version: 1
+flow: issue-return-void-one
+description: 作废指定待审核领用退还入库
+env: dev
+vars:
+  in_id: {required: true}
+  in_no: {required: true}
+steps:
+  - name: 作废
+    impl: scripts/void_one.py:void_one

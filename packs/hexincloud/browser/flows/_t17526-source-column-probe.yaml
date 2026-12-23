@@ -1,0 +1,13 @@
+version: 1
+flow: _t17526-source-column-probe
+description: 探针：检查提货单列表「来源」列首屏展示与接口 sourceType 分布
+env: dev
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 读取来源列
+    impl: scripts/t17526_source_column.py:dump_source_column

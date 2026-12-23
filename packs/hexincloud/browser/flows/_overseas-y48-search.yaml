@@ -1,0 +1,23 @@
+version: 1
+flow: _overseas-y48-search
+description: 海外仓配货出库按出库计划查询
+env: test
+vars:
+  out_no: {required: true, description: 海外仓出库计划单号}
+steps:
+  - name: 打开配货出库
+    goto: ${OVERSEAS_WMS_BASE_URL}/app/Y48
+    wait_visible: {text: 配货出库}
+
+  - name: 输入出库计划
+    fill: {role: textbox, name: 出库计划, exact: true}
+    value: "${out_no}"
+
+  - name: 查询
+    click: {role: button, name: 查询, exact: true}
+
+  - name: 查出出库计划
+    wait_visible: {text: "${out_no}", exact: true}
+
+  - name: 输出页面结构
+    impl: scripts/overseas_steps.py:dump_page

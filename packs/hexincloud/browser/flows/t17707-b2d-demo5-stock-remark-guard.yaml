@@ -1,0 +1,41 @@
+version: 1
+flow: t17707-b2d-demo5-stock-remark-guard
+description: T-17707 B2D 出库演示 5：待发货海外仓单提交备注被拦截
+env: test
+vars:
+  wait_send_no: {default: WOS26090401106, description: 临时可见的海外仓 B2D 待发货单号}
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: {url_contains: /wms/pickingPlan/list}
+
+  - name: 切到待发货页签
+    click: {css: "button.erp-view-tabs__item[data-tab-key='WAIT_SEND']"}
+    wait_response: {url_contains: planTab=WAIT_SEND_DIRECT}
+
+  - name: 清空默认转仓时间
+    impl: scripts/t17707_steps.py:prepare_transfer_filter
+
+  - name: 查询海外待发货单
+    fill: {css: "label[data-query-field-key='outboundOrderNo'] textarea:visible"}
+    value: "${wait_send_no}"
+
+  - name: 待发货单展示
+    press: Enter
+    wait_visible: {text: "${wait_send_no}", exact: true}
+
+  - name: 打开行更多菜单
+    click: {css: "table.picking-plan-table tbody tr:has-text('${wait_send_no}') button.row-action-more"}
+
+  - name: 点备注
+    click: {css: "[data-testid='b2d-row-stock-remark-btn']"}
+
+  - name: 填写备注内容
+    fill: {css: "[data-testid='b2d-stock-remark-content']"}
+    value: "T17707海外仓测试备注"
+
+  - name: 提交备注被海外仓拦截
+    click: {css: "[data-testid='b2d-stock-remark-submit']"}
+    allow_api_error: true
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

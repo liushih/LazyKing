@@ -1,0 +1,10 @@
+version: 1
+flow: _prepare-wait-send
+description: 准备演示数据：把已装箱的加工出库转至待出库
+env: dev
+vars:
+  out_no: {required: true, description: 加工出库单号}
+steps:
+  - name: 转至待出库
+    impl: scripts/processing_demo.py:outbound_to_wait_send
+    timeout: 180000

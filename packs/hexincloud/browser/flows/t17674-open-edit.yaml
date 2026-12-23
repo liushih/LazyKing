@@ -1,0 +1,35 @@
+version: 1
+flow: t17674-open-edit
+description: 打开 test 环境物流方式编辑页，查看 T-17674 补数后的物流方式归属/第三方快递账号
+env: test
+vars:
+  record_name: {default: "原飞航-香港快递", description: 要打开编辑页的物流方式名称}
+steps:
+  - name: 打开物流方式列表
+    goto: ${BASE_URL}/logistics/logisticsMode/type
+    wait_url: {contains: /logisticsMode/type}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    wait_visible: {role: button, name: 搜索, exact: true, last: true}
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true, last: true}
+    wait_visible: {css: ".filter-field[data-query-field-key=\"typeAffiliation\"] input"}
+
+  - name: 填写物流方式名称
+    fill: {placeholder: 请输入物流方式名称}
+    value: ${record_name}
+
+  - name: 查询目标物流方式
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /masterdata/logisticsType/list, status: 200}
+    expect_count: {locator: {css: ".logistics-type-table tbody tr"}, min: 1}
+
+  - name: 定位目标行
+    use_row: {text: "${record_name}", row_css: ".logistics-type-table tbody tr"}
+    as: row
+    wait_visible: true
+
+  - name: 打开编辑页
+    click: {in: row, css: "button.table-link"}
+    wait_visible: {testid: logistics-type-edit-page}
+    wait_visible: {css: ".lm-form-row--remark"}

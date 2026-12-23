@@ -1,0 +1,16 @@
+version: 1
+flow: _explore-order-visible
+description: 探索：test 环境订单列表页 admin 是否能看到订单行
+env: test
+steps:
+  - name: 打开订单列表
+    goto: ${BASE_URL}/oms/orderFulfillment/order
+    wait_url: {contains: /oms/orderFulfillment/order}
+    timeout: 60000
+
+  - name: 等表格首行
+    wait_visible: {css: ".el-table__body-wrapper tbody tr"}
+    timeout: 45000
+
+  - name: 落盘行文本
+    impl: scripts/_explore_order_rows.py:dump_rows

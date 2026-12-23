@@ -1,0 +1,13 @@
+version: 1
+flow: t17707-indep
+description: T-17707 独立测试执行入口（按 phase 选择测试阶段，只读）
+env: test
+vars:
+  phase: {default: probe}
+steps:
+  - name: 打开日常盘点
+    goto: ${BASE_URL}/wms/inventoryCount/dailyCount
+    wait_url: {path: /wms/inventoryCount/dailyCount}
+    wait_visible: {css: "#inventoryCountTablePanel"}
+  - name: 执行独立测试阶段
+    impl: scripts/t17707_indep_runner.py:run

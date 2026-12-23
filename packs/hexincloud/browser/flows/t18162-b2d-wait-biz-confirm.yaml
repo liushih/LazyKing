@@ -1,0 +1,24 @@
+version: 1
+flow: t18162-b2d-wait-biz-confirm
+description: T-18162 B2D 包裹待业务确认：补货处理确认（继续发货/作废）并校验补拣生成
+env: test
+vars:
+  package_no: {required: true, description: 包裹号}
+  sale_out_no: {required: true, description: B2D 销售出库单号}
+  qty: {required: true, description: 应发数}
+  pick_qty: {required: true, description: 原实拣数}
+  action_text: {default: 继续发货, description: 处理方式文案}
+steps:
+  - name: 打开包裹管理
+    goto: ${BASE_URL}/oms/orderFulfillment/package
+    wait_url: {contains: /oms/orderFulfillment/package}
+    wait_response: /oms/package/list
+    timeout: 60000
+
+  - name: 补货处理确认并截图
+    impl: scripts/t18162_steps.py:confirm_b2d_wait_biz
+    timeout: 120000
+
+  - name: 确认后落库校验
+    impl: scripts/t18162_steps.py:db_after_continue
+    timeout: 60000

@@ -1,0 +1,27 @@
+version: 1
+flow: _probe-gate
+description: 探测核单/提交加工被质检拦截的界面提示
+env: dev
+steps:
+  - name: 打开 B2D 出库列表
+    goto: ${BASE_URL}/wms/outbound/outboundB2d
+    wait_url: {contains: /wms/outbound/outboundB2d}
+    wait_response: /wms/pickingPlan/list
+
+  - name: 切到核单装箱
+    click: {css: ".picking-plan-status-tabs .delivery-status-tab:has-text('核单装箱')"}
+    wait_response: /wms/pickingPlan/list
+    timeout: 120000
+
+  - name: 等待目标行
+    wait_visible: {css: "table tbody tr:has-text('WOS26120401005')"}
+    timeout: 120000
+
+  - name: 尝试核单
+    impl: scripts/qc_qa2_probe.py:try_check_deep
+
+  - name: 加工单行与工具栏
+    impl: scripts/qc_qa2_probe.py:proc_probe
+
+  - name: 尝试提交加工
+    impl: scripts/qc_qa2_probe.py:try_submit_confirm

@@ -1,0 +1,24 @@
+version: 1
+flow: t18162-b2d-outsource-shortage
+description: T-18162 B2D 纯委外拣货缺货：UI 少拣完成并校验出库缺货异常、计划回加工中并记原料缺货
+env: test
+vars:
+  out_no: {required: true, description: B2D 销售出库单号}
+  sale_out_no: {required: true, description: B2D 销售出库单号（落库校验）}
+  plan_id: {required: true, description: 加工计划主键}
+  qty: {required: true, description: 计划数}
+  pick_qty: {required: true, description: 本次实拣数}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 拣货并少拣完成
+    impl: scripts/t18162_steps.py:pick_shortage
+    timeout: 120000
+
+  - name: 缺货后落库校验
+    impl: scripts/t18162_steps.py:db_after_shortage
+    timeout: 60000

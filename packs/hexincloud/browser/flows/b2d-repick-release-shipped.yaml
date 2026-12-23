@@ -1,0 +1,12 @@
+version: 1
+flow: b2d-repick-release-shipped
+description: 质检放行结果演示：加工单加工完成 + 出库单进入待发货（观看模式高亮）
+env: dev
+steps:
+  - name: 加工单加工完成
+    impl: scripts/b2d_key_demo.py:processing_row
+    timeout: 180000
+
+  - name: 出库单进入待发货
+    impl: scripts/b2d_key_demo.py:shipped_row
+    timeout: 180000

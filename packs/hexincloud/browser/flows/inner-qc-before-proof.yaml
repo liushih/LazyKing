@@ -1,0 +1,19 @@
+version: 1
+flow: inner-qc-before-proof
+description: 库内加工前质检修复证据：质检单检验类型为加工前、来源订单、关联单号是包裹号
+env: test
+vars:
+  qc_id: {required: true, description: 质检单 id}
+  qc_no: {required: true, description: 质检单号}
+  package_no: {required: true, description: 关联包裹号}
+steps:
+  - name: 打开包裹质检详情
+    goto: ${BASE_URL}/purchase/packageQcChild/detail?id=${qc_id}&qcOrderNo=${qc_no}
+    wait_visible: {text: "检验类型", exact: false}
+    timeout: 60000
+
+  - name: 核对检验类型是加工前
+    wait_text: {locator: {css: "body"}, contains: "加工前", exact: false}
+
+  - name: 核对关联单号是包裹号
+    wait_text: {locator: {css: "body"}, contains: "${package_no}"}

@@ -1,0 +1,21 @@
+version: 1
+flow: t17707-return-rack-guard
+description: T-17707 海外仓返架任务在返架中心点「一键交接」被拦截
+env: test
+vars:
+  task_no: {required: true, description: 海外仓返架任务号}
+steps:
+  - name: 深链打开返架任务
+    goto: ${BASE_URL}/wms/outboundOps/returnRack?taskNo=${task_no}
+    wait_url: {contains: /wms/outboundOps/returnRack}
+    wait_visible: {text: "${task_no}", exact: true}
+    wait_visible: {text: 一键交接, exact: true}
+
+  - name: 点一键交接
+    click: {text: 一键交接, exact: true, last: true}
+
+  - name: 确认一键交接
+    click: {css: ".el-message-box:visible .el-button--primary", last: true}
+
+  - name: 结果提示海外仓拦截
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

@@ -1,0 +1,10 @@
+version: 1
+flow: wms-processing-plan-replenish
+description: 加工计划待业务确认：补货处理确认（不补货）
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+steps:
+  - name: 补货处理确认
+    impl: scripts/processing_demo.py:plan_replenish
+    timeout: 180000

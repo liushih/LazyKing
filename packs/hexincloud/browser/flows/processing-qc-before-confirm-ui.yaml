@@ -1,0 +1,15 @@
+version: 1
+flow: processing-qc-before-confirm-ui
+description: 加工计划页面完成加工前质检确认（只发合格品），验证缺货异常登记
+env: test
+vars:
+  plan_no: {default: JG202612021009, description: 待质检确认的加工计划单号}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: {url_contains: /wms/processingPlan/list, status: 200}
+
+  - name: 质检异常确认
+    impl: scripts/processing_demo.py:plan_qc_confirm
+    timeout: 120000

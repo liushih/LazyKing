@@ -1,0 +1,36 @@
+version: 1
+flow: case02-color-create
+description: 用例02 材料颜色库新增颜色（编码两位字母、深浅度浅、色名必填）
+env: test
+vars:
+  short_code: {default: LS, description: 颜色编码两位字母}
+  color_name: {default: 1208测试颜色-刘师豪, description: 色名}
+steps:
+  - name: 打开材料颜色库
+    goto: ${BASE_URL}/product/mrp/materialColor
+    wait_visible: {role: button, name: 添加颜色}
+
+  - name: 打开添加颜色
+    click: {role: button, name: 添加颜色}
+    wait_visible: {css: ".material-color-dialog:visible"}
+
+  - name: 填写颜色编码
+    fill: {placeholder: 两位英文字母}
+    value: "${short_code}"
+
+  - name: 展开深浅度
+    click: {css: ".material-color-dialog:visible .el-select__wrapper"}
+    expect_count: {locator: {css: ".el-select-dropdown__item:visible"}, min: 1}
+
+  - name: 选择浅色
+    click: {role: option, name: 浅, exact: true}
+    expect_text: {locator: {css: ".material-color-dialog:visible"}, contains: 浅}
+
+  - name: 填写色名
+    fill: {placeholder: 请输入色名}
+    value: "${color_name}"
+
+  - name: 保存颜色
+    click: {css: ".material-color-dialog:visible .el-dialog__footer .el-button--primary"}
+    wait_hidden: {css: ".material-color-dialog:visible"}
+    expect_text: {locator: {css: "body"}, contains: "${color_name}"}

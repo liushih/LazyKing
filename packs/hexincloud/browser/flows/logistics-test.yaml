@@ -1,0 +1,11 @@
+version: 1
+flow: logistics-test
+description: 库内调拨物流判定页面自动化测试（仅页面操作；数据库只读校验）
+env: test
+vars:
+  case: {required: true, description: 用例编号 T1-T9}
+  sku: {default: "MT200067-SK3-L2", description: SKU}
+steps:
+  - name: 执行测试用例
+    impl: scripts/logistics_test.py:run_case
+    timeout: 180000

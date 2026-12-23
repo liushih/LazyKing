@@ -1,0 +1,16 @@
+version: 1
+flow: b2d-page-demo-part5
+description: 页面操作演示⑤：核单称重大屏扫描包裹 → 确认重量 → 出库待发货
+env: dev
+vars:
+  out_no: {default: WOS26120401006}
+  pkg_no: {default: BO20261204001017}
+  weight: {default: "0.5"}
+steps:
+  - name: 核单称重确认
+    impl: scripts/b2d_page_demo.py:check_weight_confirm
+    timeout: 240000
+
+  - name: 出库待发货
+    impl: scripts/b2d_page_demo.py:shipped_row
+    timeout: 180000

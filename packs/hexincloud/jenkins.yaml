@@ -1,0 +1,93 @@
+jenkins:
+  user: ${JENKINS_USER}
+  base_url: http://47.119.130.25:8080/
+  token_key: JENKINS_TOKEN
+baseline: origin/dev
+build_timeout_minutes: 30
+# 环境 test 对应 Jenkins 上的 test2 任务。任务本身没有构建参数。
+modules:
+  gateway:
+    paths: [hexin-gateway/]
+    jobs:
+      dev: ERP-dev-gateway
+      test: ERP-test2-gateway
+  auth:
+    paths: [hexin-auth/]
+    jobs:
+      dev: ERP-dev-auth
+      test: ERP-test2-auth
+  masterdata:
+    paths: [hexin-modules/hexin-masterdata/]
+    jobs:
+      dev: ERP-dev-masterdata
+      test: ERP-test2-masterdata
+  oms:
+    paths: [hexin-modules/hexin-oms/, hexin-api/hexin-api-oms/]
+    jobs:
+      dev: ERP-dev-oms
+      test: ERP-test2-oms
+  wms:
+    paths: [hexin-modules/hexin-wms/, hexin-api/hexin-api-wms/]
+    jobs:
+      dev: ERP-dev-wms
+      test: ERP-test2-wms
+  openapi:
+    paths: [hexin-modules/hexin-openapi/, hexin-api/hexin-api-openapi/]
+    jobs:
+      dev: ERP-dev-openapi
+      test: ERP-test2-openapi
+  workflow:
+    paths: [hexin-modules/hexin-workflow/, hexin-api/hexin-api-workflow/]
+    jobs:
+      dev: ERP-dev-workflow
+      test: ERP-test2-workflow
+  job:
+    paths: [hexin-modules/hexin-job/]
+    jobs:
+      dev: ERP-dev-job
+      test: ERP-test2-job
+  resource:
+    paths: [hexin-modules/hexin-resource/, hexin-api/hexin-api-resource/]
+    jobs:
+      dev: ERP-dev-resource
+      test: ERP-test2-resource
+  log:
+    paths: [hexin-modules/hexin-log/, hexin-api/hexin-api-log/]
+    jobs:
+      dev: ERP-dev-log
+      test: ERP-test2-log
+  ai:
+    paths: [hexin-modules/hexin-ai/]
+    jobs:
+      dev: ERP-dev-ai
+      test: ERP-test2-ai
+  gen:
+    paths: [hexin-modules/hexin-gen/]
+    jobs:
+      dev: ERP-dev-gen
+      test: ERP-test2-gen
+  monitor:
+    paths: [hexin-visual/hexin-monitor/]
+    jobs:
+      dev: ERP-dev-monitor
+      test: ERP-test2-monitor
+  nacos:
+    paths: [hexin-visual/hexin-nacos/]
+    jobs:
+      dev: ERP-dev-nacos
+      test: ERP-test2-nacos
+  snailjob:
+    paths: [hexin-visual/hexin-snailjob-server/]
+    jobs:
+      dev: ERP-dev-snailjob-server
+      test: ERP-test2-snailjob-server
+  pda:
+    paths: [hexin-modules/hexin-pda/]
+    jobs:
+      dev: ERP-dev-pda
+      test: ERP-test2-pda
+  ui:
+    paths: [Hexin_ui/]
+    jobs:
+      dev: ui-ERP-dev
+      test: ui-ERP-test2

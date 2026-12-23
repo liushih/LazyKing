@@ -15,11 +15,29 @@ __pycache__/
 # 适配层与业务脚本只存本地，不进仓库
 projects/
 
+# 本机私有数据（个人配置、密钥、运行产物）
+.local/
+
+# 项目资产包内不应提交的个人与运行文件
+packs/**/personal.yaml
+packs/**/ledger.csv
+packs/**/state.json
+packs/**/*_state*.json
+packs/**/browser/profiles/
+packs/**/browser/reports/
+packs/**/browser/artifacts/
+packs/**/browser/probes/
+packs/**/browser/state/
+packs/**/browser/traces/
+packs/**/browser/evidence/
+
 # 本机产物
 pw-profile/
 apache-jmeter-5.6.3/
 *.log
 *.png
+# 资产包里的测试素材图片需要提交
+!packs/**/*.png
 
 # IDE 本机配置
 .idea/

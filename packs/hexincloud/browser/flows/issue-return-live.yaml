@@ -1,0 +1,14 @@
+version: 1
+flow: issue-return-live
+description: 对已发放领用申请做一次需要质检的退还
+env: dev
+vars:
+  app_id: {required: true, description: 领用申请主键}
+steps:
+  - name: 打开领用详情
+    goto: ${BASE_URL}/requisitionChild/detail?id=${app_id}
+    wait_visible: {role: button, name: 申请退还, exact: true}
+
+  - name: 填写退还弹窗并提交
+    impl: scripts/issue_return_live.py:submit_return
+    timeout: 60000

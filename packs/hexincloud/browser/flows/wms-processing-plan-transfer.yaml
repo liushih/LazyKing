@@ -1,0 +1,23 @@
+version: 1
+flow: wms-processing-plan-transfer
+description: 加工计划「转至仓库」→ 生成加工出库单，输出 out_id/out_no
+env: dev
+vars:
+  plan_no: {required: true, description: 加工计划单号}
+steps:
+  - name: 打开加工计划
+    goto: ${BASE_URL}/wms/processingPlan
+    wait_url: {contains: /wms/processingPlan}
+    wait_response: /wms/processingPlan/list
+
+  - name: 转至仓库
+    impl: scripts/processing_demo.py:transfer_plan
+    timeout: 120000
+
+  - name: 定位计划行
+    use_row: {text: "${plan_no}"}
+    as: plan_row
+    wait_visible: true
+
+  - name: 计划进入加工中
+    expect_text: {locator: {in: plan_row, text: 加工中}, contains: 加工中}

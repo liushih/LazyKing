@@ -1,0 +1,25 @@
+version: 1
+flow: requisition-open-draft
+description: 打开一张已有草稿领用申请，准备从头做出库
+env: dev
+vars:
+  application_no: {default: LY905282720653389365, description: 草稿申请单号}
+steps:
+  - name: 打开领用申请列表
+    goto: ${BASE_URL}/wms/requisition
+    wait_url: {contains: /wms/requisition}
+    wait_visible: {css: ".filter-field:has(.filter-label:text-is(\"申请单号\")) input"}
+
+  - name: 填申请单号
+    fill: {css: ".filter-field:has(.filter-label:text-is(\"申请单号\")) input"}
+    value: "${application_no}"
+
+  - name: 搜索
+    click: {role: button, name: 搜索, exact: true, last: true}
+    wait_response: {url_contains: /requisition/list, status: 200}
+    wait_visible: {text: "${application_no}", exact: true}
+
+  - name: 打开详情
+    click: {text: "${application_no}", exact: true}
+    wait_url: {contains: /requisitionChild/detail}
+    wait_visible: {text: 申请数量与责任余额, exact: true}

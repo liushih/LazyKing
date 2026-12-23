@@ -1,0 +1,16 @@
+version: 1
+flow: issue-return-inbound-detail
+description: 领用退还入库详情只读展示是否质检、库内疵品仓和质检单号
+env: dev
+vars:
+  in_no: {required: true, description: 入库单号}
+  qc_no: {required: true, description: 关联质检单号}
+  logistics_name: {required: true, description: 物流方式名称}
+  tracking_no: {required: true, description: 物流单号}
+steps:
+  - name: 打开入库单列表
+    goto: ${BASE_URL}/wms/inbound/orderIn
+    wait_url: {contains: /wms/inbound/orderIn}
+
+  - name: 打开详情并核对字段
+    impl: scripts/issue_return_page_check.py:inbound_detail

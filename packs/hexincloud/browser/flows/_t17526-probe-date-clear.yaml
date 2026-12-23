@@ -1,0 +1,29 @@
+version: 1
+flow: _t17526-probe-date-clear
+description: 探索：清空提货单列表「转待发货时间」默认区间后能查到 10 月待上传单
+env: dev
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true}
+    expect_count: {locator: {css: ".delivery-order-query-panel .standard-date-picker"}, eq: 2}
+
+  - name: 清空转待发货时间
+    impl: scripts/t17526_helpers.py:clear_create_time_range
+
+  - name: 按出库单号筛选
+    fill: {placeholder: 请输入出库单号或组包单号}
+    value: WOS26102701411
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /wms/deliveryOrder/list
+
+  - name: 落盘列表
+    impl: scripts/browser_dump.py:dump
+    wait_visible: {text: DO261027001411, exact: true}

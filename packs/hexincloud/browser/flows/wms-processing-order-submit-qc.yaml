@@ -1,0 +1,16 @@
+version: 1
+flow: wms-processing-order-submit-qc
+description: 加工单勾选后「提交加工质检」，输出 qc_ids/qc_nos
+env: dev
+vars:
+  order_no: {required: true, description: 加工单号}
+  order_id: {required: true, description: 加工单 id}
+steps:
+  - name: 打开加工单
+    goto: ${BASE_URL}/wms/processingOrder
+    wait_url: {contains: /wms/processingOrder}
+    wait_response: /wms/processingOrder/list
+
+  - name: 提交加工质检
+    impl: scripts/processing_demo.py:order_submit_qc
+    timeout: 180000

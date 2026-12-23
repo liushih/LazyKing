@@ -1,0 +1,101 @@
+version: 1
+flow: t17526-delivery-order-edit-info
+description: T-17526 待上传提货单「编辑提货单信息」：报关模式与联系人保存生效，打印预览只保留有票数的行
+env: dev
+vars:
+  delivery_no: {default: DO261027001411, description: 待上传提货单号}
+  outbound_no: {default: WOS26102701411, description: 该提货单下的出库单号}
+  mode_type: {default: 9610, description: 该提货单的报关模式}
+  hidden_mode: {default: "0110", description: 打印预览应隐藏的报关模式}
+  ticket_num: {default: 2, description: 编辑后的票数}
+  box_num: {default: 3, description: 编辑后的箱数/袋数}
+  plate: {default: 沪A12345, description: 编辑后的车牌号}
+  phone: {default: 13800138000, description: 编辑后的联系电话}
+steps:
+  - name: 打开提货单列表
+    goto: ${BASE_URL}/wms/outboundOps/deliveryOrder
+    wait_url: {contains: /wms/outboundOps/deliveryOrder}
+    wait_response: /wms/deliveryOrder/list
+    timeout: 60000
+
+  - name: 展开筛选
+    click: {role: button, name: 展开, exact: true}
+    expect_count: {locator: {css: ".delivery-order-query-panel .standard-date-picker"}, eq: 2}
+
+  - name: 清空默认转待发货时间
+    impl: scripts/t17526_helpers.py:clear_create_time_range
+
+  - name: 按出库单号筛选
+    fill: {placeholder: 请输入出库单号或组包单号}
+    value: "${outbound_no}"
+
+  - name: 查询
+    click: {css: ".query-btn-primary", last: true}
+    wait_response: /wms/deliveryOrder/list
+    wait_visible: {text: "${delivery_no}", exact: true}
+
+  - name: 定位提货单行
+    use_row: {text: "${delivery_no}", checkbox: "input.standard-checkbox"}
+    as: delivery_row
+    wait_visible: true
+
+  - name: 打开行更多菜单
+    click: {in: delivery_row, role: button, name: 更多}
+    wait_visible: {text: 编辑提货单信息, exact: true}
+
+  - name: 打开编辑提货单信息
+    click: {text: 编辑提货单信息, exact: true}
+    wait_response: /wms/deliveryOrder/generate/preview
+    wait_visible: {text: 编辑提货单信息, exact: true}
+
+  - name: 编辑弹窗展示全部报关模式
+    expect_count: {locator: {css: ".delivery-declare-table tbody tr"}, eq: 5}
+
+  - name: 定位报关模式行
+    use_row: {text: "${mode_type}", row_css: ".delivery-declare-table tbody tr"}
+    as: mode_row
+    wait_visible: true
+
+  - name: 修改票数
+    fill: {in: mode_row, css: "td:nth-child(2) input"}
+    value: "${ticket_num}"
+
+  - name: 修改箱数/袋数
+    fill: {in: mode_row, css: "td:nth-child(3) input"}
+    value: "${box_num}"
+
+  - name: 填写车牌号
+    fill: {css: ".delivery-footer-grid > div:nth-child(3) .meta-input input"}
+    value: "${plate}"
+
+  - name: 填写联系电话
+    fill: {css: ".delivery-footer-grid > div:nth-child(4) .meta-input input"}
+    value: "${phone}"
+
+  - name: 保存编辑内容
+    click: {text: 确 定, exact: true}
+    wait_response: /wms/deliveryOrder/editInfo
+    wait_text: {locator: {css: ".el-message"}, contains: 提货单信息已保存}
+    wait_hidden: {text: 编辑提货单信息, exact: true}
+
+  - name: 重新定位提货单行
+    use_row: {text: "${delivery_no}", checkbox: "input.standard-checkbox"}
+    as: delivery_row_after_save
+    wait_visible: true
+
+  - name: 勾选提货单
+    click: {in: delivery_row_after_save, css: "input.standard-checkbox"}
+
+  - name: 打开打印预览
+    click: {role: button, name: 打印提货单}
+    wait_response: /wms/deliveryOrder/generate/preview
+    wait_visible: {text: 提货单预览, exact: true}
+
+  - name: 打印预览只保留有票数的报关模式
+    expect_count: {locator: {css: ".delivery-declare-table tbody tr"}, eq: 1}
+    expect_visible: {css: ".delivery-declare-table tbody tr:has-text('${mode_type}')"}
+    expect_hidden: {css: ".delivery-declare-table tbody tr:has-text('${hidden_mode}')"}
+
+  - name: 关闭打印预览
+    click: {text: 关 闭, exact: true}
+    wait_hidden: {text: 提货单预览, exact: true}

@@ -1,0 +1,23 @@
+version: 1
+flow: t18162-b2d-repick-pick
+description: T-18162 继续发货后的补拣单在拣货列表拣完并校验进入核单后续状态
+env: test
+vars:
+  sale_out_no: {required: true, description: B2D 销售出库单号}
+  package_no: {required: true, description: 包裹号}
+  qty: {required: true, description: 应发数}
+  pick_qty: {required: true, description: 原实拣数}
+steps:
+  - name: 打开拣货列表
+    goto: ${BASE_URL}/wms/outboundOps/pickingList
+    wait_url: {contains: /wms/outboundOps/pickingList}
+    wait_response: /wms/pickList/list
+    timeout: 60000
+
+  - name: 补拣单拣完
+    impl: scripts/t18162_steps.py:pick_repick_full
+    timeout: 120000
+
+  - name: 补拣后落库校验
+    impl: scripts/t18162_steps.py:db_after_repick_pick
+    timeout: 60000

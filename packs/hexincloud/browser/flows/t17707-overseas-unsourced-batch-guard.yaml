@@ -1,0 +1,41 @@
+version: 1
+flow: t17707-overseas-unsourced-batch-guard
+description: T-17707 海外仓无源退件在退件列表批量审核被拦截
+env: dev
+vars:
+  in_no: {required: true, description: 海外仓无源退件入库单号}
+steps:
+  - name: 打开退件列表
+    goto: ${BASE_URL}/wms/returns/returnList
+    wait_url: {contains: /wms/returns/returnList}
+
+  - name: 按单号筛选
+    fill: {placeholder: 请输入完整入库单号}
+    value: "${in_no}"
+
+  - name: 触发查询
+    press: Enter
+    wait_visible: {text: "${in_no}", exact: true}
+
+  - name: 定位目标行
+    use_row: {text: "${in_no}", checkbox: "input.standard-checkbox"}
+    as: row
+    wait_visible: true
+
+  - name: 勾选目标行
+    click: {css: "table tbody tr input.standard-checkbox"}
+
+  - name: 打开批量操作菜单
+    click: {css: ".toolbar-batch-dropdown button"}
+    wait_visible: {css: ".el-dropdown-menu:visible"}
+
+  - name: 点一键上架
+    click: {css: ".el-dropdown-menu:visible .el-dropdown-menu__item:has-text('一键上架')"}
+    wait_visible: {text: 确定一键上架到对应库位上}
+
+  - name: 确认一键上架
+    click: {css: ".el-message-box:visible .el-message-box__btns .el-button--primary"}
+    wait_response: {url_contains: /orderIn/returnInbound/batchPutaway}
+
+  - name: 结果提示海外仓拦截
+    wait_text: {locator: {css: "body"}, contains: ERP系统禁止海外仓作业}

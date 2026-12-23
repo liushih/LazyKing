@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="LazyKing 偷懒王">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E1628"/>
+      <stop offset="0.55" stop-color="#141F38"/>
+      <stop offset="1" stop-color="#1B2745"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6D48B"/>
+      <stop offset="1" stop-color="#D99A3D"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#9FB4E8" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.82" cy="0.22" r="0.55">
+      <stop offset="0" stop-color="#7AA2F7" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#7AA2F7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glow)"/>
+
+  <!-- 左侧品牌与标语 -->
+  <text x="72" y="138" font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="82" font-weight="700" letter-spacing="-2" fill="#F8F5EC">LazyKing</text>
+  <text x="454" y="130" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="30" font-weight="600" fill="url(#gold)">偷懒王</text>
+  <rect x="72" y="160" width="64" height="4" rx="2" fill="url(#gold)"/>
+  <text x="72" y="212" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="23" fill="#B9C3D9">用白话驱动连库、造数、页面测试、报告与发版</text>
+
+  <g font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="17" fill="#DCE4F5">
+    <rect x="72" y="246" width="70" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="107" y="269" text-anchor="middle">连库</text>
+    <rect x="152" y="246" width="70" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="187" y="269" text-anchor="middle">造数</text>
+    <rect x="232" y="246" width="70" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="267" y="269" text-anchor="middle">测试</text>
+    <rect x="312" y="246" width="70" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="347" y="269" text-anchor="middle">报告</text>
+    <rect x="392" y="246" width="70" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="427" y="269" text-anchor="middle">发版</text>
+  </g>
+
+  <!-- 右侧皇冠 + 终端窗口 -->
+  <g transform="translate(900 48)">
+    <!-- 皇冠 -->
+    <path d="M42 92 L18 30 L68 64 L104 12 L140 64 L190 30 L166 92 Z" fill="url(#gold)" fill-opacity="0.95"/>
+    <rect x="42" y="98" width="124" height="14" rx="7" fill="url(#gold)"/>
+    <circle cx="18" cy="28" r="9" fill="#F6D48B"/>
+    <circle cx="104" cy="10" r="10" fill="#F6D48B"/>
+    <circle cx="190" cy="28" r="9" fill="#F6D48B"/>
+
+    <!-- 终端窗口 -->
+    <g transform="translate(0 132)">
+      <rect width="236" height="96" rx="14" fill="#0B1120" stroke="#FFFFFF" stroke-opacity="0.14"/>
+      <circle cx="22" cy="20" r="5" fill="#E8684A"/>
+      <circle cx="40" cy="20" r="5" fill="#E7B45A"/>
+      <circle cx="58" cy="20" r="5" fill="#6BCB8B"/>
+      <text x="20" y="62" font-family="Consolas, 'Courier New', monospace" font-size="19" fill="#7AA2F7">&gt;</text>
+      <text x="40" y="62" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="19" fill="#EDF2FF">测一下 B2D 待发货</text>
+      <rect x="20" y="74" width="88" height="4" rx="2" fill="#7AA2F7" fill-opacity="0.55"/>
+    </g>
+  </g>
+</svg>

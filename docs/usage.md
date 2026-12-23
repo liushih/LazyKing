@@ -1,7 +1,22 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="LazyKing 偷懒王" width="760">
+</p>
+
+<p align="center">
+  <a href="../README.md">README</a> ·
+  <a href="#三分钟上手">三分钟上手</a> ·
+  <a href="#按任务查">按任务查</a> ·
+  <a href="#八配置与路径">配置与路径</a> ·
+  <a href="#十二项目资产本机私有数据与迁移">资产包与迁移</a>
+</p>
+
+---
+
 # 使用说明
 
 这是完整操作手册；日常使用只需在业务仓库里对新开的 AI 会话说白话，不需要手写命令。安装步骤见 [README](../README.md)。
 
+> [!NOTE]
 > **项目资产与私有数据的边界**：非密共享测试资产（适配层、坑库、脚本、流程、模板、团队配置）默认放在 LazyKing 仓库的 `packs/<key>/` 中，每个包带 `pack.yaml`；用 `project.py pack` / `pack --all` 打包分享，也兼容旧布局 `<业务仓库>/.data-tools/` 与自定义 `assets_dir`。个人配置、密钥与运行产物只在本机 `<TOOLS_DIR>/.local/`（整目录已被 gitignore），不进任何 git，也不进资产包。详见[第十二节](#十二项目资产本机私有数据与迁移)。
 
 下文命令里的 `<TOOLS_DIR>` 指本机全局安装的 LazyKing 工具目录（如 `C:\project\LazyKing`），`<key>` 是项目 key（由当前仓库 git remote 自动识别），`<assets>`、`<local>`、`<workspace>` 是当前项目的三个数据目录，含义见[第八节](#八配置与路径)。命令都在业务仓库根或其子目录运行。
@@ -59,6 +74,8 @@
 7. 只有动词没有名词（「造点数据」）→ 追问是哪个业务
 8. 有 SQL 关键字或表名 → 数据库访问
 9. 都不命中 → 直说没听懂，不猜
+
+---
 
 ## 二、第一次接入业务
 
@@ -134,6 +151,8 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 
 接入完成后，之后每次造数都直接复用这份规则。
 
+---
+
 ## 三、适配层写法
 
 ### 顶层结构
@@ -199,6 +218,8 @@ entities:
 完整的字段表见 `skills/_references/adapter-contract.md`，模板见
 `skills/_TEMPLATE/adapter.example.yaml`。`adapter.yaml` 是共享资产，放 `<assets>/adapter.yaml`，只写团队事实与 `${VAR}` 占位符，随业务仓库 git 提交；`project` 只是可选展示标签，项目 key 由当前 git remote 决定。
 
+---
+
 ## 四、批量造数
 
 在业务仓库根或其子目录运行（项目自动识别；需要覆盖时才加 `--project <key>`）：
@@ -244,6 +265,8 @@ run_id,idx,external_no,stage,status,error,updated_at
 - 读请求超时自动重试 2 次
 - 业务接口报错时，先查 `pitfalls.md` 有没有同现象
 
+---
+
 ## 五、结果校验
 
 适配层里写 `verify`，`run.py` 每单跑完自动执行：
@@ -260,6 +283,8 @@ verify:
 
 数据库连接用 `envs.<环境>` 的 `db_prefix`（找 `<local>/.env` 里的 `DEV_HOST` 等）
 和 `database`。校验跑在本项目自己的 `<local>/.env` 上，与 `hexin-db-tools/.env` 无关。
+
+---
 
 ## 六、数据库访问
 
@@ -372,6 +397,8 @@ DEV_MONGO_URI
 `mongo_database: <库名>`。MySQL 与 PostgreSQL 共用 `db_prefix` 拼出的
 `<prefix>_HOST` 等键，只额外写 `db_type: mysql`。缺哪个键会直接报出来，不会回退到默认地址。
 
+---
+
 ## 七、坑库
 
 坑库在共享的 `<assets>/pitfalls.md`（即 `<仓库>/.data-tools/pitfalls.md`），随业务仓库 git 提交，只追加，不删除。每条四段：
@@ -392,6 +419,8 @@ DEV_MONGO_URI
 - 用户说「记下来」
 
 写入前先读现有条目，按「现象」去重。下次造同类数据时，技能会先读这份坑库，不重复试错。
+
+---
 
 ## 八、配置与路径
 
@@ -474,6 +503,8 @@ DSH 等沙箱只允许写工作区时，可把 `DATA_TOOLS_HOME` 指到仓库内
 | `HEXIN_SKILL_SCRIPTS` | `$HEXIN_REPO\dev-overlay\...\scripts` | 飞书台账脚本 |
 | `PW_PROFILE` | `..\pw-profile` | 浏览器登录态 |
 
+---
+
 ## 九、常见问题（安装与接入）
 
 **技能装好了但列表里没有**
@@ -544,6 +575,8 @@ YAML 把 `no` / `yes` / `on` / `off` 解析成了布尔。给键加引号，写�
 ```
 
 只扫已跟踪文件，检查明文凭据、GitHub 令牌、私钥和私网地址。
+
+---
 
 ## 十、写报告
 
@@ -645,6 +678,8 @@ Markdown 是唯一内容源，Word 和 PPT 都从它渲染：
 
 禅道连不上或未授权时，报告仍然生成，但开头会写「禅道数据缺失，本次仅基于代码提交」。
 `report.yaml` 里某个仓库 key 在本机找不到时给出明确告警并跳过，不会静默少一块；先 clone 对应仓库并在其中运行一次任意命令登记后重试。
+
+---
 
 ## 十一、代码托管
 
@@ -750,6 +785,8 @@ GITLAB_TOKEN_DEMO=
 5. 同步分支合到 dev 前，用 `verify-flow` 核对，确认只带入热修复的改动
 
 遇到 MR 冲突或 cherry-pick 冲突，工具会停止并列出冲突文件，不会自动解决（cherry-pick 冲突会中止；`sync`、`merge` 冲突则保留现场）。
+
+---
 
 ## 十二、项目资产、本机私有数据与迁移
 
@@ -899,6 +936,8 @@ bootstrap 会提示删除或重命名 `.venv` 后重跑，重新创建虚拟环�
 **提示「DATA_TOOLS_HOME 不能指向仓库的 .data-tools/ 或测试资产包」**
 
 把 `DATA_TOOLS_HOME` 改到仓库外，或仓库内独立的本地目录（如 `<仓库>/.data-tools-local`，自行忽略、不进 git）；不要指向共享资产目录（旧布局 `.data-tools/` 或外部测试资产包 `<assets_dir>/<key>/`）。
+
+---
 
 ## 十三、浏览器测试
 

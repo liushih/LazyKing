@@ -1,19 +1,45 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="LazyKing 偷懒王" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-D99A3D?style=flat-square" alt="License: MIT">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-7AA2F7?style=flat-square" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/skills-9-1B2745?style=flat-square" alt="9 skills">
+</p>
+
+<p align="center">
+  <a href="#30-秒上手">快速开始</a> ·
+  <a href="#能做什么">能做什么</a> ·
+  <a href="#九个技能">九个技能</a> ·
+  <a href="#文件放哪">文件放哪</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="docs/usage.md">完整使用说明</a>
+</p>
+
+---
+
 # LazyKing（偷懒王）
 
 用白话驱动的 AI 开发工具箱：连库、造数、测页面、写报告、管代码托管和 Jenkins 发版。
 
-支持 Claude Code、DSH（DeepSeek Harness）、Cursor、Codex。工具只在本机装一份，不向业务仓库写入任何文件；项目身份由当前仓库的 git remote 自动识别，共享配置与测试脚本默认放在本仓库的 `packs/<key>/`，个人配置与密钥只留在本机 `.local/`（不进 git）。项目地址：<https://github.com/liushih/LazyKing>。
+支持 Claude Code、DSH（DeepSeek Harness）、Cursor、Codex。工具只在本机装一份，不向业务仓库写入任何文件；项目身份由当前仓库的 git remote 自动识别。项目地址：<https://github.com/liushih/LazyKing>。
+
+> [!NOTE]
+> **共享与私有分开**：团队规则、测试流程和脚本放在本仓库 `packs/<项目key>/`，可提交 git、可打 zip 分享；个人配置、账号密码与运行产物只放在本机 `.local/`（整目录已 gitignore），不进 git，也不进压缩包。
 
 ## 亮点
 
-- **白话触发**：在业务仓库里直接说需求，九个技能按意图自动路由，不需要记命令。
-- **接入一次，反复造数**：`adapter.yaml` 描述业务接口与步骤，AI 边跑边补，坑库持续沉淀。
-- **批量造数**：并发执行、逐单台账、同一批次断点续跑、SQL 结果校验。
-- **五种存储查改库**：PostgreSQL / MySQL / Doris / Redis / MongoDB，默认只读，写操作显式 `--commit` 且 prod 禁止。
-- **浏览器测试**：沉淀可复跑流程，专用无头 Chrome 后台常驻，失败出诊断包；`--watch` 可看演示、调速与暂停。
-- **写报告**：采集 git 提交与禅道任务，生成日报/周报/月报/述职，可渲染 Word / PPT。
-- **代码托管与发版**：GitHub / GitLab / Gitee 分支、提交、MR、热修规则校验；按改动推断模块触发 Jenkins。
-- **资产可分享**：`packs/<key>/` 只含团队规则、流程与脚本，zip 发给同事解压即用，不含任何凭据。
+| 能力 | 说明 |
+| --- | --- |
+| **白话触发** | 在业务仓库里直接说需求，九个技能按意图自动路由，不需要记命令 |
+| **接入一次，反复造数** | `adapter.yaml` 描述业务接口与步骤，AI 边跑边补，坑库持续沉淀 |
+| **批量造数** | 并发执行、逐单台账、同一批次断点续跑、SQL 结果校验 |
+| **五种存储查改库** | PostgreSQL / MySQL / Doris / Redis / MongoDB，默认只读，写操作显式 `--commit`，prod 禁止写 |
+| **浏览器测试** | 沉淀可复跑流程，专用无头 Chrome 后台常驻，失败出诊断包；`--watch` 可看演示、调速与暂停 |
+| **写报告** | 采集 git 提交与禅道任务，生成日报 / 周报 / 月报 / 述职，可渲染 Word / PPT |
+| **代码托管与发版** | GitHub / GitLab / Gitee 分支、提交、MR、热修规则校验；按改动推断模块触发 Jenkins |
+| **资产可分享** | `packs/<key>/` 只含团队规则、流程与脚本，zip 发给同事解压即用，不含任何凭据 |
 
 ## 能做什么
 
@@ -42,7 +68,9 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 ```
 
-`setup.ps1` 建虚拟环境、装依赖，并把 `tools_dir` 写入 `.local\config.yaml`。`install.ps1` 把九个技能入口写到本机已安装的 AI 工具全局目录（重复执行幂等，`-Remove` 卸载）。Claude Code 也可以改用插件市场（与全局入口二选一）：
+`setup.ps1` 建虚拟环境、装依赖，并把 `tools_dir` 写入 `.local\config.yaml`。`install.ps1` 把九个技能入口写到本机已安装的 AI 工具全局目录；重复执行幂等，更新工具后重跑即可刷新，`-Remove` 卸载。
+
+Claude Code 也可以改用插件市场安装（与全局入口二选一）：
 
 ```text
 /plugin marketplace add liushih/LazyKing
@@ -57,13 +85,16 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all -Scope global
 查一下 dev 库最近 3 条提货单
 ```
 
-或第一次接入新业务：
+第一次接入新业务：
 
 ```text
 接入 B2D 提货单业务
 ```
 
-账号密码只写本机 `.local\projects\<key>\.env`（用 `config.py set-secret` 填，不写进共享资产包、git 或对话）。共享资产包默认就在 `packs/<key>/`；同事另发的 zip 解压到 LazyKing 根目录即可（zip 内自带 `packs/` 前缀）：
+> [!IMPORTANT]
+> 账号密码只写本机 `.local\projects\<key>\.env`（用 `config.py set-secret` 填），不要写进共享资产包、git 或对话。
+
+共享资产包默认就在 `packs/<key>/`；同事另发的 zip 解压到 LazyKing 根目录即可（zip 内自带 `packs/` 前缀）：
 
 ```powershell
 Expand-Archive -Path D:\share\hexincloud-test-assets.zip -DestinationPath C:\project\LazyKing -Force
@@ -108,15 +139,25 @@ Expand-Archive -Path D:\share\hexincloud-test-assets.zip -DestinationPath C:\pro
         └── workspaces/<工作副本id>/             # 台账、报告、浏览器 profile 与诊断包
 ```
 
+```mermaid
+flowchart LR
+    A["业务仓库<br/>说一句白话"] --> B["AI 工具<br/>Claude Code / Cursor / DSH / Codex"]
+    B --> C["skills/<br/>九个技能规则"]
+    C --> D["runtime/ + scripts/<br/>执行引擎"]
+    D --> E["packs/&lt;key&gt;<br/>共享规则、流程、脚本"]
+    D --> F[".local/<br/>个人密钥与运行产物"]
+```
+
 - **共享资产**只写团队事实与 `${KEY}` 占位符，可提交进 LazyKing git，也可打包分发。
 - **个人与运行数据**不进任何 git 与资产包；同项目多份 clone 共用个人配置、各自隔离运行目录。
-- 仍兼容旧布局 `<业务仓库>/.data-tools/`；完整路径规则、迁移与配置项见 [使用说明 §8、§12](docs/usage.md)。
+- 仍兼容旧布局 `<业务仓库>/.data-tools/`；完整路径规则、迁移与配置项见[使用说明](docs/usage.md)。
 
 ## 分享项目资产给同事
 
 ```powershell
 # 单个项目（在业务仓库目录运行；zip 内路径 packs/<key>/...）
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" pack --output D:\share\hexincloud-test-assets.zip
+
 # 全部项目
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/project.py" pack --all --output D:\share\all-test-assets.zip
 ```
@@ -169,6 +210,8 @@ Expand-Archive -Path D:\share\hexincloud-test-assets.zip -DestinationPath C:\pro
 
 改运行行为时用 `scripts/bump_version.py` 同步升版本号并放在同一提交；提交后由维护者决定是否推送。详细边界见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 许可证
+---
 
-MIT，见 [LICENSE](LICENSE)。
+<p align="center">
+  <sub>MIT Licensed · 少写命令，多说白话</sub>
+</p>

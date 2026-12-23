@@ -1,8 +1,8 @@
 # 使用说明
 
-装好之后，日常用白话触发即可，不需要手写命令。安装步骤见 [README](../README.md)。
+这是完整操作手册；日常使用只需在业务仓库里对新开的 AI 会话说白话，不需要手写命令。安装步骤见 [README](../README.md)。
 
-> **项目资产与私有数据的边界**：非密共享测试资产（适配层、坑库、脚本、流程、模板、团队配置）放在可配置的测试资产包 `<assets_dir>/<key>/` 中，每个包带 `pack.yaml`；用 `project.py pack` / `import-pack` 打包分享，也兼容旧布局 `<业务仓库>/.data-tools/`。个人配置、密钥与运行产物只在本机 `<TOOLS_DIR>/.local/`，不进任何 git，也不进资产包。详见[第十二节](#十二项目资产本机私有数据与迁移)。
+> **项目资产与私有数据的边界**：非密共享测试资产（适配层、坑库、脚本、流程、模板、团队配置）默认放在 LazyKing 仓库的 `packs/<key>/` 中，每个包带 `pack.yaml`；用 `project.py pack` / `pack --all` 打包分享，也兼容旧布局 `<业务仓库>/.data-tools/` 与自定义 `assets_dir`。个人配置、密钥与运行产物只在本机 `<TOOLS_DIR>/.local/`（整目录已被 gitignore），不进任何 git，也不进资产包。详见[第十二节](#十二项目资产本机私有数据与迁移)。
 
 下文命令里的 `<TOOLS_DIR>` 指本机全局安装的 LazyKing 工具目录（如 `C:\project\LazyKing`），`<key>` 是项目 key（由当前仓库 git remote 自动识别），`<assets>`、`<local>`、`<workspace>` 是当前项目的三个数据目录，含义见[第八节](#八配置与路径)。命令都在业务仓库根或其子目录运行。
 
@@ -15,21 +15,21 @@
 
 不确定怎么说，看下面第一节的触发词表。细节按需查阅，不必通读。
 
-- [三分钟上手](#三分钟上手)
-- [一、九个技能怎么选](#一九个技能怎么选)
-- [二、第一次接入业务](#二第一次接入业务)
-- [三、适配层写法](#三适配层写法)
-- [四、批量造数](#四批量造数)
-- [五、结果校验](#五结果校验)
-- [六、数据库访问](#六数据库访问)
-- [七、坑库](#七坑库)
-- [八、配置与路径](#八配置与路径)
-- [九、常见问题（安装与接入）](#九常见问题安装与接入)
-- [十、写报告](#十写报告)
-- [十一、代码托管](#十一代码托管)
-- [十二、项目资产、本机私有数据与迁移](#十二项目资产本机私有数据与迁移)
-- [十三、浏览器测试](#十三浏览器测试)
-- [十四、Jenkins 发版](#十四jenkins-发版)
+## 按任务查
+
+| 我要做什么 | 看这里 |
+| --- | --- |
+| 知道该说哪句话触发哪个技能 | [一、九个技能怎么选](#一九个技能怎么选) |
+| 第一次接入新业务 / 写适配层 | [二、第一次接入业务](#二第一次接入业务) · [三、适配层写法](#三适配层写法) |
+| 批量造数、断点续跑、校验结果 | [四、批量造数](#四批量造数) · [五、结果校验](#五结果校验) |
+| 查库 / 改库（PostgreSQL、MySQL、Doris、Redis、MongoDB） | [六、数据库访问](#六数据库访问) |
+| 失败后怎么记坑、查坑 | [七、坑库](#七坑库) |
+| 路径、环境变量、排障 | [八、配置与路径](#八配置与路径) · [九、常见问题](#九常见问题安装与接入) |
+| 写报告、出 Word/PPT | [十、写报告](#十写报告) |
+| 提交、推送、建 MR、热修 | [十一、代码托管](#十一代码托管) |
+| 资产包、分享给同事、迁移、多 clone | [十二、项目资产、本机私有数据与迁移](#十二项目资产本机私有数据与迁移) |
+| 浏览器测试与演示 | [十三、浏览器测试](#十三浏览器测试) |
+| Jenkins 发版 | [十四、Jenkins 发版](#十四jenkins-发版) |
 
 ---
 
@@ -64,7 +64,7 @@
 
 ### 先准备什么
 
-接入前准备两类个人配置：非敏感值（账号、作者）写 `<local>/personal.yaml`，密码、令牌和数据库连接键写 `<local>/.env`；两者都只在本机（`<TOOLS_DIR>/.local/projects/<key>/`），不进任何 git。团队共享的 `adapter.yaml` 只写团队地址和 `${VAR}`，放在 `<assets>/adapter.yaml`（外部测试资产包或旧布局业务仓库 `.data-tools/`）。
+接入前准备两类个人配置：非敏感值（账号、作者）写 `<local>/personal.yaml`，密码、令牌和数据库连接键写 `<local>/.env`；两者都只在本机（`<TOOLS_DIR>/.local/projects/<key>/`），不进任何 git。团队共享的 `adapter.yaml` 只写团队地址和 `${VAR}`，放在 `<assets>/adapter.yaml`（默认 `packs/<key>/`，或旧布局业务仓库 `.data-tools/`）。
 
 | 配置 | 用途 | 必需 | 权限 |
 | --- | --- | --- | --- |
@@ -114,7 +114,7 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 产出分三处：
 
 ```
-<assets_dir>/<key>/                  # 项目共享测试资产包（推荐）
+<TOOLS_DIR>/packs/<key>/              # 项目共享测试资产包（默认）
 ├── pack.yaml                        # 清单：version/key/name/remotes
 ├── adapter.yaml                     # 业务规则
 ├── pitfalls.md                      # 踩坑记录
@@ -130,7 +130,7 @@ test、prod 环境同理换成 `TEST_` / `PROD_`。数据库连接键由 `db-acc
 └── ledger.csv                       # 运行台账（第一次跑数后生成）
 ```
 
-`<assets>` 由 `project.py show --json` 给出（优先外部资产包 `<assets_dir>/<key>/`，没有时兼容 `<仓库>/.data-tools/`）；`<local>` 是 `<TOOLS_DIR>/.local/projects/<key>/`；`<workspace>` 是按当前 clone 隔离的运行目录。解析规则见[第八节](#八配置与路径)。共享文件由 AI 直接维护；外部资产包由维护人用 `project.py pack` 打包分发，旧布局则用 `git-workflow` 提交进业务仓库；个人文件只留本机。
+`<assets>` 由 `project.py show --json` 给出（默认 `packs/<key>/`，或自定义 `<assets_dir>/<key>/`，没有时兼容 `<仓库>/.data-tools/`）；`<local>` 是 `<TOOLS_DIR>/.local/projects/<key>/`；`<workspace>` 是按当前 clone 隔离的运行目录。解析规则见[第八节](#八配置与路径)。共享文件由 AI 直接维护；默认 `packs/<key>/` 可随 LazyKing git 提交，或由维护人用 `project.py pack` 打包分发，旧布局则用 `git-workflow` 提交进业务仓库；个人文件只留本机。
 
 接入完成后，之后每次造数都直接复用这份规则。
 
@@ -263,7 +263,7 @@ verify:
 
 ## 六、数据库访问
 
-数据库查询支持四种存储：PostgreSQL 和 MySQL 共用 `query.py`，Redis、MongoDB 各有入口。
+数据库查询支持五种存储：PostgreSQL、MySQL 和 Doris 共用 `query.py`，Redis、MongoDB 各有入口。
 配置都在 `<local>/.env`。命令默认自动识别当前仓库项目，需要覆盖时才加 `--project <key>`。
 
 **PostgreSQL**
@@ -307,6 +307,28 @@ envs:
 `--commit`。不加 `--commit` 时会话以只读事务打开，写语句会被服务器拒绝；
 prod 不允许 `--commit`。`run.py` 的 `verify` 也按同一个 `db_type` 连接。
 
+**Doris**
+
+适配层 `envs.<环境>` 写 `db_type: doris`，连接键名与 MySQL 相同（`<prefix>_HOST` / `_PORT` /
+`_USER` / `_PASSWORD`，库名取 `database`），通过 MySQL 协议连接 Doris FE 的查询端口（常见 9030）：
+
+```yaml
+envs:
+  dev:
+    db_prefix: DEV
+    database: dw
+    db_type: doris
+```
+
+```bash
+"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/query.py" --env dev \
+  --sql "show tables from dw"
+```
+
+不加 `--commit` 时由工具做 SQL 只读校验，只允许 `SELECT`、`SHOW`、`DESC`、`DESCRIBE`、`EXPLAIN`、
+`WITH` 语句（支持 `--file` 里多条只读语句），其他语句在连接前直接拒绝；prod 不允许 `--commit`。
+Doris 的 DML/DDL 自动提交，dev/test 加 `--commit` 只表示放行写语句，不依赖事务提交。
+
 **Redis**
 
 ```bash
@@ -328,7 +350,7 @@ prod 不允许 `--commit`。`run.py` 的 `verify` 也按同一个 `db_type` 连�
   --collection logs --update '{"filter": {"_id": "x"}, "update": {"$set": {"a": 1}}}'
 ```
 
-规则（四种通用）：
+规则（五种存储通用）：
 
 - 只读（`select`、`GET`/`SCAN`/`HGETALL`、`find`/`aggregate`/`count`）直接执行
 - 写操作先回显环境、目标、命令，回显后直接执行，不再二次确认
@@ -425,9 +447,9 @@ DEV_MONGO_URI
 }
 ```
 
-`assets_exists: false` 表示当前项目还没有共享资产（外部包未导入或旧仓库没有 `.data-tools/`），可以导入同事的 zip 或让 `adapter-bootstrap` 创建骨架。每次在仓库内解析会把 `(项目 key, 仓库根)` 自动登记到 `<TOOLS_DIR>/.local/repos.yaml`，供报告采集等跨仓库场景使用。
+`assets_exists: false` 表示当前项目还没有共享资产（`packs/<key>/` 不存在或旧仓库没有 `.data-tools/`），可以把同事的 zip 解压到 LazyKing 根目录，或让 `adapter-bootstrap` 创建骨架。每次在仓库内解析会把 `(项目 key, 仓库根)` 自动登记到 `<TOOLS_DIR>/.local/repos.yaml`，供报告采集等跨仓库场景使用。
 
-数据归属原则：读共享配置/脚本用 `<assets>`；读个人值/密钥用 `<local>`；写运行产物用 `<workspace>`；写个人配置用 `<local>`；写共享知识用 `<assets>`，外部资产包由维护人打包分发，旧布局由用户提交进业务仓库 git。旧布局的 `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；外部包用 `project.py pack` 的排除过滤。
+数据归属原则：读共享配置/脚本用 `<assets>`；读个人值/密钥用 `<local>`；写运行产物用 `<workspace>`；写个人配置用 `<local>`；写共享知识用 `<assets>`。默认 `packs/<key>/` 可随 LazyKing git 提交或用 `project.py pack --all` 打包分发，旧布局由用户提交进业务仓库 git。旧布局的 `<assets>/.gitignore` 兜底忽略误放的 `personal.yaml`、`.env`、`.token.json`、`ledger.csv`、`reports/`；打包时 `project.py pack` 也会排除这些文件。
 
 **工具包与环境变量**
 
@@ -558,7 +580,7 @@ YAML 把 `no` / `yes` / `on` / `off` 解析成了布尔。给键加引号，写�
 
 ### 配置
 
-共享配置在 `<assets>/report.yaml`（外部资产包或旧布局 `<仓库>/.data-tools/report.yaml`）：
+共享配置在 `<assets>/report.yaml`（默认 `packs/<key>/report.yaml`，或旧布局 `<仓库>/.data-tools/report.yaml`）：
 
 ```yaml
 git:
@@ -605,7 +627,7 @@ Markdown 是唯一内容源，Word 和 PPT 都从它渲染：
 
 ### 模板
 
-`<assets>/templates/<类型>.md`（共享资产，外部资产包或旧布局 `.data-tools/`），只定义章节和提示语：
+`<assets>/templates/<类型>.md`（共享资产，默认 `packs/<key>/templates/`，或旧布局 `.data-tools/`），只定义章节和提示语：
 
 ```markdown
 ## 本周完成
@@ -630,7 +652,7 @@ Markdown 是唯一内容源，Word 和 PPT 都从它渲染：
 
 ### 配置
 
-共享配置在 `<assets>/git_hosts.yaml`（外部资产包或旧布局 `<仓库>/.data-tools/git_hosts.yaml`）：
+共享配置在 `<assets>/git_hosts.yaml`（默认 `packs/<key>/git_hosts.yaml`，或旧布局 `<仓库>/.data-tools/git_hosts.yaml`）：
 
 ```yaml
 user_tag: ${USER_TAG}         # 个人标识，在 <local>/personal.yaml
@@ -847,7 +869,7 @@ remotes:
 
 ### 全局安装与更新
 
-四种 AI 工具的全局入口与安装参数见 [README](../README.md#全局安装支持的四种-ai-工具)。要点：
+四种 AI 工具的全局入口与安装参数见 [README](../README.md#支持的-ai-工具)。要点：
 
 - `install.ps1 -Target all -Scope global`：`all` 探测本机已配置的 AI 工具（`~/.claude`、`~/.dsh`、`~/.cursor`、`~/.codex` 是否存在），只安装探测到的；一个都没探测到时打印可选项并正常退出。显式 `-Target claude,dsh,cursor,codex` 照常安装。`-Scope` 只支持 `global`，不再有项目级入口。
 - 入口：Claude/DSH/Cursor 写 `~/.<tool>/skills/<技能>/SKILL.md`，Codex 写 `~/.codex/AGENTS.md` 的 `data-tools` 标记块；`install.ps1 -Target all -Remove` 删除生成文件与块。
@@ -885,7 +907,7 @@ bootstrap 会提示删除或重命名 `.venv` 后重跑，重新创建虚拟环�
 ### 接入一个项目
 
 1. **确认环境**：本机装了 Chrome 和 Python 3.11+，已按「快速开始」全局装好 LazyKing 和技能入口。
-2. **配置前端地址和登录**：在共享的 `<assets>/browser/browser.yaml`（外部资产包 `<assets_dir>/<key>/browser/browser.yaml`，旧布局 `<仓库>/.data-tools/browser/browser.yaml`）里写各环境的前端根地址（不是接口地址）、登录步骤和登录成功的判断，模板见 `skills/_TEMPLATE/browser.example.yaml`。地址写团队实际值或 `${变量}`，账号与密码写 `${变量}`。
+2. **配置前端地址和登录**：在共享的 `<assets>/browser/browser.yaml`（默认 `packs/<key>/browser/browser.yaml`，或旧布局 `<仓库>/.data-tools/browser/browser.yaml`）里写各环境的前端根地址（不是接口地址）、登录步骤和登录成功的判断，模板见 `skills/_TEMPLATE/browser.example.yaml`。地址写团队实际值或 `${变量}`，账号与密码写 `${变量}`。
 3. **填变量**：前端根地址直接在 `browser.yaml` 写团队地址；登录账号写 `<local>/personal.yaml`，密码写 `<local>/.env`。新增键时按是否密钥更新共享的 `<assets>/personal.example.yaml` 或 `<assets>/.env.example`。
 4. **检查**：运行 `"<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" doctor`，确认 Chrome、依赖、配置和变量都齐全（默认自动识别当前仓库项目，需要覆盖时才加 `--project <key>`）。
 5. **生成第一个流程**：对 AI 说「测一下 XX 页面」。没有现成流程时，AI 会先用 `probe` 看一遍页面，再把入口、步骤、断言写成 `<assets>/browser/flows/<名称>.yaml`，并跑到通过。

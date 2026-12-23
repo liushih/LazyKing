@@ -238,19 +238,44 @@ def import_pack(archive: Path, assets_root: Path, *, replace: bool = False) -> P
         except ProjectError as exc:
             raise PackError(str(exc)) from exc
         dest = assets_root.joinpath(*manifest["key"].split("/"))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        backup: Path | None = None
         if dest.exists():
-            if not dest.is_dir() or any(dest.iterdir()):
+            if dest.is_dir() and not any(dest.iterdir()):
+                dest.rmdir()
+            else:
                 if not replace:
                     raise PackError(f"目标项目包已存在：{dest}；如确认覆盖请加 --replace")
-                if dest.is_dir():
-                    shutil.rmtree(dest)
+                backup = Path(tempfile.mkdtemp(prefix=".pack-backup-", dir=str(dest.parent)))
+                backup.rmdir()
+                dest.rename(backup)
+        try:
+            shutil.move(str(temp_dir), str(dest))
+            moved = True
+        except BaseException:
+            if backup is not None and backup.exists():
+                if dest.exists():
+                    try:
+                        if dest.is_dir():
+                            shutil.rmtree(dest)
+                        else:
+                            dest.unlink()
+                    except OSError:
+                        pass
+                if not dest.exists():
+                    try:
+                        backup.rename(dest)
+                    except OSError:
+                        pass
+            raise
+        if backup is not None:
+            try:
+                if backup.is_dir():
+                    shutil.rmtree(backup)
                 else:
-                    dest.unlink()
-            else:
-                dest.rmdir()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(temp_dir), str(dest))
-        moved = True
+                    backup.unlink()
+            except OSError:
+                pass
         return dest
     except PackError:
         raise

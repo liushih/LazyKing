@@ -504,3 +504,104 @@ def test_cli_list_marks_invalid_pack(tmp_path, monkeypatch, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload[0]["path"] == str(broken.resolve())
     assert "版本" in payload[0]["error"]
+    assert payload[0]["key"] is None
+    assert payload[0]["name"] == ""
+    assert payload[0]["remotes"] == []
+    assert payload[0]["local"] is None
+    assert payload[0]["local_exists"] is False
+
+
+def test_resolve_project_wraps_malformed_global_config_as_project_error(
+    make_repo, tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.yaml").write_text("tools_dir: D:/tools\nbroken: [oops\n", encoding="utf-8")
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    repo = make_repo("repo", "https://host/demo.git")
+
+    with pytest.raises(ProjectError, match="config.yaml"):
+        resolve_project(cwd=repo)
+
+
+def test_cli_config_and_collect_report_malformed_global_config(make_repo, tmp_path, monkeypatch, capsys):
+    from scripts import collect as collect_cli
+    from scripts import config as config_cli
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.yaml").write_text("tools_dir: D:/tools\nbroken: [oops\n", encoding="utf-8")
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    repo = make_repo("repo", "https://host/demo.git")
+    monkeypatch.chdir(repo)
+
+    assert config_cli.main(["check"]) == 2
+    assert "[配置]" in capsys.readouterr().out
+    assert collect_cli.main([]) == 2
+    assert "config.yaml" in capsys.readouterr().err
+
+
+def test_import_pack_rejects_unsupported_compression_as_pack_error(tmp_path):
+    archive = tmp_path / "unsupported.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("pack.yaml", "version: 1\nkey: demo\n")
+    raw = bytearray(archive.read_bytes())
+    local = raw.find(b"PK\x03\x04")
+    central = raw.find(b"PK\x01\x02")
+    assert local >= 0 and central >= 0
+    raw[local + 8 : local + 10] = (93).to_bytes(2, "little")
+    raw[central + 10 : central + 12] = (93).to_bytes(2, "little")
+    archive.write_bytes(raw)
+
+    with pytest.raises(PackError, match="导入资产包失败"):
+        import_pack(archive, tmp_path / "target")
+
+
+def test_import_pack_replace_restores_existing_pack_when_move_fails(tmp_path, monkeypatch):
+    import runtime.pack as pack_module
+
+    source = _write_pack(tmp_path / "source", "demo", ["https://host/demo.git"])
+    (source / "adapter.yaml").write_text("new\n", encoding="utf-8")
+    archive = tmp_path / "demo.zip"
+    pack_assets(source, archive)
+
+    target = tmp_path / "target"
+    existing = _write_pack(target, "demo", ["https://host/demo.git"])
+    (existing / "marker.txt").write_text("old", encoding="utf-8")
+
+    def failing_move(*args, **kwargs):
+        raise OSError("磁盘已满")
+
+    monkeypatch.setattr(pack_module.shutil, "move", failing_move)
+    with pytest.raises(PackError, match="磁盘已满"):
+        import_pack(archive, target, replace=True)
+    assert (existing / "marker.txt").read_text(encoding="utf-8") == "old"
+    assert not list(target.glob(".pack-backup-*"))
+
+
+def test_nested_pack_yaml_inside_valid_pack_is_ignored(make_repo, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("DATA_TOOLS_HOME", str(home))
+    monkeypatch.delenv("DATA_TOOLS_ASSETS_DIR", raising=False)
+    monkeypatch.delenv("DATA_TOOLS_PROJECT_KEY", raising=False)
+    assets_root = tmp_path / "assets"
+    demo = _write_pack(assets_root, "demo", ["https://host/demo.git"])
+    fixtures = demo / "scripts" / "fixtures"
+    fixtures.mkdir(parents=True)
+    (fixtures / "pack.yaml").write_text("version: 99\nkey: fixture\n", encoding="utf-8")
+    config.set_assets_dir(assets_root)
+
+    items = list_packs()
+    assert [item["key"] for item in items] == ["demo"]
+    assert all("error" not in item for item in items)
+
+    repo = make_repo("other", "https://host/other.git")
+    (repo / ".data-tools").mkdir()
+    project = resolve_project(cwd=repo)
+    assert project.key == "host/other"
+    assert project.assets == (repo / ".data-tools").resolve()
+    assert project.assets_source == "repo"

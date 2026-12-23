@@ -270,6 +270,26 @@ def _trusted_pack_dir(pack_dir: Path | None, repo_root: Path | None) -> Path | N
     return None
 
 
+def _iter_pack_dirs(base: Path) -> list[Path]:
+    found: list[Path] = []
+
+    def walk(directory: Path) -> None:
+        if (directory / PACK_FILE).is_file():
+            found.append(directory)
+            return
+        for child in sorted(directory.iterdir(), key=lambda item: item.name):
+            if not child.is_dir() or child.is_symlink():
+                continue
+            if child.name in {".git", "__pycache__", ".venv"}:
+                continue
+            if child.name.startswith((".pack-import-", ".pack-backup-")):
+                continue
+            walk(child)
+
+    walk(base)
+    return found
+
+
 def _scan_packs(
     root: Path | None = None,
 ) -> tuple[list[tuple[Path, dict]], list[tuple[Path, ProjectError]]]:
@@ -278,10 +298,7 @@ def _scan_packs(
         return [], []
     valid: list[tuple[Path, dict]] = []
     invalid: list[tuple[Path, ProjectError]] = []
-    for manifest in base.rglob(PACK_FILE):
-        if not manifest.is_file():
-            continue
-        pack_dir = manifest.parent
+    for pack_dir in _iter_pack_dirs(base):
         try:
             loaded = load_pack_manifest(pack_dir)
         except ProjectError as exc:
@@ -388,7 +405,7 @@ def _build_project(
     )
 
 
-def _resolve_project(explicit: str | None, cwd: Path | None, *, register: bool) -> Project:
+def _resolve_project_inner(explicit: str | None, cwd: Path | None, *, register: bool) -> Project:
     where = Path(cwd) if cwd is not None else Path.cwd()
     if where.is_file():
         where = where.parent
@@ -448,6 +465,15 @@ def _resolve_project(explicit: str | None, cwd: Path | None, *, register: bool) 
         except OSError:
             pass
     return project
+
+
+def _resolve_project(explicit: str | None, cwd: Path | None, *, register: bool) -> Project:
+    try:
+        return _resolve_project_inner(explicit, cwd, register=register)
+    except ProjectError:
+        raise
+    except config.ConfigError as exc:
+        raise ProjectError(str(exc)) from exc
 
 
 def detect_project(cwd: Path | None = None) -> Project:

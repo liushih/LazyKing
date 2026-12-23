@@ -108,7 +108,17 @@ def _cmd_list(args: argparse.Namespace) -> int:
         payload = []
         for item in packs:
             if item.get("error") is not None:
-                payload.append({"path": item["path"], "error": item["error"]})
+                payload.append(
+                    {
+                        "key": None,
+                        "name": "",
+                        "path": item["path"],
+                        "remotes": [],
+                        "local": None,
+                        "local_exists": False,
+                        "error": item["error"],
+                    }
+                )
                 continue
             local = home.joinpath("projects", *item["key"].split("/"))
             payload.append(

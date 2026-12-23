@@ -169,6 +169,6 @@ Expand-Archive -Path D:\share\hexincloud-test-assets.zip -DestinationPath C:\pro
 
 改运行行为时用 `scripts/bump_version.py` 同步升版本号并放在同一提交；提交后由维护者决定是否推送。详细边界见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## License
+## 许可证
 
 MIT，见 [LICENSE](LICENSE)。

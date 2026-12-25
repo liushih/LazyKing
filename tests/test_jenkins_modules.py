@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from runtime.jenkins.config import ModuleSpec
-from runtime.jenkins.modules import ModulesError, changed_files, infer_modules, unpushed_commits
+from runtime.jenkins.modules import (
+    ModulesError,
+    changed_files,
+    infer_modules,
+    remote_branch_tip,
+    unpushed_commits,
+)
 
 
 def _mod(name, *paths):
@@ -123,3 +129,24 @@ def test_uncommitted_files_lists_modified_and_untracked(repo):
     (repo / "svc").mkdir()
     (repo / "svc" / "new.py").write_text("x", encoding="utf-8")
     assert sorted(uncommitted_files(repo)) == ["README.md", "svc/new.py"]
+
+
+def test_remote_branch_tip_resolves_jenkins_branch_ref(repo, tmp_path):
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "-q", "origin", "main")
+    tip = _git(repo, "rev-parse", "HEAD")
+    assert remote_branch_tip(repo, "refs/remotes/origin/main") == tip
+    assert remote_branch_tip(repo, "refs/heads/main") == tip
+    assert remote_branch_tip(repo, "refs/remotes/origin/missing") is None
+
+
+def test_remote_branch_tip_rejects_unrecognized_ref(repo):
+    with pytest.raises(ModulesError):
+        remote_branch_tip(repo, "refs/tags/v1")
+
+
+def test_remote_branch_tip_requires_unambiguous_remote(repo):
+    with pytest.raises(ModulesError):
+        remote_branch_tip(repo, "refs/remotes/origin/main")

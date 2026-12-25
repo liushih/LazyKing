@@ -61,6 +61,9 @@ class InFlightBuild:
     number: int | None = None
     item_id: int | None = None
     queue_id: int | None = None
+    revision: str | None = None
+    branch_ref: str | None = None
+    url: str | None = None
 
 
 def _parse_params(text: object) -> dict[str, str]:
@@ -80,6 +83,18 @@ def _build_params(raw: dict) -> dict[str, str]:
         if parameters:
             return {str(p["name"]): str(p.get("value", "")) for p in parameters}
     return {}
+
+
+def _build_revision(raw: dict) -> tuple[str | None, str | None]:
+    for action in raw.get("actions") or []:
+        revision = action.get("lastBuiltRevision")
+        if not revision:
+            continue
+        sha = str(revision.get("SHA1") or "") or None
+        branches = revision.get("branch") or []
+        ref = str(branches[0].get("name") or "") if branches else ""
+        return sha, ref or None
+    return None, None
 
 
 class JenkinsClient:
@@ -259,7 +274,10 @@ class JenkinsClient:
     def in_flight(self, job: str) -> list[InFlightBuild]:
         """该任务排队中的项和正在运行的构建。"""
         active = [item for item in self.queue_items() if item.job == job]
-        tree = "builds[number,building,queueId,actions[parameters[name,value]]]"
+        tree = (
+            "builds[number,building,queueId,url,"
+            "actions[parameters[name,value],lastBuiltRevision[SHA1,branch[name]]]]"
+        )
         data = self._request(
             "GET", f"{self.job_path(job)}/api/json", job=job, params={"tree": tree}
         ).json()
@@ -267,6 +285,7 @@ class JenkinsClient:
             if not raw.get("building"):
                 continue
             queue_id = raw.get("queueId")
+            revision, branch_ref = _build_revision(raw)
             active.append(
                 InFlightBuild(
                     "build",
@@ -274,6 +293,9 @@ class JenkinsClient:
                     _build_params(raw),
                     number=int(raw["number"]),
                     queue_id=None if queue_id is None else int(queue_id),
+                    revision=revision,
+                    branch_ref=branch_ref,
+                    url=str(raw.get("url") or "") or None,
                 )
             )
         return active

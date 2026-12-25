@@ -79,3 +79,46 @@ def uncommitted_files(repo: Path) -> list[str]:
     tracked = _git(repo, "diff", "--name-only", "HEAD")
     untracked = _git(repo, "ls-files", "--others", "--exclude-standard")
     return [line for line in (tracked + "\n" + untracked).splitlines() if line.strip()]
+
+
+def branch_from_ref(ref: str) -> str | None:
+    ref = ref.strip()
+    if ref.startswith("refs/remotes/"):
+        rest = ref[len("refs/remotes/"):]
+        _, sep, branch = rest.partition("/")
+        return branch or None if sep else None
+    if ref.startswith("refs/heads/"):
+        return ref[len("refs/heads/"):] or None
+    return None
+
+
+def _git_remote(repo: Path) -> str:
+    remotes = [line.strip() for line in _git(repo, "remote").splitlines() if line.strip()]
+    if "origin" in remotes:
+        return "origin"
+    if len(remotes) == 1:
+        return remotes[0]
+    raise ModulesError("无法确定 Git 远端，不能用 origin 解析 Jenkins 构建分支")
+
+
+def remote_branch_tip(repo: Path, branch_ref: str) -> str | None:
+    """返回 Jenkins 构建分支在当前远端的最新提交；无法解析或远端没有该分支时返回 None。"""
+    branch = branch_from_ref(branch_ref)
+    if branch is None:
+        raise ModulesError(f"无法从 Jenkins 构建分支 {branch_ref} 解析分支名")
+    remote = _git_remote(repo)
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "ls-remote", remote, f"refs/heads/{branch}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+        )
+    except subprocess.TimeoutExpired:
+        raise ModulesError(f"读取远端分支 {branch} 超时") from None
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        raise ModulesError(detail[-1] if detail else f"读取远端分支 {branch} 失败")
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == f"refs/heads/{branch}":
+            return parts[0]
+    return None

@@ -178,9 +178,11 @@ def test_in_flight_lists_queue_items_and_running_builds_for_job():
             {"id": 5, "params": "BRANCH=dev", "task": {"name": "other", "url": f"{BASE}/job/other/"}},
         ]}),
         "/job/order/api/json": _Resp(body={"builds": [
-            {"number": 57, "building": True, "queueId": 2, "actions": [
+            {"number": 57, "building": True, "queueId": 2, "url": f"{BASE}/job/order/57/", "actions": [
                 {"_class": "hudson.model.ParametersAction",
                  "parameters": [{"name": "BRANCH", "value": "dev"}]},
+                {"_class": "hudson.plugins.git.util.BuildData",
+                 "lastBuiltRevision": {"SHA1": "a" * 40, "branch": [{"name": "refs/remotes/origin/dev"}]}},
             ]},
             {"number": 56, "building": False, "actions": []},
         ]}),
@@ -191,6 +193,21 @@ def test_in_flight_lists_queue_items_and_running_builds_for_job():
         ("build", 57, None, {"BRANCH": "dev"}),
     ]
     assert items[1].queue_id == 2
+    assert items[1].revision == "a" * 40
+    assert items[1].branch_ref == "refs/remotes/origin/dev"
+    assert items[1].url == f"{BASE}/job/order/57/"
+
+
+def test_in_flight_build_without_git_metadata_has_empty_revision():
+    sess = _Sess({
+        "/queue/api/json": _Resp(body={"items": []}),
+        "/job/order/api/json": _Resp(body={"builds": [
+            {"number": 57, "building": True, "queueId": 2, "actions": []},
+        ]}),
+    })
+    item = _client(sess).in_flight("order")[0]
+    assert item.revision is None
+    assert item.branch_ref is None
 
 
 def test_cancel_queue_item_posts_cancel_item_with_id():

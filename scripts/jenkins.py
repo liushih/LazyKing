@@ -6,7 +6,7 @@ import argparse
 import re
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -34,6 +34,7 @@ from runtime.jenkins.modules import (  # noqa: E402
     changed_files,
     current_branch,
     infer_modules,
+    remote_branch_tip,
     uncommitted_files,
     unpushed_commits,
 )
@@ -70,6 +71,7 @@ def _build_parser() -> argparse.ArgumentParser:
     build.add_argument("--repo", default=None)
     build.add_argument("--sequential", action="store_true", help="前一个成功再触发下一个")
     build.add_argument("--no-wait", action="store_true", help="只触发，不等结果")
+    build.add_argument("--force", action="store_true", help="取消或停止已有在途构建后重新触发")
     build.add_argument("--dry-run", action="store_true", help="只回显计划，不触发")
     return parser
 
@@ -282,29 +284,105 @@ def _same_content(wanted: dict[str, str] | None, active: InFlightBuild) -> bool:
     return wanted is None or active.params == wanted
 
 
+def _short_sha(sha: str | None) -> str:
+    return (sha or "")[:12] or "未知"
+
+
+@dataclass
+class ExistingPlan:
+    reuse: InFlightBuild | None = None
+    note: str = ""
+    not_reused: list[tuple[InFlightBuild, str]] = field(default_factory=list)
+    cancel: list[InFlightBuild] = field(default_factory=list)
+
+
+def _in_flight(client, item: PlannedBuild) -> list[InFlightBuild]:
+    try:
+        return client.in_flight(item.job)
+    except JenkinsError as exc:
+        print(f"[{exc.kind}] {item.module} → {item.job} 读取排队状态失败，照常触发：{exc}")
+        return []
+
+
+def _plan_existing(
+    client,
+    item: PlannedBuild,
+    repo: Path,
+    *,
+    force: bool = False,
+    own_queue_ids: set[int] | None = None,
+) -> ExistingPlan:
+    active = _in_flight(client, item)
+    candidates = [build for build in active if _same_content(item.params, build)]
+    if not candidates:
+        return ExistingPlan()
+    if force:
+        own = own_queue_ids or set()
+        cancel = [
+            build
+            for build in candidates
+            if build.item_id not in own and build.queue_id not in own
+        ]
+        return ExistingPlan(cancel=cancel)
+
+    queued = [build for build in candidates if build.kind == "queue"]
+    if queued:
+        return ExistingPlan(reuse=queued[0], note="开始时会拉取最新代码")
+
+    tips: dict[str, tuple[str | None, str | None]] = {}
+    plan = ExistingPlan()
+    for build in candidates:
+        if not build.revision:
+            plan.not_reused.append((build, "构建记录缺少提交信息"))
+            continue
+        if not build.branch_ref:
+            plan.not_reused.append((build, "构建记录缺少分支信息"))
+            continue
+        if build.branch_ref not in tips:
+            try:
+                tip = remote_branch_tip(repo, build.branch_ref)
+                error = None if tip else f"远端没有 {build.branch_ref} 对应的分支"
+            except ModulesError as exc:
+                tip, error = None, str(exc)
+            tips[build.branch_ref] = (tip, error)
+        tip, error = tips[build.branch_ref]
+        if error:
+            plan.not_reused.append((build, f"无法确认是否包含最新代码：{error}"))
+            continue
+        if build.revision == tip:
+            plan.reuse = build
+            plan.note = f"已包含最新提交 {_short_sha(tip)}"
+            return plan
+        plan.not_reused.append(
+            (build, f"基于 {_short_sha(build.revision)}，最新提交是 {_short_sha(tip)}")
+        )
+    return plan
+
+
+def _reuse_label(active: InFlightBuild, note: str) -> str:
+    if active.kind == "queue":
+        return f"排队中的构建（队列 #{active.item_id}，{note}）"
+    return f"正在运行的构建 #{active.number}（{note}）"
+
+
+def _new_build_note(item: PlannedBuild, plan: ExistingPlan) -> str | None:
+    if not plan.not_reused:
+        return None
+    details = "；".join(
+        f"#{build.number} {reason}" if build.number is not None else reason
+        for build, reason in plan.not_reused
+    )
+    return f"[新构建] {item.module} → {item.job} 不复用已有构建（{details}），另触发新构建"
+
+
 def _active_label(active: InFlightBuild) -> str:
     if active.kind == "queue":
         return f"取消排队中的构建（队列 #{active.item_id}）"
     return f"停止正在运行的构建 #{active.number}"
 
 
-def _duplicates(client, item: PlannedBuild, own_queue_ids: set[int]) -> list[InFlightBuild]:
-    try:
-        active = client.in_flight(item.job)
-    except JenkinsError as exc:
-        print(f"[{exc.kind}] {item.module} → {item.job} 读取排队状态失败，照常触发：{exc}")
-        return []
-    return [
-        build
-        for build in active
-        if _same_content(item.params, build)
-        and build.item_id not in own_queue_ids
-        and build.queue_id not in own_queue_ids
-    ]
-
-
-def _cancel_duplicates(client, item: PlannedBuild, own_queue_ids: set[int]) -> None:
-    for active in _duplicates(client, item, own_queue_ids):
+def _cancel_existing(client, item: PlannedBuild, builds: list[InFlightBuild]) -> None:
+    for active in builds:
         try:
             if active.kind == "queue":
                 client.cancel_queue_item(active.item_id)
@@ -355,6 +433,13 @@ def _takeover_line(item: PlannedBuild, build: InFlightBuild, reason: str) -> str
     return f"[接管] {item.module} → {item.job} {reason}，改为跟踪{target}"
 
 
+@dataclass
+class BuildTarget:
+    queue_url: str | None = None
+    number: int | None = None
+    triggered: bool = False
+
+
 def _build(cfg, client, args, project: Project) -> int:
     repo = Path(args.repo) if args.repo else project.root
     modules = _select_modules(cfg, args, repo)
@@ -365,16 +450,28 @@ def _build(cfg, client, args, project: Project) -> int:
         print(f"分支：{branch}  环境：{args.env}  Jenkins：{cfg.base_url}")
         for item in planned:
             print(_describe(item))
-            for active in _duplicates(client, item, set()):
-                print(f"[将取消] {item.module} → {item.job} {_active_label(active)}")
+            plan = _plan_existing(client, item, repo, force=args.force)
+            if plan.cancel:
+                for active in plan.cancel:
+                    print(f"[将取消] {item.module} → {item.job} {_active_label(active)}")
+            elif plan.reuse:
+                print(
+                    f"[将复用] {item.module} → {item.job} "
+                    f"{_reuse_label(plan.reuse, plan.note)}"
+                )
+            else:
+                note = _new_build_note(item, plan)
+                if note:
+                    print(note.replace("[新构建]", "[将新建]", 1))
         return EXIT_OK
 
     timeout_s = cfg.build_timeout_minutes * 60
     ok = True
     own_queue_ids: set[int] = set()
 
-    def finish(item: PlannedBuild, queue_url: str) -> bool:
-        number: int | None = None
+    def finish(item: PlannedBuild, target: BuildTarget) -> bool:
+        number = target.number
+        queue_url = target.queue_url
         takeovers = 0
         while True:
             try:
@@ -431,8 +528,33 @@ def _build(cfg, client, args, project: Project) -> int:
                     print(f"（读取控制台失败：{exc}）")
             return result == "SUCCESS"
 
-    def trigger(item: PlannedBuild) -> str | None:
-        _cancel_duplicates(client, item, own_queue_ids)
+    def start(item: PlannedBuild) -> BuildTarget | None:
+        plan = _plan_existing(
+            client, item, repo, force=args.force, own_queue_ids=own_queue_ids
+        )
+        if plan.cancel:
+            _cancel_existing(client, item, plan.cancel)
+        elif plan.reuse:
+            active = plan.reuse
+            if active.kind == "queue":
+                queue_url = client.queue_item_url(active.item_id)
+                if active.item_id is not None:
+                    own_queue_ids.add(active.item_id)
+                print(
+                    f"[复用] {item.module} → {item.job} "
+                    f"{_reuse_label(active, plan.note)} {queue_url}"
+                )
+                return BuildTarget(queue_url=queue_url)
+            line = (
+                f"[复用] {item.module} → {item.job} "
+                f"{_reuse_label(active, plan.note)} {active.url or ''}"
+            )
+            print(line.rstrip())
+            return BuildTarget(number=active.number)
+        else:
+            note = _new_build_note(item, plan)
+            if note:
+                print(note)
         try:
             queue_url = client.trigger(item.job, item.params)
         except JenkinsError as exc:
@@ -441,31 +563,32 @@ def _build(cfg, client, args, project: Project) -> int:
         item_id = _queue_item_id(queue_url)
         if item_id is not None:
             own_queue_ids.add(item_id)
-        return queue_url
+        return BuildTarget(queue_url=queue_url, triggered=True)
 
     if args.sequential:
         for index, item in enumerate(planned):
-            queue_url = trigger(item)
-            if queue_url is None or (not args.no_wait and not finish(item, queue_url)):
+            target = start(item)
+            if target is None or (not args.no_wait and not finish(item, target)):
                 ok = False
                 for rest in planned[index + 1:]:
                     print(f"[未触发] {rest.module} → {rest.job}")
                 break
-            if args.no_wait:
-                print(f"[已触发] {item.module} → {item.job} 队列 {queue_url}")
+            if args.no_wait and target.triggered:
+                print(f"[已触发] {item.module} → {item.job} 队列 {target.queue_url}")
         return EXIT_OK if ok else EXIT_FAIL
 
-    queued: list[tuple[PlannedBuild, str]] = []
+    started: list[tuple[PlannedBuild, BuildTarget]] = []
     for item in planned:
-        queue_url = trigger(item)
-        if queue_url is None:
+        target = start(item)
+        if target is None:
             ok = False
         else:
-            queued.append((item, queue_url))
-    for item, queue_url in queued:
+            started.append((item, target))
+    for item, target in started:
         if args.no_wait:
-            print(f"[已触发] {item.module} → {item.job} 队列 {queue_url}")
-        elif not finish(item, queue_url):
+            if target.triggered:
+                print(f"[已触发] {item.module} → {item.job} 队列 {target.queue_url}")
+        elif not finish(item, target):
             ok = False
     return EXIT_OK if ok else EXIT_FAIL
 

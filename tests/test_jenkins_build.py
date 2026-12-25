@@ -9,6 +9,7 @@ from runtime.jenkins.client import (
     JenkinsError,
     JobParam,
 )
+from runtime.jenkins.modules import ModulesError
 from scripts.jenkins import main
 from test_jenkins_modules import _commit, _git
 
@@ -34,7 +35,10 @@ class _FakeClient:
         self.inflight_errors = set()
         self.cancel_jobs = set()
         self.cancelled_queue_urls = set()
+        self.cancel_replacements = []
         self.build_results = {}
+        self.next_item = 1
+        self.next_number = 57
 
     def job_params(self, job):
         self.calls.append(("job_params", job))
@@ -60,11 +64,14 @@ class _FakeClient:
         self.calls.append(("trigger", job, params))
         if job in self.trigger_errors:
             raise self.trigger_errors[job]
-        item_id = len(self.queue) + 1
+        item_id = self.next_item
+        self.next_item += 1
+        number = self.next_number
+        self.next_number += 1
         url = f"{BASE}/queue/item/{item_id}/"
-        self.queue[url] = (job, 57 + len(self.queue))
+        self.queue[url] = (job, number)
         self.inflight.setdefault(job, []).append(
-            InFlightBuild("queue", job, dict(params or {}), item_id=item_id)
+            InFlightBuild("queue", job, dict(params or {}), item_id=item_id, url=url)
         )
         return url
 
@@ -80,6 +87,8 @@ class _FakeClient:
             self.cancelled_queue_urls.discard(queue_url)
             item_id = int(queue_url.rstrip("/").rsplit("/", 1)[-1])
             self.inflight[job] = [i for i in self.inflight.get(job, []) if i.item_id != item_id]
+            if self.cancel_replacements:
+                self.inflight.setdefault(job, []).append(self.cancel_replacements.pop(0))
             raise BuildCancelled(queue_url)
         return self.queue[queue_url][1]
 
@@ -170,6 +179,7 @@ def test_job_without_params_triggers_with_none_and_declared_with_dict(home, fake
     assert _run(["--env", "dev", "--module", "pay-service", "--branch", "b", "--no-wait"], fake) == 0
     assert ("trigger", "pay-dev", None) in fake.calls
 
+    fake.inflight.clear()
     fake.params["pay-dev"] = [JobParam("X", "StringParameterDefinition", "1", [])]
     assert _run(["--env", "dev", "--module", "pay-service", "--branch", "b", "--no-wait"], fake) == 0
     assert ("trigger", "pay-dev", {}) in fake.calls
@@ -261,28 +271,102 @@ def test_build_defaults_repo_to_project_root(home, fake, capsys):
     assert "BRANCH=feat" in out
 
 
-def test_duplicate_running_build_is_stopped_and_retriggered(home, fake, capsys):
+OLD_SHA = "a" * 40
+NEW_SHA = "b" * 40
+BRANCH_REF = "refs/remotes/origin/feature/x"
+
+
+def _running(number=10, revision=OLD_SHA, branch_ref=BRANCH_REF):
+    return InFlightBuild(
+        "build",
+        "order-dev",
+        {"BRANCH": "feature/x"},
+        number=number,
+        revision=revision,
+        branch_ref=branch_ref,
+        url=f"{BASE}/job/order-dev/{number}/",
+    )
+
+
+def test_queued_duplicate_is_reused_without_triggering(home, fake, capsys):
+    queued_url = fake.queue_item_url(7)
+    fake.queue[queued_url] = ("order-dev", 77)
     fake.inflight["order-dev"] = [
-        InFlightBuild("build", "order-dev", {"BRANCH": "feature/x"}, number=10)
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=7, url=queued_url)
     ]
+    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert fake.triggered() == []
+    assert ("wait_for_build", queued_url) in fake.calls
+    assert "[复用]" in out and "排队中的构建（队列 #7" in out
+    assert "[SUCCESS] order-service → order-dev #77" in out
+
+
+def test_queued_duplicate_no_params_job_is_reused(home, fake, capsys):
+    queued_url = fake.queue_item_url(7)
+    fake.queue[queued_url] = ("pay-dev", 77)
+    fake.inflight["pay-dev"] = [InFlightBuild("queue", "pay-dev", {}, item_id=7, url=queued_url)]
+    code = _run([
+        "--env", "dev", "--module", "pay-service", "--branch", "b",
+    ], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert fake.triggered() == []
+    assert "[复用]" in out
+
+
+def test_running_build_with_latest_commit_is_reused(home, fake, capsys, monkeypatch):
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", lambda repo, ref: NEW_SHA)
+    fake.inflight["order-dev"] = [_running(revision=NEW_SHA)]
+    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert fake.triggered() == []
+    assert ("wait_finished", "order-dev", 10) in fake.calls
+    assert "[复用]" in out and "正在运行的构建 #10" in out
+    assert f"已包含最新提交 {NEW_SHA[:12]}" in out
+    assert "[SUCCESS] order-service → order-dev #10" in out
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+
+
+def test_running_build_with_older_commit_triggers_new_without_stopping(
+    home, fake, capsys, monkeypatch
+):
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", lambda repo, ref: NEW_SHA)
+    fake.inflight["order-dev"] = [_running(revision=OLD_SHA)]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake)
     out = capsys.readouterr().out
     assert code == 0
-    assert ("stop_build", "order-dev", 10) in fake.calls
     assert fake.triggered() == ["order-dev"]
-    assert "[取消]" in out and "停止正在运行的构建 #10" in out
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+    assert "[新构建]" in out
+    assert f"基于 {OLD_SHA[:12]}" in out and f"最新提交是 {NEW_SHA[:12]}" in out
 
 
-def test_queued_duplicate_is_cancelled_and_retriggered(home, fake, capsys):
-    fake.inflight["order-dev"] = [
-        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=7)
-    ]
+def test_running_build_missing_revision_triggers_new_without_stopping(home, fake, capsys):
+    fake.inflight["order-dev"] = [_running(revision=None)]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake)
     out = capsys.readouterr().out
     assert code == 0
-    assert ("cancel_queue_item", 7) in fake.calls
     assert fake.triggered() == ["order-dev"]
-    assert "取消排队中的构建（队列 #7）" in out
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+    assert "构建记录缺少提交信息" in out
+
+
+def test_running_build_revision_lookup_failure_triggers_new(home, fake, capsys, monkeypatch):
+    def boom(repo, ref):
+        raise ModulesError("读取远端分支 feature/x 失败")
+
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", boom)
+    fake.inflight["order-dev"] = [_running(revision=OLD_SHA)]
+    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert fake.triggered() == ["order-dev"]
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+    assert "无法确认是否包含最新代码" in out
+    assert "读取远端分支 feature/x 失败" in out
 
 
 def test_in_flight_build_with_other_params_is_left_alone(home, fake):
@@ -294,17 +378,72 @@ def test_in_flight_build_with_other_params_is_left_alone(home, fake):
     assert fake.triggered() == ["order-dev"]
 
 
-def test_job_without_params_treats_any_in_flight_build_as_duplicate(home, fake):
+def test_job_without_params_running_build_without_revision_is_not_reused(home, fake, capsys):
     fake.inflight["pay-dev"] = [InFlightBuild("build", "pay-dev", {}, number=3)]
     assert _run(["--env", "dev", "--module", "pay-service", "--branch", "b", "--no-wait"], fake) == 0
-    assert ("stop_build", "pay-dev", 3) in fake.calls
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+    assert fake.triggered() == ["pay-dev"]
+    assert "构建记录缺少提交信息" in capsys.readouterr().out
 
 
-def test_dry_run_reports_planned_cancel_without_cancelling(home, fake, capsys):
-    fake.inflight["order-dev"] = [
-        InFlightBuild("build", "order-dev", {"BRANCH": "feature/x"}, number=10)
-    ]
+def test_dry_run_reports_planned_reuse_without_triggering(home, fake, capsys, monkeypatch):
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", lambda repo, ref: NEW_SHA)
+    fake.inflight["order-dev"] = [_running(revision=NEW_SHA)]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--dry-run"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "[将复用]" in out and "正在运行的构建 #10" in out
+    assert fake.triggered() == []
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+
+
+def test_dry_run_reports_planned_new_build_for_stale_running_build(
+    home, fake, capsys, monkeypatch
+):
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", lambda repo, ref: NEW_SHA)
+    fake.inflight["order-dev"] = [_running(revision=OLD_SHA)]
+    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--dry-run"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "[将新建]" in out and OLD_SHA[:12] in out and NEW_SHA[:12] in out
+    assert fake.triggered() == []
+    assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
+
+
+def test_force_stops_running_duplicate_and_retriggers(home, fake, capsys):
+    fake.inflight["order-dev"] = [_running(revision=NEW_SHA)]
+    code = _run([
+        "--env", "dev", "--module", "order-service", "--branch", "feature/x",
+        "--force", "--no-wait",
+    ], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert ("stop_build", "order-dev", 10) in fake.calls
+    assert fake.triggered() == ["order-dev"]
+    assert "[取消]" in out and "停止正在运行的构建 #10" in out
+
+
+def test_force_cancels_queued_duplicate_and_retriggers(home, fake, capsys):
+    fake.inflight["order-dev"] = [
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=7)
+    ]
+    code = _run([
+        "--env", "dev", "--module", "order-service", "--branch", "feature/x",
+        "--force", "--no-wait",
+    ], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert ("cancel_queue_item", 7) in fake.calls
+    assert fake.triggered() == ["order-dev"]
+    assert "取消排队中的构建（队列 #7）" in out
+
+
+def test_dry_run_reports_planned_cancel_with_force(home, fake, capsys):
+    fake.inflight["order-dev"] = [_running(revision=NEW_SHA)]
+    code = _run([
+        "--env", "dev", "--module", "order-service", "--branch", "feature/x",
+        "--force", "--dry-run",
+    ], fake)
     out = capsys.readouterr().out
     assert code == 0
     assert "[将取消]" in out and "正在运行的构建 #10" in out
@@ -312,12 +451,13 @@ def test_dry_run_reports_planned_cancel_without_cancelling(home, fake, capsys):
     assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
 
 
-def test_cancel_failure_warns_and_still_triggers(home, fake, capsys):
-    fake.inflight["order-dev"] = [
-        InFlightBuild("build", "order-dev", {"BRANCH": "feature/x"}, number=10)
-    ]
+def test_force_cancel_failure_warns_and_still_triggers(home, fake, capsys):
+    fake.inflight["order-dev"] = [_running(revision=NEW_SHA)]
     fake.cancel_error = JenkinsError("当前账号无权访问任务 order-dev", "permission", "order-dev")
-    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake)
+    code = _run([
+        "--env", "dev", "--module", "order-service", "--branch", "feature/x",
+        "--force", "--no-wait",
+    ], fake)
     out = capsys.readouterr().out
     assert code == 0
     assert "[取消失败]" in out
@@ -333,29 +473,34 @@ def test_queue_check_failure_warns_and_still_triggers(home, fake, capsys):
     assert fake.triggered() == ["order-dev"]
 
 
-def test_one_run_does_not_cancel_its_own_queued_build(home, fake):
+def test_one_run_reuses_its_own_queued_build_for_alias_jobs(home, fake, capsys):
     data = yaml.safe_load((home.assets / "jenkins.yaml").read_text(encoding="utf-8"))
     data["modules"]["order-alias"] = {
         "paths": ["order-alias/"],
         "jobs": {"dev": "order-dev"},
         "params": {"BRANCH": "{branch}"},
     }
-    (home.assets / "jenkins.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    (home.assets / "jenkins.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+    )
     code = _run([
         "--env", "dev", "--module", "order-service", "--module", "order-alias",
         "--branch", "feature/x", "--no-wait",
     ], fake)
+    out = capsys.readouterr().out
     assert code == 0
     assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
-    assert fake.triggered() == ["order-dev", "order-dev"]
+    assert fake.triggered() == ["order-dev"]
+    assert "[已触发] order-service → order-dev" in out
+    assert "[复用] order-alias → order-dev" in out
 
 
 def test_cancelled_queue_item_takes_over_replacement_queued_build(home, fake, capsys):
     fake.cancel_jobs.add("order-dev")
     replacement = fake.queue_item_url(9)
     fake.queue[replacement] = ("order-dev", 77)
-    fake.inflight["order-dev"] = [
-        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=9)
+    fake.cancel_replacements = [
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=9, url=replacement)
     ]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
     out = capsys.readouterr().out
@@ -383,9 +528,9 @@ def test_takeover_follows_a_second_cancellation_to_final_build(home, fake, capsy
     fake.queue[first] = ("order-dev", 77)
     fake.queue[second] = ("order-dev", 88)
     fake.cancelled_queue_urls.add(first)
-    fake.inflight["order-dev"] = [
-        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=9),
-        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=10),
+    fake.cancel_replacements = [
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=9, url=first),
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/x"}, item_id=10, url=second),
     ]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
     out = capsys.readouterr().out

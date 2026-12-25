@@ -31,6 +31,7 @@ from runtime.jenkins.config import (  # noqa: E402
 )
 from runtime.jenkins.modules import (  # noqa: E402
     ModulesError,
+    branch_from_ref,
     changed_files,
     current_branch,
     infer_modules,
@@ -211,6 +212,8 @@ class PlannedBuild:
     module: str
     job: str
     params: dict[str, str] | None
+    branch: str = ""
+    branch_params: dict[str, str] = field(default_factory=dict)
 
 
 def _select_modules(cfg, args, repo: Path):
@@ -251,16 +254,27 @@ def _preflight(client, modules, env: str, branch: str) -> list[PlannedBuild]:
     planned: list[PlannedBuild] = []
     for module in modules:
         job = jobs[module.name]
-        given = {k: v.replace("{branch}", branch) for k, v in module.params.items()}
+        raw_params = {k: v.replace("{branch}", branch) for k, v in module.params.items()}
+        branch_params = {
+            k: v for k, v in raw_params.items() if "{branch}" in module.params[k]
+        }
         declared = client.job_params(job)
         names = {p.name for p in declared}
-        unknown = sorted(set(given) - names)
-        missing = [p.name for p in declared if p.required and p.name not in given]
+        unknown = sorted(set(raw_params) - names)
+        missing = [p.name for p in declared if p.required and p.name not in raw_params]
         if unknown:
             problems.append(f"任务 {job} 不认识参数 {', '.join(unknown)}（模块 {module.name}）")
         if missing:
             problems.append(f"任务 {job} 缺少必填参数 {', '.join(missing)}（模块 {module.name}）")
-        planned.append(PlannedBuild(module.name, job, given if declared else None))
+        planned.append(
+            PlannedBuild(
+                module.name,
+                job,
+                raw_params if declared else None,
+                branch=branch,
+                branch_params=branch_params,
+            )
+        )
     if problems:
         raise JenkinsConfigError("\n".join(problems))
     return planned
@@ -279,9 +293,18 @@ def _queue_item_id(queue_url: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _same_content(wanted: dict[str, str] | None, active: InFlightBuild) -> bool:
-    """无参数任务分不出内容，同任务的在途构建都算重复；有参数时按参数判断。"""
-    return wanted is None or active.params == wanted
+def _branch_matches(item: PlannedBuild, active: InFlightBuild) -> bool | None:
+    """按 Jenkins 记录的分支判断是否同分支；无分支参数的任务固定构建同一分支。"""
+    if not item.branch_params:
+        return True
+    if active.kind == "build":
+        if not active.branch_ref:
+            return None
+        actual = branch_from_ref(active.branch_ref)
+        if actual is None:
+            return None
+        return actual == item.branch
+    return all(active.params.get(k) == v for k, v in item.branch_params.items())
 
 
 def _short_sha(sha: str | None) -> str:
@@ -313,7 +336,7 @@ def _plan_existing(
     own_queue_ids: set[int] | None = None,
 ) -> ExistingPlan:
     active = _in_flight(client, item)
-    candidates = [build for build in active if _same_content(item.params, build)]
+    candidates = [build for build in active if _branch_matches(item, build) is not False]
     if not candidates:
         return ExistingPlan()
     if force:
@@ -402,7 +425,7 @@ MAX_TAKEOVERS = 5
 def _replacement(
     client, item: PlannedBuild, own_queue_ids: set[int], exclude_build: int | None = None
 ):
-    """找同任务、同参数的在途构建；对方可能还没来得及触发，观望一会儿再放弃。"""
+    """找同任务、同分支的在途构建；对方可能还没来得及触发，观望一会儿再放弃。"""
     deadline = time.monotonic() + TAKEOVER_WAIT_S
     while True:
         try:
@@ -411,7 +434,7 @@ def _replacement(
             print(f"[{exc.kind}] {item.module} → {item.job} 读取排队状态失败：{exc}")
             return None
         for build in active:
-            if not _same_content(item.params, build):
+            if _branch_matches(item, build) is not True:
                 continue
             if build.item_id is not None and build.item_id in own_queue_ids:
                 continue

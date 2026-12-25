@@ -369,13 +369,56 @@ def test_running_build_revision_lookup_failure_triggers_new(home, fake, capsys, 
     assert "读取远端分支 feature/x 失败" in out
 
 
-def test_in_flight_build_with_other_params_is_left_alone(home, fake):
+def test_running_build_on_other_branch_is_ignored(home, fake, capsys, monkeypatch):
+    def unexpected(repo, ref):
+        raise AssertionError(f"不同分支不应查远端提交：{ref}")
+
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", unexpected)
     fake.inflight["order-dev"] = [
-        InFlightBuild("build", "order-dev", {"BRANCH": "someone-else"}, number=10)
+        _running(revision=NEW_SHA, branch_ref="refs/remotes/origin/feature/other")
     ]
     assert _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake) == 0
     assert not any(c[0] in ("stop_build", "cancel_queue_item") for c in fake.calls)
     assert fake.triggered() == ["order-dev"]
+    out = capsys.readouterr().out
+    assert "[复用]" not in out
+
+
+def test_queued_build_on_other_branch_is_ignored(home, fake, capsys):
+    fake.inflight["order-dev"] = [
+        InFlightBuild("queue", "order-dev", {"BRANCH": "feature/other"}, item_id=7)
+    ]
+    assert _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x", "--no-wait"], fake) == 0
+    assert ("cancel_queue_item", 7) not in fake.calls
+    assert fake.triggered() == ["order-dev"]
+    assert "[复用]" not in capsys.readouterr().out
+
+
+def test_non_branch_param_differences_do_not_prevent_reuse(home, fake, capsys, monkeypatch):
+    data = yaml.safe_load((home.assets / "jenkins.yaml").read_text(encoding="utf-8"))
+    data["modules"]["order-service"]["params"]["EXTRA"] = "x"
+    (home.assets / "jenkins.yaml").write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8"
+    )
+    fake.params["order-dev"].append(JobParam("EXTRA", "StringParameterDefinition", "x", []))
+    monkeypatch.setattr(jenkins_cli, "remote_branch_tip", lambda repo, ref: NEW_SHA)
+    fake.inflight["order-dev"] = [
+        InFlightBuild(
+            "build",
+            "order-dev",
+            {"BRANCH": "feature/x", "EXTRA": "other"},
+            number=10,
+            revision=NEW_SHA,
+            branch_ref=BRANCH_REF,
+            url=f"{BASE}/job/order-dev/10/",
+        )
+    ]
+    code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert fake.triggered() == []
+    assert "[复用]" in out and "正在运行的构建 #10" in out
+    assert "[SUCCESS] order-service → order-dev #10" in out
 
 
 def test_job_without_params_running_build_without_revision_is_not_reused(home, fake, capsys):
@@ -513,7 +556,9 @@ def test_cancelled_queue_item_takes_over_replacement_queued_build(home, fake, ca
 def test_aborted_build_takes_over_running_replacement(home, fake, capsys):
     fake.build_results[("order-dev", 57)] = "ABORTED"
     fake.inflight["order-dev"] = [
-        InFlightBuild("build", "order-dev", {"BRANCH": "feature/x"}, number=77)
+        InFlightBuild(
+            "build", "order-dev", {"BRANCH": "feature/x"}, number=77, branch_ref=BRANCH_REF
+        )
     ]
     code = _run(["--env", "dev", "--module", "order-service", "--branch", "feature/x"], fake)
     out = capsys.readouterr().out

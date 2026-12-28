@@ -255,13 +255,19 @@ def test_diagnosis_lists_layout_problems(page, fixture_url, tmp_path):
                 "min_gap": 8,
                 "reason": "垂直间距 3px，小于最小间距 8px",
             },
+            {
+                "kind": "missing_container",
+                "reason": "检查容器未出现或不可见",
+            },
         ],
         "scan_limited": False,
     }
     out = capture(page, workspace, flow, result, PageCollector())
     text = (out / "diagnosis.md").read_text(encoding="utf-8")
     assert "## 布局问题" in text
-    assert 'button[data-testid="save"] 与 button.cancel-btn：控件重叠 50×25px' in text
-    assert 'button[data-testid="wide"]：超出容器 右侧 60px' in text
+    assert 'button[data-testid="save"]「保存」 与 button.cancel-btn「取消」：控件重叠 50×25px' in text
+    assert 'button[data-testid="wide"]「超宽按钮」：超出容器 右侧 60px' in text
     assert "垂直间距 3px，小于最小间距 8px" in text
+    assert "- [missing_container] 检查容器未出现或不可见" in text
+    assert "element：" not in text
     assert "ignore" in text and "min_gap" in text

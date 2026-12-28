@@ -532,11 +532,28 @@ def test_expect_layout_checks_vertical_min_gap(page, fixture_url, project):
 
 def test_expect_layout_can_disable_overlap_or_ignore_selectors(page, fixture_url, project):
     assert run(page, project, layout_flow(fixture_url, "overlap", overlap=False)).result == "pass"
+    assert run(page, project, layout_flow(fixture_url, "overflow", overflow=False)).result == "pass"
     assert run(page, project, layout_flow(fixture_url, "ignored", ignore=[".allow-overlap"])).result == "pass"
+    assert run(page, project, layout_flow(fixture_url, "ok", ignore=["[[["])).result == "pass"
+
+
+def test_expect_layout_ignore_does_not_match_container_or_ancestor(page, fixture_url, project):
+    container = run(page, project, layout_flow(
+        fixture_url, "ignored-container", ignore=[".ignored-container"], timeout=300))
+    assert container.result == "fail"
+    assert container.failure.detail["layout_problems"][0]["kind"] == "overlap"
+    ancestor = run(page, project, layout_flow(
+        fixture_url, "ignored-container", ignore=[".ignored-ancestor"], timeout=300))
+    assert ancestor.result == "pass"
+
+
+def test_expect_layout_tolerates_subpixel_overlap(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "tiny-overlap", min_gap=8, timeout=300))
+    assert result.result == "pass"
 
 
 def test_expect_layout_ignores_hidden_nested_and_scrollable_content(page, fixture_url, project):
-    for case in ("hidden", "nested", "scroll", "inner-scroll"):
+    for case in ("hidden", "hidden-ancestor", "nested", "scroll", "inner-scroll"):
         assert run(page, project, layout_flow(fixture_url, case)).result == "pass", case
 
 
@@ -553,12 +570,47 @@ def test_expect_layout_reports_missing_container(page, fixture_url, project):
     assert "容器未出现或不可见" in result.failure.message
 
 
+def test_expect_layout_reports_empty_fixed_container(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "empty-fixed", timeout=300))
+    assert result.result == "fail"
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "empty_container"
+    assert "没有可检查的控件或文本" in result.failure.message
+
+
+def test_expect_layout_reports_evaluation_error(monkeypatch):
+    from runtime.browser.flow import StepAssertion
+    from runtime.browser.layout import check_layout
+
+    class BrokenLocator:
+        def is_visible(self):
+            return True
+
+        def evaluate(self, script, args):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr("runtime.browser.layout.find", lambda *args, **kwargs: BrokenLocator())
+    with pytest.raises(StepAssertion) as excinfo:
+        check_layout(None, {"locator": {"testid": "x"}}, {}, 30)
+    problem = excinfo.value.detail["layout_problems"][0]
+    assert problem["kind"] == "missing_container"
+    assert "评估异常" in problem["reason"] and "boom" in problem["reason"]
+
+
 def test_expect_layout_caps_problem_count(page, fixture_url, project):
     result = run(page, project, layout_flow(fixture_url, "many", timeout=1500))
     problems = result.failure.detail["layout_problems"]
     assert len(problems) == 50
+    assert result.failure.detail["scan_limited"] is True
     assert all(len((p.get("first") or p.get("element") or {}).get("text") or "") <= 60 for p in problems)
-    assert "50" in result.failure.message
+    assert "50" in result.failure.message and "扫描已达上限" in result.failure.message
+
+
+def test_expect_layout_marks_scan_limited_when_controls_are_capped(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "control-limit", timeout=1500))
+    assert result.result == "fail"
+    assert result.failure.detail["scan_limited"] is True
+    assert "扫描已达上限" in result.failure.message
 
 
 def test_expect_display_declared_value_uses_innermost_match(page, fixture_url, project):

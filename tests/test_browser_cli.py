@@ -532,6 +532,40 @@ steps:
     assert "## 显示问题" in text and "客户名称" in text
 
 
+def test_cli_run_writes_layout_problems_to_diagnosis(cli_project, fixture_url, capsys):
+    from runtime.browser.driver import find_chrome
+
+    if not find_chrome():
+        pytest.skip("系统 Chrome 不可用")
+
+    (cli_project.assets / "browser" / "browser.yaml").write_text(
+        "version: 1\nproject: demo\nenvs:\n  dev:\n    base_url: ${WEB}\n"
+        "defaults:\n  env: dev\n  timeout_ms: 1200\n  headless: true\n  resident: false\n",
+        encoding="utf-8",
+    )
+    (cli_project.assets / "browser" / "flows" / "layout.yaml").write_text(
+        """version: 1
+flow: layout
+description: 布局检查
+env: dev
+steps:
+  - name: 打开
+    goto: ${BASE_URL}/layout.html
+  - name: 布局检查
+    expect_layout:
+      locator: {testid: overlap}
+    timeout: 800
+""",
+        encoding="utf-8",
+    )
+    (cli_project.local / ".env").write_text(f"WEB={fixture_url}\n", encoding="utf-8")
+
+    assert cli.main(["run", "--project", "demo", "--flow", "layout", "--env", "dev"]) == 1
+    diagnosis = sorted((cli_project.workspace / "browser" / "artifacts").glob("*/diagnosis.md"))[-1]
+    text = diagnosis.read_text(encoding="utf-8")
+    assert "## 布局问题" in text and "控件重叠" in text and "主要操作" in text
+
+
 def test_clean_all_covers_multiple_workspaces(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     monkeypatch.setenv("DATA_TOOLS_HOME", str(home))

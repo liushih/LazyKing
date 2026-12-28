@@ -23,9 +23,9 @@ LAYOUT_JS = r"""
     '[role="switch"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]',
   ].join(',');
   const EPS = 1;
-  const MAX_PROBLEMS = 50;
-  const MAX_CONTROLS = 300;
-  const MAX_TEXT_ELEMENTS = 2000;
+  const MAX_PROBLEMS = __MAX_PROBLEMS__;
+  const MAX_CONTROLS = __MAX_CONTROLS__;
+  const MAX_TEXT_ELEMENTS = __MAX_TEXT_ELEMENTS__;
   const problems = [];
   let scanLimited = false;
 
@@ -35,15 +35,25 @@ LAYOUT_JS = r"""
   const classOf = (el) => (typeof el.className === 'string' ? el.className.trim() : '');
 
   const visible = (el) => {
-    const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
-    if (parseFloat(cs.opacity) === 0) return false;
+    for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+      if (parseFloat(cs.opacity) === 0) return false;
+      if (node === container) break;
+    }
     const rect = el.getBoundingClientRect();
     return rect.width > EPS && rect.height > EPS;
   };
 
   const ignored = (el) => (args.ignore || []).some((selector) => {
-    try { return el.matches(selector) || Boolean(el.closest(selector)); } catch (err) { return false; }
+    for (let node = el; node && node !== container; node = node.parentElement) {
+      try {
+        if (node.matches(selector)) return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    return false;
   });
 
   const inSkippedSubtree = (el) => {
@@ -64,7 +74,10 @@ LAYOUT_JS = r"""
   };
 
   const add = (problem) => {
-    if (problems.length >= MAX_PROBLEMS) return;
+    if (problems.length >= MAX_PROBLEMS) {
+      scanLimited = true;
+      return;
+    }
     problems.push(problem);
   };
 
@@ -79,9 +92,11 @@ LAYOUT_JS = r"""
   const targets = [];
   const targetSet = new Set();
   let textElements = 0;
+  let hasContent = false;
   for (const el of container.querySelectorAll('*')) {
     const isControl = el.matches(CONTROL_SELECTOR);
     if (isControl) {
+      hasContent = true;
       if (!visible(el)) continue;
       if (ignored(el)) continue;
       if (controls.length < MAX_CONTROLS) controls.push(el);
@@ -93,12 +108,13 @@ LAYOUT_JS = r"""
       continue;
     }
     if (inSkippedSubtree(el)) continue;
-    if (!visible(el)) continue;
     let hasText = false;
     for (const node of el.childNodes) {
       if (node.nodeType === 3 && node.textContent.trim()) { hasText = true; break; }
     }
     if (!hasText) continue;
+    hasContent = true;
+    if (!visible(el)) continue;
     if (ignored(el) || insideControl(el)) continue;
     textElements += 1;
     if (textElements <= MAX_TEXT_ELEMENTS) {
@@ -121,17 +137,17 @@ LAYOUT_JS = r"""
   const minGap = Number(args.min_gap || 0);
   if (checkOverlap || minGap > 0) {
     for (let i = 0; i < controls.length; i += 1) {
+      if (problems.length >= MAX_PROBLEMS) { scanLimited = true; break; }
       const a = controls[i];
       const ra = boxOf(a);
       for (let j = i + 1; j < controls.length; j += 1) {
-        if (problems.length >= MAX_PROBLEMS) break;
+        if (problems.length >= MAX_PROBLEMS) { scanLimited = true; break; }
         const b = controls[j];
         if (a.contains(b) || b.contains(a)) continue;
         const rb = boxOf(b);
         const overlapX = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
         const overlapY = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-        const overlaps = overlapX > EPS && overlapY > EPS;
-        if (overlaps) {
+        if (overlapX > EPS && overlapY > EPS) {
           if (checkOverlap) {
             add({
               kind: 'overlap',
@@ -143,9 +159,9 @@ LAYOUT_JS = r"""
           continue;
         }
         if (minGap <= 0) continue;
-        if (overlapY > EPS && overlapX <= EPS) {
+        if (overlapY > EPS && overlapX <= 0) {
           const gap = Math.max(rb.left - ra.right, ra.left - rb.right);
-          if (gap >= -EPS && gap < minGap - 0.5) {
+          if (gap < minGap - 0.5) {
             add({
               kind: 'gap',
               first: describe(a),
@@ -155,9 +171,9 @@ LAYOUT_JS = r"""
               reason: `水平间距 ${round(gap)}px，小于最小间距 ${minGap}px`,
             });
           }
-        } else if (overlapX > EPS && overlapY <= EPS) {
+        } else if (overlapX > EPS && overlapY <= 0) {
           const gap = Math.max(rb.top - ra.bottom, ra.top - rb.bottom);
-          if (gap >= -EPS && gap < minGap - 0.5) {
+          if (gap < minGap - 0.5) {
             add({
               kind: 'gap',
               first: describe(a),
@@ -186,7 +202,7 @@ LAYOUT_JS = r"""
   if (args.overflow !== false && problems.length < MAX_PROBLEMS) {
     const box = container.getBoundingClientRect();
     for (const el of targets) {
-      if (problems.length >= MAX_PROBLEMS) break;
+      if (problems.length >= MAX_PROBLEMS) { scanLimited = true; break; }
       if (scrollableAncestor(el)) continue;
       const rect = boxOf(el);
       const edges = [];
@@ -209,9 +225,11 @@ LAYOUT_JS = r"""
     }
   }
 
-  return {problems, scan_limited: scanLimited};
+  return {problems, scan_limited: scanLimited, has_content: hasContent};
 }
-"""
+""".replace("__MAX_PROBLEMS__", str(MAX_PROBLEMS)) \
+   .replace("__MAX_CONTROLS__", str(MAX_CONTROLS)) \
+   .replace("__MAX_TEXT_ELEMENTS__", str(MAX_TEXT_ELEMENTS))
 
 
 def _summarize(problems: list[dict], scan_limited: bool) -> str:
@@ -253,20 +271,26 @@ def check_layout(
     deadline = time.monotonic() + timeout_ms / 1000
     problems: list[dict] | None = None
     scan_limited = False
+    seen_container = False
+    has_content = False
+    last_error: Exception | None = None
 
     while True:
         try:
             if locator.is_visible():
                 result = locator.evaluate(LAYOUT_JS, args)
                 if result is not None:
+                    seen_container = True
+                    has_content = bool(result.get("has_content"))
                     problems = result.get("problems") or []
                     scan_limited = bool(result.get("scan_limited"))
-                    if not problems:
+                    if has_content and not problems:
                         return
         except Exception as exc:
             # 浏览器被关闭时立即上抛；页面尚未渲染完的普通异常继续轮询。
             if type(exc).__name__ == "TargetClosedError":
                 raise
+            last_error = exc
         if watch is not None:
             watch.check()
         if time.monotonic() >= deadline:
@@ -274,10 +298,22 @@ def check_layout(
         time.sleep(POLL_INTERVAL)
 
     if not problems:
-        problems = [{
-            "kind": "missing_container",
-            "reason": "检查容器未出现或不可见",
-        }]
+        if seen_container and not has_content:
+            problems = [{
+                "kind": "empty_container",
+                "reason": "容器内没有可检查的控件或文本",
+            }]
+        else:
+            reason = "检查容器未出现或不可见"
+            problem: dict[str, Any] = {
+                "kind": "missing_container",
+                "reason": reason,
+            }
+            if last_error is not None:
+                detail = f"{type(last_error).__name__}: {last_error}"[:200]
+                problem["reason"] = f"{reason}（评估异常：{detail}）"
+                problem["error"] = detail
+            problems = [problem]
     raise StepAssertion(
         _summarize(problems, scan_limited),
         "无控件重叠、无超出容器、间距满足要求",

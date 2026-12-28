@@ -219,11 +219,14 @@ defaults:
     ignore: [".el-dropdown-menu", ".tooltip"]   # 可选：忽略的 CSS 选择器
 ```
 
-- 控件指 `button`、`a[href]`、`input`（非 hidden）、`select`、`textarea` 及 `role` 为 button/link/checkbox/radio/switch/tab/menuitem/option 的可见元素。
-- 重叠：两个控件重叠区域宽高都超过 1px 才算；后代控件、隐藏元素和 `ignore` 命中的元素跳过。
+- 控件指 `button`、`a[href]`、`input`（非 hidden）、`select`、`textarea` 及 `role` 为 button/link/checkbox/radio/switch/tab/menuitem/option 的可见元素；自身或祖先透明度为 0 也视为不可见。
+- 重叠：两个控件重叠区域宽高都超过 1px 才算；后代控件、隐藏元素和 `ignore` 命中的元素跳过。重叠宽高都不超过 1px 视为容差，不报重叠也不报负间距。
 - 超出容器：控件或带直接文本的元素边界超出 `locator` 容器；祖先有 `overflow: auto/scroll` 的滚动内容跳过。
-- `min_gap`：只比较同一行（垂直投影重叠）或同一列（水平投影重叠）的控件；间距小于设定值（容差 0.5px）算失败。
+- `min_gap`：只比较同一行（垂直投影重叠）或同一列（水平投影重叠）且另一方向完全不重叠的控件；间距小于设定值（容差 0.5px）算失败。
+- `ignore` 只在检查容器内部匹配（元素自身或其祖先，不含容器本身和容器外层元素），避免误命中外层遮罩导致整个检查被跳过。
 - `overlap: false`、`overflow: false`、`min_gap: 0` 全关时配置非法；至少保留一项检查。
+- 容器可见但内部没有可检查的控件或文本时不算通过，等待到超时后报 `empty_container`；容器始终不可见报 `missing_container`，若 JS 评估持续异常会在原因和 `error` 中带上最后异常。
+- 问题最多 50 条；因 50 条上限、控件数超过 300 或文本元素超过 2000 被截断时 `scan_limited` 为 `true`。
 - 失败时 detail 为 `{"layout_problems": [...], "scan_limited": bool}`，诊断包有「布局问题」清单。
 - 只检查几何布局，不检查颜色、字号等视觉样式或像素级截图差异。
 

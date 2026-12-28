@@ -116,7 +116,8 @@ def _display_line(problem: dict) -> str:
 
 def _element_name(problem: dict, prefix: str = "") -> str:
     data = problem.get(prefix) if prefix else problem
-    data = data or {}
+    if not isinstance(data, dict) or not data:
+        return ""
     element = str(data.get("tag") or "element")
     testid = data.get("testid")
     css_class = data.get("class")
@@ -124,17 +125,24 @@ def _element_name(problem: dict, prefix: str = "") -> str:
         element += f'[data-testid="{testid}"]'
     elif css_class:
         element += "." + str(css_class).replace(" ", ".")
+    text = data.get("text")
+    if text:
+        element += f"「{text}」"
     return element
 
 
 def _layout_line(problem: dict) -> str:
     kind = problem.get("kind") or "unknown"
-    if problem.get("first") or problem.get("second"):
-        first = _element_name(problem, "first")
-        second = _element_name(problem, "second")
-        return f"- [{kind}] {first} 与 {second}：{problem.get('reason') or ''}"
+    reason = problem.get("reason") or ""
+    first = _element_name(problem, "first")
+    second = _element_name(problem, "second")
+    if first or second:
+        subject = " 与 ".join(part for part in (first, second) if part)
+        return f"- [{kind}] {subject}：{reason}"
     element = _element_name(problem, "element")
-    return f"- [{kind}] {element}：{problem.get('reason') or ''}"
+    if element:
+        return f"- [{kind}] {element}：{reason}"
+    return f"- [{kind}] {reason}"
 
 
 def _diagnosis(page: Any, result: FlowResult) -> str:

@@ -129,6 +129,39 @@ def test_beat_waits_one_interval_without_changing_label():
     assert controller.label == "步骤 1/1：加工"
 
 
+def test_pause_and_resume_events_are_idempotent():
+    page = FakePage()
+    controller = WatchController(page, sleep=lambda seconds: None)
+
+    controller._apply(["pause", "pause"])
+    assert controller.paused is True
+    controller._apply(["resume", "resume"])
+    assert controller.paused is False
+    controller._apply(["toggle"])
+    assert controller.paused is True
+
+
+def test_bounded_wait_timeout_does_not_block_or_count_as_failure():
+    class BoundedTimeoutPage(FakePage):
+        def __init__(self):
+            super().__init__()
+            self.wait_calls = []
+
+        def wait_for_function(self, script, arg=None, timeout=None, polling=None):
+            self.wait_calls.append((script, arg, timeout, polling))
+            raise TimeoutError("Timeout exceeded")
+
+    page = BoundedTimeoutPage()
+    sleeps = []
+    controller = WatchController(page, sleep=sleeps.append)
+
+    controller.pace("步骤 1/1：等待")
+
+    assert sleeps == [1.5]
+    assert controller._drain_failures == 0
+    assert page.wait_calls
+
+
 def test_beat_waits_until_resume():
     page = FakePage()
     sleeps = []
@@ -258,6 +291,37 @@ def test_slower_button_in_browser_is_picked_up(page, fixture_url):
     assert controller.delay_ms == 2500
     assert sleeps == [2.5]
     assert _bar_speed(page) == "2.5s"
+
+
+def test_pause_button_updates_immediately_and_ignores_rapid_double_click(page, fixture_url):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    page.goto(fixture_url + "/index.html")
+    controller.pace("开始")
+
+    toggle = page.locator("#__data-tools-watch [data-act=toggle]")
+    assert toggle.inner_text() == "暂停"
+
+    toggle.click()
+    assert toggle.inner_text() == "继续"
+    page.evaluate(
+        "() => document.querySelector('#__data-tools-watch')"
+        ".shadowRoot.querySelector('[data-act=toggle]').click()"
+    )
+    assert toggle.inner_text() == "继续"
+
+    events = controller._drain()
+    assert events == ["pause"]
+    controller._apply(events)
+    assert controller.paused is True
+
+    page.wait_for_timeout(watch_mod._TOGGLE_DEBOUNCE_MS + 50)
+    toggle.click()
+    assert toggle.inner_text() == "暂停"
+    events = controller._drain()
+    assert events == ["resume"]
+    controller._apply(events)
+    assert controller.paused is False
 
 
 def test_speed_buttons_clamp_preview_text(page, fixture_url):

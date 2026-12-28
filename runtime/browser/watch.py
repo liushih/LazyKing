@@ -10,6 +10,10 @@ DEFAULT_SPEED_INDEX = 3
 HIGHLIGHT_HOLD_SECONDS = 0.9
 POLL_INTERVAL = 0.1
 _MAX_DRAIN_FAILURES = 20
+_DRAIN_WAIT_MS = 20
+_SET_WAIT_MS = 50
+_WAIT_POLL_MS = 10
+_TOGGLE_DEBOUNCE_MS = 300
 
 _INSTALL_JS = """
 () => {
@@ -52,6 +56,8 @@ _INSTALL_JS = """
     events: [],
     speeds: [],
     speedIndex: 0,
+    paused: false,
+    lastToggleAt: 0,
     previewSpeed(act) {
       if (!api.speeds.length) return;
       if (act === 'slower') api.speedIndex = Math.min(api.speedIndex + 1, api.speeds.length - 1);
@@ -69,9 +75,12 @@ _INSTALL_JS = """
       if (typeof state.speed_index === 'number') {
         api.speedIndex = state.speed_index;
       }
+      if (typeof state.paused === 'boolean') {
+        api.paused = state.paused;
+      }
       root.querySelector('.label').textContent = state.label || '';
       root.querySelector('.speed').textContent = ended ? '' : (state.speed || '');
-      root.querySelector('[data-act=toggle]').textContent = state.paused ? '继续' : '暂停';
+      root.querySelector('[data-act=toggle]').textContent = api.paused ? '继续' : '暂停';
       root.querySelector('.controls').style.display = ended ? 'none' : 'flex';
       root.querySelector('.end').style.display = ended ? 'flex' : 'none';
     },
@@ -155,8 +164,18 @@ _INSTALL_JS = """
       if (swallowClick) return;
       const button = pathOf(event).find((node) => node && node.dataset && node.dataset.act);
       if (button) {
-        api.previewSpeed(button.dataset.act);
-        api.events.push(button.dataset.act);
+        const act = button.dataset.act;
+        if (act === 'toggle') {
+          const now = Date.now();
+          if (now - api.lastToggleAt < __TOGGLE_DEBOUNCE_MS__) return;
+          api.lastToggleAt = now;
+          api.paused = !api.paused;
+          button.textContent = api.paused ? '继续' : '暂停';
+          api.events.push(api.paused ? 'pause' : 'resume');
+        } else {
+          api.previewSpeed(act);
+          api.events.push(act);
+        }
       }
     }
   };
@@ -181,6 +200,8 @@ _INSTALL_JS = """
 }
 """
 
+_INSTALL_JS = _INSTALL_JS.replace("__TOGGLE_DEBOUNCE_MS__", str(_TOGGLE_DEBOUNCE_MS))
+
 _DRAIN_JS = """
 () => {
   const watch = window.__dataToolsWatch;
@@ -191,10 +212,27 @@ _DRAIN_JS = """
 }
 """
 
+_DRAIN_WAIT_JS = """
+() => {
+  const watch = window.__dataToolsWatch;
+  if (!watch || !watch.events.length) return null;
+  return watch.events.splice(0).map(String);
+}
+"""
+
 _SET_JS = """
 (state) => {
   const watch = window.__dataToolsWatch;
   if (watch) watch.set(state);
+}
+"""
+
+_SET_WAIT_JS = """
+(state) => {
+  const watch = window.__dataToolsWatch;
+  if (!watch) return null;
+  watch.set(state);
+  return true;
 }
 """
 
@@ -393,12 +431,40 @@ class WatchController:
         for event in events:
             if event == "toggle":
                 self.paused = not self.paused
+            elif event == "pause":
+                self.paused = True
+            elif event == "resume":
+                self.paused = False
             elif event == "slower":
                 self.speed_index = min(self.speed_index + 1, len(self.speeds_ms) - 1)
             elif event == "faster":
                 self.speed_index = max(self.speed_index - 1, 0)
 
     def _drain(self) -> list[str]:
+        wait_fn = getattr(self.page, "wait_for_function", None)
+        if callable(wait_fn):
+            try:
+                handle = wait_fn(
+                    _DRAIN_WAIT_JS, timeout=_DRAIN_WAIT_MS, polling=_WAIT_POLL_MS
+                )
+                try:
+                    events = handle.json_value()
+                finally:
+                    try:
+                        handle.dispose()
+                    except Exception:
+                        pass
+                self._drain_failures = 0
+                return [str(event) for event in events or []]
+            except Exception as exc:
+                if type(exc).__name__ == "TimeoutError":
+                    self._drain_failures = 0
+                    return []
+                self._drain_failures += 1
+                # 页面异常时不能让暂停把流程永久卡死；连续失败就自动恢复。
+                if self._drain_failures >= _MAX_DRAIN_FAILURES:
+                    self.paused = False
+                return []
         try:
             events = self.page.evaluate(_DRAIN_JS)
             self._drain_failures = 0
@@ -411,17 +477,29 @@ class WatchController:
         return [str(event) for event in events or []]
 
     def _refresh(self) -> None:
-        self._evaluate(
-            _SET_JS,
-            {
-                "label": self.status_text(),
-                "speed": self.speed_text,
-                "paused": self.paused,
-                "ended": self.ended,
-                "speed_index": self.speed_index,
-                "speeds_ms": list(self.speeds_ms),
-            },
-        )
+        state = {
+            "label": self.status_text(),
+            "speed": self.speed_text,
+            "paused": self.paused,
+            "ended": self.ended,
+            "speed_index": self.speed_index,
+            "speeds_ms": list(self.speeds_ms),
+        }
+        wait_fn = getattr(self.page, "wait_for_function", None)
+        if callable(wait_fn):
+            # 页面导航期间 evaluate 可能一直阻塞；带超时的等待避免把暂停循环卡死。
+            try:
+                handle = wait_fn(
+                    _SET_WAIT_JS, arg=state, timeout=_SET_WAIT_MS, polling=_WAIT_POLL_MS
+                )
+                try:
+                    handle.dispose()
+                except Exception:
+                    pass
+            except Exception:
+                pass
+            return
+        self._evaluate(_SET_JS, state)
 
     def _evaluate(self, script: str, arg: Any = None) -> Any:
         try:

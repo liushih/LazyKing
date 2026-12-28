@@ -76,6 +76,10 @@ _INSTALL_JS = """
       root.querySelector('.speed').textContent =
         (api.speeds[api.speedIndex] / 1000).toFixed(1) + 's';
     },
+    speedMs() {
+      if (!api.speeds.length) return 0;
+      return api.speeds[api.speedIndex] || 0;
+    },
     set(state) {
       state = state || {};
       const ended = !!state.ended;
@@ -120,7 +124,9 @@ _INSTALL_JS = """
     } catch (e) {}
   };
   window.addEventListener('resize', () => {
-    if (host.style.left) place(parseFloat(host.style.left) || 0, parseFloat(host.style.top) || 0);
+    const left = parseFloat(host.style.left);
+    const top = parseFloat(host.style.top);
+    if (isFinite(left) && isFinite(top)) place(left, top);
   });
 
   let drag = null;
@@ -179,6 +185,13 @@ _INSTALL_JS = """
       api.events.push(act);
     }
   };
+  const clickedButton = (event) => {
+    const hit = buttonAt(event.clientX, event.clientY);
+    if (hit) return hit;
+    // 键盘 Enter/空格触发的 click 没有鼠标坐标，取 shadow root 内当前聚焦的按钮。
+    const active = event.detail === 0 ? root.activeElement : null;
+    return active && active.dataset && active.dataset.act ? active : null;
+  };
   buttons.forEach((button) => {
     // 程序化 .click() 没有坐标，窗口上的守卫放行后由按钮自己处理。
     button.addEventListener('click', (event) => {
@@ -207,7 +220,7 @@ _INSTALL_JS = """
     }
     if (event.type === 'click') {
       if (swallowClick) return;
-      const button = buttonAt(event.clientX, event.clientY);
+      const button = clickedButton(event);
       if (button) activate(button);
     }
   };
@@ -389,7 +402,7 @@ class WatchController:
         was_paused = self.paused
         self._apply(self._drain())
         self._refresh()
-        self._wait_turn(was_paused, self._reading_delay_ms(label))
+        self._wait_turn(was_paused, label)
 
     def beat(self) -> None:
         """按当前档速停顿一拍，不改控制条文案；暂停时等到用户点继续。"""
@@ -401,7 +414,7 @@ class WatchController:
         scaled = min(READING_MAX_MS, needed * self.delay_ms / DEFAULT_SPEED_MS)
         return max(self.delay_ms, int(scaled))
 
-    def _wait_turn(self, was_paused: bool, delay_ms: int | None = None) -> None:
+    def _wait_turn(self, was_paused: bool, label: str | None = None) -> None:
         self._apply(self._drain())
         if self.paused:
             while self.paused and not self._closed():
@@ -413,7 +426,8 @@ class WatchController:
         if was_paused:
             # 刚点「继续」：本次直接放行，不再叠加一档停顿。
             return
-        self._sleep((self.delay_ms if delay_ms is None else delay_ms) / 1000)
+        delay_ms = self._reading_delay_ms(label) if label is not None else self.delay_ms
+        self._sleep(delay_ms / 1000)
 
     def highlight(self, locator: Any, verb: str) -> None:
         """动作前在页面上框出目标，并停顿一小会儿让观众看清。

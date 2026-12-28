@@ -111,6 +111,18 @@ def test_long_pace_label_gets_reading_time_that_still_follows_speed():
     assert slower_sleep <= watch_mod.READING_MAX_MS / 1000
 
 
+def test_pace_uses_speed_event_drained_after_refresh():
+    page = FakePage()
+    sleeps = []
+    controller = WatchController(page, sleep=sleeps.append)
+
+    page.drains = [[], ["faster"]]
+    controller.pace("步骤 1/1：打开")
+
+    assert controller.speed_index == 2
+    assert sleeps == [0.8]
+
+
 def test_speed_buttons_change_pace_and_clamp():
     page = FakePage()
     sleeps = []
@@ -334,6 +346,37 @@ def test_slower_button_in_browser_is_picked_up(page, fixture_url):
     assert _bar_speed(page) == "2.5s"
 
 
+def test_bar_exposes_current_speed_ms_for_project_scripts(page, fixture_url):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    page.goto(fixture_url + "/index.html")
+    controller.pace("开始")
+
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 1500
+    _click_bar_button(page, "slower")
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 2500
+    _click_bar_button(page, "faster")
+    _click_bar_button(page, "faster")
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 800
+
+
+def test_keyboard_enter_activates_focused_bar_buttons(page, fixture_url):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    page.goto(fixture_url + "/index.html")
+    controller.pace("开始")
+
+    page.evaluate("() => window.__dataToolsWatch.root.querySelector('[data-act=slower]').focus()")
+    page.keyboard.press("Enter")
+    assert _bar_speed(page) == "2.5s"
+
+    page.evaluate("() => window.__dataToolsWatch.root.querySelector('[data-act=toggle]').focus()")
+    page.keyboard.press("Enter")
+    assert _api_root(page, "[data-act=toggle]") == "继续"
+    events = controller._drain()
+    assert events == ["slower", "pause"]
+
+
 def test_pause_button_updates_immediately_and_ignores_rapid_double_click(page, fixture_url):
     controller = WatchController(page, sleep=lambda seconds: None)
     controller.attach()
@@ -377,6 +420,19 @@ def test_speed_buttons_clamp_preview_text(page, fixture_url):
     for _ in range(8):
         _click_bar_button(page, "faster")
     assert _bar_speed(page) == "0.2s"
+
+
+def test_window_resize_keeps_untouched_bar_at_its_corner(page, fixture_url):
+    page.goto(fixture_url + "/index.html")
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    start = page.locator("#__data-tools-watch").bounding_box()
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    after = page.locator("#__data-tools-watch").bounding_box()
+
+    assert after["x"] == start["x"]
+    assert after["y"] == start["y"]
 
 
 def test_control_bar_can_be_dragged_and_position_survives_reload(page, fixture_url):

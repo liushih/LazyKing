@@ -34,10 +34,9 @@ def _watch_speed_ms(locator) -> int:
     try:
         page = locator.page
         value = page.evaluate(
-            "() => { const h=document.getElementById('__data-tools-watch');"
-            " if(!h||!h.shadowRoot) return 0;"
-            " const t=(h.shadowRoot.querySelector('.speed')||{}).textContent||'';"
-            " const m=t.match(/[0-9]+(?:[.][0-9]+)?/); return m?parseFloat(m[0]):0; }"
+            "() => { const api=window.__dataToolsWatch;"
+            " if(!api||typeof api.speedMs!=='function') return 0;"
+            " return api.speedMs()/1000; }"
         )
         # 控制条显示的是秒（如 1.5），转毫秒；读不到时退回 1200ms
         return int(value * 1000) if value else 1200

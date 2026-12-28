@@ -51,6 +51,23 @@ class FakeLocator:
         return self.summary
 
 
+def _api_root(page, selector):
+    return page.evaluate(
+        f"() => window.__dataToolsWatch.root.querySelector({selector!r}).textContent"
+    )
+
+
+def _click_bar_button(page, act):
+    box = page.evaluate(
+        f"""() => {{
+          const el = window.__dataToolsWatch.root.querySelector('[data-act={act}]');
+          const r = el.getBoundingClientRect();
+          return {{ x: r.left + r.width / 2, y: r.top + r.height / 2 }};
+        }}"""
+    )
+    page.mouse.click(box["x"], box["y"])
+
+
 def test_pace_waits_one_action_interval():
     page = FakePage()
     sleeps = []
@@ -69,6 +86,41 @@ def test_pace_waits_one_action_interval():
         "speed_index": 3,
         "speeds_ms": [200, 500, 800, 1500, 2500],
     }
+
+
+def test_long_pace_label_gets_reading_time_that_still_follows_speed():
+    page = FakePage()
+    sleeps = []
+    controller = WatchController(page, sleep=sleeps.append)
+    long_label = "列表核对：新建申请状态待审核，数量列按申请/已领/已退还/已消耗/未结清展示"
+
+    controller.pace(long_label)
+    default_sleep = sleeps[-1]
+    assert default_sleep > 1.5
+    assert default_sleep <= watch_mod.READING_MAX_MS / 1000
+
+    page.drains = [["faster"] * 2]
+    controller.pace(long_label)
+    faster_sleep = sleeps[-1]
+    assert faster_sleep < default_sleep
+
+    page.drains = [["slower"] * 4]
+    controller.pace(long_label)
+    slower_sleep = sleeps[-1]
+    assert slower_sleep > faster_sleep
+    assert slower_sleep <= watch_mod.READING_MAX_MS / 1000
+
+
+def test_pace_uses_speed_event_drained_after_refresh():
+    page = FakePage()
+    sleeps = []
+    controller = WatchController(page, sleep=sleeps.append)
+
+    page.drains = [[], ["faster"]]
+    controller.pace("步骤 1/1：打开")
+
+    assert controller.speed_index == 2
+    assert sleeps == [0.8]
 
 
 def test_speed_buttons_change_pace_and_clamp():
@@ -98,12 +150,12 @@ def test_pause_waits_until_resume_without_extra_delay():
     controller.paused = True
     page.drains = [[], ["toggle"]]
 
-    controller.pace("步骤 2/5：填单")
+    controller.pace("步骤 5/5：填单")
 
     assert controller.paused is False
     assert 0.8 not in sleeps
     assert sleeps == []
-    assert any(state["label"] == "已暂停 · 步骤 2/5：填单" for state in page.states())
+    assert any(state["label"] == "已暂停 · 步骤 5/5：填单" for state in page.states())
 
 
 def test_pause_releases_when_page_is_closed():
@@ -254,24 +306,25 @@ def test_hide_and_show_update_the_bar():
     assert watch_mod._SHOW_JS in scripts
 
 
+def test_injected_ui_is_closed_shadow_dom():
+    assert "attachShadow({ mode: 'closed' })" in watch_mod._INSTALL_JS
+    assert "attachShadow({ mode: 'closed' })" in watch_mod._HIGHLIGHT_JS
+    assert "attachShadow({ mode: 'open' })" not in watch_mod._INSTALL_JS
+    assert "attachShadow({ mode: 'open' })" not in watch_mod._HIGHLIGHT_JS
+
+
 def test_control_bar_is_injected_into_real_page(page, fixture_url):
     controller = WatchController(page, sleep=lambda seconds: None)
     controller.attach()
     page.goto(fixture_url + "/index.html")
 
     assert page.evaluate("() => !!window.__dataToolsWatch") is True
-    label = page.evaluate(
-        "() => document.querySelector('#__data-tools-watch')"
-        ".shadowRoot.querySelector('.label').textContent"
-    )
+    label = _api_root(page, ".label")
     assert label  # 新页面加载后控制条自动重建
 
 
 def _bar_speed(page):
-    return page.evaluate(
-        "() => document.querySelector('#__data-tools-watch')"
-        ".shadowRoot.querySelector('.speed').textContent"
-    )
+    return _api_root(page, ".speed")
 
 
 def test_slower_button_in_browser_is_picked_up(page, fixture_url):
@@ -280,7 +333,7 @@ def test_slower_button_in_browser_is_picked_up(page, fixture_url):
     page.goto(fixture_url + "/index.html")
     controller.pace("开始")
 
-    page.locator("#__data-tools-watch [data-act=slower]").click()
+    _click_bar_button(page, "slower")
 
     assert _bar_speed(page) == "2.5s"
 
@@ -293,22 +346,52 @@ def test_slower_button_in_browser_is_picked_up(page, fixture_url):
     assert _bar_speed(page) == "2.5s"
 
 
+def test_bar_exposes_current_speed_ms_for_project_scripts(page, fixture_url):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    page.goto(fixture_url + "/index.html")
+    controller.pace("开始")
+
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 1500
+    _click_bar_button(page, "slower")
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 2500
+    _click_bar_button(page, "faster")
+    _click_bar_button(page, "faster")
+    assert page.evaluate("() => window.__dataToolsWatch.speedMs()") == 800
+
+
+def test_keyboard_enter_activates_focused_bar_buttons(page, fixture_url):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    page.goto(fixture_url + "/index.html")
+    controller.pace("开始")
+
+    page.evaluate("() => window.__dataToolsWatch.root.querySelector('[data-act=slower]').focus()")
+    page.keyboard.press("Enter")
+    assert _bar_speed(page) == "2.5s"
+
+    page.evaluate("() => window.__dataToolsWatch.root.querySelector('[data-act=toggle]').focus()")
+    page.keyboard.press("Enter")
+    assert _api_root(page, "[data-act=toggle]") == "继续"
+    events = controller._drain()
+    assert events == ["slower", "pause"]
+
+
 def test_pause_button_updates_immediately_and_ignores_rapid_double_click(page, fixture_url):
     controller = WatchController(page, sleep=lambda seconds: None)
     controller.attach()
     page.goto(fixture_url + "/index.html")
     controller.pace("开始")
 
-    toggle = page.locator("#__data-tools-watch [data-act=toggle]")
-    assert toggle.inner_text() == "暂停"
+    toggle = lambda: _api_root(page, "[data-act=toggle]")  # noqa: E731
+    assert toggle() == "暂停"
 
-    toggle.click()
-    assert toggle.inner_text() == "继续"
+    _click_bar_button(page, "toggle")
+    assert toggle() == "继续"
     page.evaluate(
-        "() => document.querySelector('#__data-tools-watch')"
-        ".shadowRoot.querySelector('[data-act=toggle]').click()"
+        "() => window.__dataToolsWatch.root.querySelector('[data-act=toggle]').click()"
     )
-    assert toggle.inner_text() == "继续"
+    assert toggle() == "继续"
 
     events = controller._drain()
     assert events == ["pause"]
@@ -316,8 +399,8 @@ def test_pause_button_updates_immediately_and_ignores_rapid_double_click(page, f
     assert controller.paused is True
 
     page.wait_for_timeout(watch_mod._TOGGLE_DEBOUNCE_MS + 50)
-    toggle.click()
-    assert toggle.inner_text() == "暂停"
+    _click_bar_button(page, "toggle")
+    assert toggle() == "暂停"
     events = controller._drain()
     assert events == ["resume"]
     controller._apply(events)
@@ -331,12 +414,25 @@ def test_speed_buttons_clamp_preview_text(page, fixture_url):
     controller.pace("开始")
 
     for _ in range(5):
-        page.locator("#__data-tools-watch [data-act=slower]").click()
+        _click_bar_button(page, "slower")
     assert _bar_speed(page) == "2.5s"
 
     for _ in range(8):
-        page.locator("#__data-tools-watch [data-act=faster]").click()
+        _click_bar_button(page, "faster")
     assert _bar_speed(page) == "0.2s"
+
+
+def test_window_resize_keeps_untouched_bar_at_its_corner(page, fixture_url):
+    page.goto(fixture_url + "/index.html")
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    start = page.locator("#__data-tools-watch").bounding_box()
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    after = page.locator("#__data-tools-watch").bounding_box()
+
+    assert after["x"] == start["x"]
+    assert after["y"] == start["y"]
 
 
 def test_control_bar_can_be_dragged_and_position_survives_reload(page, fixture_url):
@@ -387,12 +483,72 @@ def test_bar_click_keeps_dropdown_open_and_focus(page):
     page.click("#opener")
     assert page.evaluate("() => !document.querySelector('#dropdown').hidden") is True
 
-    page.locator("#__data-tools-watch [data-act=slower]").click()
+    _click_bar_button(page, "slower")
 
     assert page.evaluate("() => !document.querySelector('#dropdown').hidden") is True
     assert page.evaluate(
         "() => document.activeElement && document.activeElement.id"
     ) == "opener"
+
+
+def test_page_locators_do_not_see_bar_or_highlight_text(page):
+    page.set_content('<button id="buy">提交订单</button>')
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    assert page.get_by_role("button", name="暂停").count() == 0
+    assert page.get_by_role("button", name="慢一点").count() == 0
+    assert page.get_by_role("button", name="快一点").count() == 0
+    assert page.get_by_text("提交订单").count() == 1
+
+    controller.highlight(page.locator("#buy"), "点击")
+
+    assert page.get_by_text("提交订单").count() == 1
+    assert page.get_by_text("点击 · 提交订单").count() == 0
+    page.get_by_text("提交订单").click()  # 非 exact 定位在严格模式下仍然唯一、可点击
+
+
+def test_highlight_label_shows_full_long_summary_and_wraps(page):
+    page.set_content(
+        '<button id="long" style="margin:40px;padding:10px">'
+        "提交并进入下一环节等待审批结果返回后继续打印</button>"
+    )
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    controller.highlight(page.locator("#long"), "点击")
+
+    text = page.evaluate(
+        "() => document.getElementById('__data-tools-highlight').__root"
+        ".querySelector('.label').textContent"
+    )
+    assert text.startswith("点击 · 提交并进入下一环节")
+    assert len(text) > len("点击 · ") + 16
+    wrap = page.evaluate(
+        "() => { const el = document.getElementById('__data-tools-highlight').__root"
+        ".querySelector('.label'); const s = getComputedStyle(el);"
+        "return { whiteSpace: s.whiteSpace, overflow: s.overflow, sw: el.scrollWidth, cw: el.clientWidth }; }"
+    )
+    assert wrap["whiteSpace"] != "nowrap"
+    assert wrap["sw"] <= wrap["cw"] + 1
+
+
+def test_bar_label_wraps_instead_of_truncating(page):
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    long_label = "列表核对：新建申请状态待审核，数量列按申请/已领/已退还/已消耗/未结清展示"
+    controller.pace(long_label)
+
+    result = page.evaluate(
+        "() => { const el = window.__dataToolsWatch.root.querySelector('.label');"
+        "const s = getComputedStyle(el);"
+        "return { text: el.textContent, whiteSpace: s.whiteSpace,"
+        "sw: el.scrollWidth, cw: el.clientWidth, h: el.getBoundingClientRect().height }; }"
+    )
+    assert result["text"] == long_label
+    assert result["whiteSpace"] != "nowrap"
+    assert result["sw"] <= result["cw"] + 1
+    assert result["h"] > 24
 
 
 def test_highlight_draws_box_and_waits_lead_before_action():
@@ -414,6 +570,16 @@ def test_highlight_draws_box_and_waits_lead_before_action():
         "hold_ms": 1400,
     }
     assert sleeps == [controller.lead_seconds]
+
+
+def test_highlight_long_text_stays_readable_longer():
+    page = FakePage()
+    controller = WatchController(page, sleep=lambda seconds: None)
+
+    controller.highlight(FakeLocator(summary="提交并进入下一环节等待审批结果返回后继续打印下一张单据"), "点击")
+
+    args = [arg for script, arg in page.calls if script is watch_mod._HIGHLIGHT_JS]
+    assert args[-1]["hold_ms"] > 2000
 
 
 def test_highlight_lead_follows_speed():
@@ -460,7 +626,7 @@ def test_highlight_overlay_is_click_through_and_disappears(page):
     assert page.evaluate("() => !!document.querySelector('#__data-tools-highlight')") is True
     label = page.evaluate(
         "() => document.querySelector('#__data-tools-highlight')"
-        ".shadowRoot.querySelector('.label').textContent"
+        ".__root.querySelector('.label').textContent"
     )
     assert label == "点击 · 提交订单"
     assert page.evaluate(
@@ -480,15 +646,16 @@ def test_finish_shows_close_button_in_browser(page):
 
     controller.finish("演示结束 · 通过")
 
-    label = page.evaluate(
-        "() => document.querySelector('#__data-tools-watch')"
-        ".shadowRoot.querySelector('.label').textContent"
-    )
+    label = _api_root(page, ".label")
     assert label == "演示结束 · 通过"
-    assert page.locator("#__data-tools-watch [data-act=close]").is_visible()
-    assert page.locator("#__data-tools-watch [data-act=toggle]").is_visible() is False
+    assert page.evaluate(
+        "() => window.__dataToolsWatch.root.querySelector('[data-act=close]').getBoundingClientRect().width > 0"
+    )
+    assert page.evaluate(
+        "() => window.__dataToolsWatch.root.querySelector('[data-act=toggle]').getBoundingClientRect().width === 0"
+    )
 
-    page.locator("#__data-tools-watch [data-act=close]").click()
+    _click_bar_button(page, "close")
 
     assert "close" in controller._drain()
 

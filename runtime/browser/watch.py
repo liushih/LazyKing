@@ -7,7 +7,13 @@ from typing import Any, Callable
 
 SPEEDS_MS = (200, 500, 800, 1500, 2500)
 DEFAULT_SPEED_INDEX = 3
+DEFAULT_SPEED_MS = SPEEDS_MS[DEFAULT_SPEED_INDEX]
+READING_MS_PER_CHAR = 120
+READING_MIN_MS = 1200
+READING_MAX_MS = 5000
 HIGHLIGHT_HOLD_SECONDS = 0.9
+HIGHLIGHT_READ_SECONDS_PER_CHAR = 0.1
+HIGHLIGHT_HOLD_MAX_SECONDS = 4.0
 POLL_INTERVAL = 0.1
 _MAX_DRAIN_FAILURES = 20
 _DRAIN_WAIT_MS = 20
@@ -22,15 +28,18 @@ _INSTALL_JS = """
   host.id = '__data-tools-watch';
   host.style.cssText = 'all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;' +
     'touch-action:none;';
-  const root = host.attachShadow({ mode: 'open' });
+  // 用 closed shadow root：页面自己的 Playwright 定位器穿透不进来，
+  // 控制条文案和按钮不会污染页面选择器（否则非 exact 文本定位会多命中）。
+  const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = `
     <style>
       .bar{font:13px/1.4 "Microsoft YaHei",system-ui,sans-serif;background:rgba(23,23,28,.92);color:#fff;
            border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.35);
-           display:flex;flex-direction:column;gap:6px;min-width:230px;user-select:none;cursor:move}
-      .row{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
-      .label{font-weight:600;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .speed{opacity:.75;margin-left:auto;white-space:nowrap}
+           display:flex;flex-direction:column;gap:6px;min-width:230px;max-width:440px;user-select:none;cursor:move}
+      .row{display:flex;gap:6px;align-items:flex-start;flex-wrap:nowrap}
+      .label{font-weight:600;max-width:400px;flex:1 1 auto;min-width:0;line-height:1.45;
+             white-space:normal;overflow-wrap:anywhere}
+      .speed{opacity:.75;margin-left:auto;white-space:nowrap;flex:none}
       .hint{opacity:.75;font-size:12px;white-space:nowrap}
       button{font:inherit;color:#fff;background:#3b3b46;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
       button:hover{background:#50505e}
@@ -53,6 +62,7 @@ _INSTALL_JS = """
     </div>`;
 
   const api = {
+    root,
     events: [],
     speeds: [],
     speedIndex: 0,
@@ -143,40 +153,62 @@ _INSTALL_JS = """
     window.addEventListener('pointercancel', endDrag, true);
   };
 
+  // closed shadow root 里的事件在 window 上看不到内部节点，按坐标判定点到了哪个按钮。
+  const buttons = Array.from(root.querySelectorAll('[data-act]'));
+  const buttonAt = (x, y) => {
+    for (const button of buttons) {
+      const r = button.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 &&
+          x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        return button;
+      }
+    }
+    return null;
+  };
+  const activate = (button) => {
+    const act = button.dataset.act;
+    if (act === 'toggle') {
+      const now = Date.now();
+      if (now - api.lastToggleAt < __TOGGLE_DEBOUNCE_MS__) return;
+      api.lastToggleAt = now;
+      api.paused = !api.paused;
+      button.textContent = api.paused ? '继续' : '暂停';
+      api.events.push(api.paused ? 'pause' : 'resume');
+    } else {
+      api.previewSpeed(act);
+      api.events.push(act);
+    }
+  };
+  buttons.forEach((button) => {
+    // 程序化 .click() 没有坐标，窗口上的守卫放行后由按钮自己处理。
+    button.addEventListener('click', (event) => {
+      if (event.isTrusted) return;
+      event.stopPropagation();
+      activate(button);
+    });
+  });
+
   // 控制条写在宿主页面里：点它不能触发页面的「点外部关闭」实现，也不能把焦点从
   // 已展开的下拉框上抢走。window 捕获阶段比 document 上的监听更早，先在这里截住。
   const pathOf = (event) => (typeof event.composedPath === 'function' ? event.composedPath() : []);
   const fromBar = (event) => pathOf(event).indexOf(host) !== -1;
   const guard = (event) => {
     if (!fromBar(event)) return;
+    if (event.type === 'click' && !event.isTrusted) return;
     event.stopImmediatePropagation();
     if (event.type === 'pointerdown' || event.type === 'mousedown') {
       event.preventDefault();
     }
     if (event.type === 'pointerdown') {
-      const onButton = pathOf(event).some((node) => node && node.dataset && node.dataset.act);
-      if (!onButton) startDrag(event);
+      if (!buttonAt(event.clientX, event.clientY)) startDrag(event);
     }
     if (event.type === 'pointerup' || event.type === 'pointercancel') {
       endDrag();
     }
     if (event.type === 'click') {
       if (swallowClick) return;
-      const button = pathOf(event).find((node) => node && node.dataset && node.dataset.act);
-      if (button) {
-        const act = button.dataset.act;
-        if (act === 'toggle') {
-          const now = Date.now();
-          if (now - api.lastToggleAt < __TOGGLE_DEBOUNCE_MS__) return;
-          api.lastToggleAt = now;
-          api.paused = !api.paused;
-          button.textContent = api.paused ? '继续' : '暂停';
-          api.events.push(api.paused ? 'pause' : 'resume');
-        } else {
-          api.previewSpeed(act);
-          api.events.push(act);
-        }
-      }
+      const button = buttonAt(event.clientX, event.clientY);
+      if (button) activate(button);
     }
   };
   ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click'].forEach((type) =>
@@ -258,7 +290,7 @@ _SUMMARY_JS = """
   const testid = oneLine(el.getAttribute && el.getAttribute('data-testid'));
   const id = oneLine(el.id);
   const tag = el.tagName ? el.tagName.toLowerCase() : '';
-  return (text || placeholder || testid || id || tag).slice(0, 16);
+  return (text || placeholder || testid || id || tag).slice(0, 40);
 }
 """
 
@@ -270,14 +302,16 @@ _HIGHLIGHT_JS = """
   host.id = '__data-tools-highlight';
   host.style.cssText = 'all:initial;position:fixed;left:0;top:0;right:0;bottom:0;' +
     'z-index:2147483646;pointer-events:none;';
-  const root = host.attachShadow({ mode: 'open' });
+  // 同样用 closed shadow root，页面定位器看不到高亮文字，不会和原按钮重复命中。
+  const root = host.attachShadow({ mode: 'closed' });
+  host.__root = root;
   root.innerHTML = `
     <style>
       .box{position:fixed;border:2px solid #ff5a1f;border-radius:4px;pointer-events:none;
            box-shadow:0 0 0 2px rgba(255,90,31,.22),0 0 14px rgba(255,90,31,.45);}
-      .label{position:fixed;font:600 13px/1.3 "Microsoft YaHei",system-ui,sans-serif;color:#fff;
-             background:#ff5a1f;border-radius:5px;padding:3px 8px;white-space:nowrap;
-             max-width:320px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;
+      .label{position:fixed;font:600 13px/1.4 "Microsoft YaHei",system-ui,sans-serif;color:#fff;
+             background:#ff5a1f;border-radius:5px;padding:3px 8px;white-space:normal;
+             max-width:480px;overflow-wrap:anywhere;pointer-events:none;
              box-shadow:0 3px 10px rgba(0,0,0,.28);}
     </style>
     <div class="box"></div><div class="label"></div>`;
@@ -291,6 +325,8 @@ _HIGHLIGHT_JS = """
   box.style.height = (state.height + pad * 2) + 'px';
   label.textContent = state.text;
   label.style.left = left + 'px';
+  const room = Math.max(120, Math.min(480, window.innerWidth - left - 8));
+  label.style.maxWidth = room + 'px';
   const above = state.y - pad - 26;
   label.style.top = (above >= 4 ? above : state.y + state.height + pad + 4) + 'px';
   (document.body || document.documentElement).appendChild(host);
@@ -353,13 +389,19 @@ class WatchController:
         was_paused = self.paused
         self._apply(self._drain())
         self._refresh()
-        self._wait_turn(was_paused)
+        self._wait_turn(was_paused, self._reading_delay_ms(label))
 
     def beat(self) -> None:
         """按当前档速停顿一拍，不改控制条文案；暂停时等到用户点继续。"""
         self._wait_turn(self.paused)
 
-    def _wait_turn(self, was_paused: bool) -> None:
+    def _reading_delay_ms(self, label: str) -> int:
+        """按文案长度补足阅读时间，并随档速同比例缩放，快慢按钮依然有效。"""
+        needed = max(READING_MIN_MS, len(label) * READING_MS_PER_CHAR)
+        scaled = min(READING_MAX_MS, needed * self.delay_ms / DEFAULT_SPEED_MS)
+        return max(self.delay_ms, int(scaled))
+
+    def _wait_turn(self, was_paused: bool, delay_ms: int | None = None) -> None:
         self._apply(self._drain())
         if self.paused:
             while self.paused and not self._closed():
@@ -371,7 +413,7 @@ class WatchController:
         if was_paused:
             # 刚点「继续」：本次直接放行，不再叠加一档停顿。
             return
-        self._sleep(self.delay_ms / 1000)
+        self._sleep((self.delay_ms if delay_ms is None else delay_ms) / 1000)
 
     def highlight(self, locator: Any, verb: str) -> None:
         """动作前在页面上框出目标，并停顿一小会儿让观众看清。
@@ -388,6 +430,10 @@ class WatchController:
                 return
             summary = str(locator.evaluate(_SUMMARY_JS) or "")
             text = f"{verb} · {summary}" if summary else verb
+            hold_seconds = max(
+                HIGHLIGHT_HOLD_SECONDS,
+                min(HIGHLIGHT_HOLD_MAX_SECONDS, len(text) * HIGHLIGHT_READ_SECONDS_PER_CHAR),
+            )
             self._evaluate(
                 _HIGHLIGHT_JS,
                 {
@@ -396,7 +442,7 @@ class WatchController:
                     "width": float(box["width"]),
                     "height": float(box["height"]),
                     "text": text,
-                    "hold_ms": int((self.lead_seconds + HIGHLIGHT_HOLD_SECONDS) * 1000),
+                    "hold_ms": int((self.lead_seconds + hold_seconds) * 1000),
                 },
             )
         except Exception:

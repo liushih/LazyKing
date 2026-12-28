@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 SPEEDS_MS = (200, 500, 800, 1500, 2500)
 DEFAULT_SPEED_INDEX = 3
@@ -20,6 +23,40 @@ _DRAIN_WAIT_MS = 20
 _SET_WAIT_MS = 50
 _WAIT_POLL_MS = 10
 _TOGGLE_DEBOUNCE_MS = 300
+
+_IMPL_PACER: ContextVar[Any | None] = ContextVar("data_tools_impl_pacer", default=None)
+_IMPL_SKIP_AUTO: ContextVar[bool] = ContextVar("data_tools_impl_skip_auto", default=False)
+
+_LOCATOR_ACTION_VERBS = {
+    "click": "点击",
+    "dblclick": "双击",
+    "fill": "输入",
+    "clear": "清空",
+    "press": "按键",
+    "press_sequentially": "输入",
+    "type": "输入",
+    "select_option": "选择",
+    "check": "勾选",
+    "uncheck": "取消勾选",
+    "hover": "悬停",
+    "tap": "点击",
+    "set_input_files": "上传文件",
+    "drag_to": "拖拽",
+}
+_PAGE_ACTION_VERBS = {
+    "click": "点击",
+    "dblclick": "双击",
+    "fill": "输入",
+    "press": "按键",
+    "type": "输入",
+    "select_option": "选择",
+    "check": "勾选",
+    "uncheck": "取消勾选",
+    "hover": "悬停",
+    "tap": "点击",
+    "set_input_files": "上传文件",
+    "drag_and_drop": "拖拽",
+}
 
 _INSTALL_JS = """
 () => {
@@ -576,6 +613,68 @@ class WatchController:
             return False
 
 
+def _wrap_playwright_action(original: Callable, verb: str, page_level: bool) -> Callable:
+    @wraps(original)
+    def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
+        pacer = _IMPL_PACER.get()
+        if pacer is not None and not _IMPL_SKIP_AUTO.get():
+            target: Any = self
+            if page_level:
+                selector = args[0] if args else kwargs.get("selector")
+                if isinstance(selector, str):
+                    try:
+                        target = self.locator(selector).first
+                    except Exception:
+                        target = None
+                else:
+                    target = None
+            try:
+                pacer.beat()
+                if target is not None:
+                    pacer.highlight(target, verb)
+            except Exception:
+                pass
+        return original(self, *args, **kwargs)
+
+    wrapped._data_tools_watch_hook = True
+    return wrapped
+
+
+def _install_playwright_hooks() -> None:
+    """让 impl 里直接调用的 Playwright 动作也走观看模式停顿与高亮。"""
+    try:
+        from playwright.sync_api import Locator, Page
+    except Exception:
+        return
+    targets = (
+        (Locator, _LOCATOR_ACTION_VERBS, False),
+        (Page, _PAGE_ACTION_VERBS, True),
+    )
+    for cls, verbs, page_level in targets:
+        for name, verb in verbs.items():
+            original = getattr(cls, name, None)
+            if not callable(original) or getattr(original, "_data_tools_watch_hook", False):
+                continue
+            try:
+                setattr(cls, name, _wrap_playwright_action(original, verb, page_level))
+            except Exception:
+                continue
+
+
+@contextmanager
+def pace_impl_actions(pacer: WatchController | None) -> Iterator[None]:
+    """在 impl 执行期间自动拦截原生 Playwright 页面动作；无头模式直接放行。"""
+    if pacer is None:
+        yield
+        return
+    _install_playwright_hooks()
+    token = _IMPL_PACER.set(pacer)
+    try:
+        yield
+    finally:
+        _IMPL_PACER.reset(token)
+
+
 _IMPL_VERBS = {
     "click": "点击",
     "fill": "输入",
@@ -629,4 +728,8 @@ class ImplWatch:
             self._controller.beat()
             self._controller.highlight(locator, _IMPL_VERBS[action])
         method = "select_option" if action == "select" else action
-        return getattr(locator, method)(*args, **kwargs)
+        token = _IMPL_SKIP_AUTO.set(True)
+        try:
+            return getattr(locator, method)(*args, **kwargs)
+        finally:
+            _IMPL_SKIP_AUTO.reset(token)

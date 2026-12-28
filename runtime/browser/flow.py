@@ -20,7 +20,7 @@ from .display import check_display
 from .layout import check_layout
 from .driver import check_login_success, page_closed
 from .locator import LocatorMatchError, find, find_all
-from .watch import ImplWatch, WatchController
+from .watch import ImplWatch, WatchController, pace_impl_actions
 
 
 class FlowRunError(Exception):
@@ -307,7 +307,8 @@ def _perform(
             step=step,
             watch=ImplWatch(pacer, page),
         )
-        result = func(ctx)
+        with pace_impl_actions(pacer):
+            result = func(ctx)
         if isinstance(result, dict):
             variables.update({str(key): str(value) for key, value in result.items()})
         return result
@@ -634,7 +635,8 @@ def ensure_login(
             step={"impl": login.impl},
             watch=ImplWatch(pacer, page),
         )
-        result = func(ctx)
+        with pace_impl_actions(pacer):
+            result = func(ctx)
         if isinstance(result, dict):
             login_values.update({str(key): str(value) for key, value in result.items()})
     else:

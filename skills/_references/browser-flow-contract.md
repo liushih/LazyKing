@@ -250,11 +250,11 @@ defaults:
 
 - 函数签名 `func(ctx) -> dict | None`。
 - `ctx` 提供 `page`、`vars`、`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`（`<assets>`）、`local_dir`（`<local>`）、`workspace_dir`（`<workspace>`）、`data_home`（= `<local>`）、`logger`、`step`、`watch`。
-- 观看模式下用 `ctx.watch` 做页面动作，才会像 YAML 步骤一样先高亮目标、再按档速停顿：
+- 观看模式下 `impl` 内的页面动作会自动继承高亮和档速停顿：直接调用 `ctx.page.locator(...).click()`、`ctx.page.click(...)` 等原生 Playwright 动作即可；`ctx.watch` 仍可用，适合手动 `pace` / `highlight` 或需要显式控制时：
 
 ```python
 def run(ctx):
-    ctx.watch.click(ctx.page.locator("#submit"))
+    ctx.watch.click(ctx.page.locator("#submit"))  # 显式写也行，不会和自动拦截重复停顿
     ctx.watch.fill(ctx.page.locator("#name"), "张三")
     ctx.watch.select(ctx.page.locator("#type"), "A")
     ctx.watch.check(ctx.page.locator("#agree"))
@@ -264,8 +264,9 @@ def run(ctx):
 ```
 
 - `target` 可以传选择器字符串或 Playwright Locator；其余参数原样传给 Playwright。
-- 非观看模式（无头回归）下 `ctx.watch` 同样可用，只是不暂停、不高亮，项目脚本不用写分支。
-- 直接调 `ctx.page.click(...)` / `locator.click()` 的动作不会被高亮，也没有档速停顿。
+- 自动拦截范围：Locator 的 click / dblclick / fill / clear / press / press_sequentially / type / select_option / check / uncheck / hover / tap / set_input_files / drag_to，以及 Page 同名的选择器动作（click / dblclick / fill / press / type / select_option / check / uncheck / hover / tap / set_input_files / drag_and_drop）；每个动作前按档速停顿、高亮目标并带动作文字。
+- `page.keyboard.*`、`page.mouse.*`、`evaluate` 等底层操作不拦截；需要演示时用 `ctx.watch.pace` / `ctx.watch.highlight` 手动补停顿。
+- 非观看模式（无头回归）下自动拦截和 `ctx.watch` 都直接放行，只是不暂停、不高亮，项目脚本不用写分支。
 - 返回 dict 合并进后续变量。
 - 抛异常即本步失败，诊断包照常生成。
 - `impl` 路径相对 `<assets>/` 解析，例如 `impl: scripts/browser_step.py:run`。
@@ -331,8 +332,8 @@ def run(ctx):
 - 每类定位动作（点击/输入/选择/勾选/悬停）执行前，把目标元素框出来并标上动作，如「点击 · 提交订单」；目标文字最多取 40 字并完整换行显示，停顿 `min(0.5 秒, 当前档速的一半)` 后再执行，高亮停留时间随文字长度延长（最长约 4 秒）。高亮层不拦鼠标，取不到元素位置时静默跳过，不影响流程结果。
 - 控制条和高亮层使用 closed shadow DOM，页面自身的定位器和断言看不到它们；高亮文字不会让 `get_by_text` 等非 exact 定位多命中，控制条按钮也不会混进页面按钮查询。
 - 演示文案要给观众看得懂：流程步骤 `name` 和 `impl` 里的 `ctx.watch.pace(...)` 写完整短句（说明这一步在验证什么、看哪一列），不要只写「单号」「下一步」这类过短提示；控制条会完整显示全文。
-- `impl` 步骤里的动作要用 `ctx.watch.click/fill/select/check/hover` 写，才会继承同样的高亮和档速停顿；直接调 `ctx.page` 不会。写法见「8. impl」。
-- 点「快一点/慢一点」后控制条上的档速文字立即变化；实际停顿从下一次步骤边界或 `ctx.watch` 动作开始，不会打断当前这一拍。点「暂停/继续」按钮立即切换文案并防连点误触；暂停轮询和状态刷新带超时，页面跳转或暂时无响应时不会卡死演示。正在执行的一次点击/输入无法冻结，暂停期间手动操作页面可能导致后续步骤对不上。
+- `impl` 步骤里直接调用 `ctx.page` 的常见 Playwright 动作会自动高亮并按档速停顿，也会响应暂停/继续；`ctx.watch.click/fill/select/check/hover` 仍可用且不会重复停顿。`page.keyboard.*` / `page.mouse.*` 等底层操作不拦截，需要演示时用 `ctx.watch.pace` / `ctx.watch.highlight`。写法见「8. impl」。
+- 点「快一点/慢一点」后控制条上的档速文字立即变化；实际停顿从下一次步骤边界或 impl/`ctx.watch` 动作开始，不会打断当前这一拍。点「暂停/继续」按钮立即切换文案并防连点误触；暂停轮询和状态刷新带超时，页面跳转或暂时无响应时不会卡死演示。正在执行的一次点击/输入无法冻结，暂停期间手动操作页面可能导致后续步骤对不上。
 - 演示结束后浏览器保持打开：控制条变成「演示结束 · 通过/失败」并出现「关闭浏览器」按钮，命令一直等用户点它或直接关窗口才结束（关窗口不算环境错误，结果仍然有效）。
 - 失败截图前临时隐藏控制条，截图后重新显示；控制条只存在于本次观看模式，不影响后台常驻跑法。
 

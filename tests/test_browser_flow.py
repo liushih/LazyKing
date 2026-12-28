@@ -263,6 +263,73 @@ def test_impl_step_actions_use_watch_helpers(page, fixture_url, project):
     assert pacer.beats == 1
 
 
+def test_impl_step_raw_page_actions_are_paced_in_watch_mode(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def go(ctx):\n"
+        "    page = ctx.page\n"
+        "    page.locator('[data-row=\"WO001\"]').filter(has_text='日志').click()\n"
+        "    page.fill('input[placeholder=\"手机号\"]', '13800000000')\n"
+        "    page.click('button[data-row=\"WO002\"]:has-text(\"日志\")')\n",
+        encoding="utf-8",
+    )
+    page.goto(fixture_url + "/index.html")
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "加工", "impl": "scripts/hook.py:go"},
+    )
+    pacer = _Pacer()
+
+    result = run_flow(
+        page, flow, "dev", {"order_no": "WO001"}, project,
+        timeout_ms=2000, pacer=pacer,
+    )
+
+    assert result.result == "pass", result.failure
+    assert pacer.beats == 3
+    assert pacer.highlights == ["点击", "输入", "点击"]
+    assert page.locator("#log").inner_text() == "WO002-日志"
+
+
+def test_impl_step_watch_helper_and_raw_action_do_not_double_pace(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def go(ctx):\n"
+        "    ctx.watch.click(ctx.page.get_by_role('button', name='更多').first)\n"
+        "    ctx.page.get_by_role('button', name='日志').first.click()\n",
+        encoding="utf-8",
+    )
+    page.goto(fixture_url + "/index.html")
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "加工", "impl": "scripts/hook.py:go"},
+    )
+    pacer = _Pacer()
+
+    result = run_flow(
+        page, flow, "dev", {"order_no": "WO001"}, project,
+        timeout_ms=2000, pacer=pacer,
+    )
+
+    assert result.result == "pass", result.failure
+    assert pacer.beats == 2
+    assert pacer.highlights == ["点击", "点击"]
+
+
+def test_impl_step_raw_page_actions_work_without_pacer(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def go(ctx):\n"
+        "    ctx.page.get_by_role('button', name='日志').first.click()\n",
+        encoding="utf-8",
+    )
+    page.goto(fixture_url + "/index.html")
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "加工", "impl": "scripts/hook.py:go"},
+    )
+
+    assert run(page, project, flow).result == "pass"
+    assert page.locator("#log").inner_text() == "WO001-日志"
+
+
 def test_impl_step_watch_helpers_work_without_pacer(page, fixture_url, project):
     (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"
@@ -345,6 +412,28 @@ def test_login_impl_actions_use_watch_helpers(page, fixture_url, project):
     (project.assets / "scripts" / "hook.py").write_text(
         "def login(ctx):\n"
         "    ctx.watch.click(ctx.page.get_by_role('button', name='登 录'))\n"
+        "    ctx.page.evaluate(\"localStorage.setItem('Admin-Token', 'token-1')\")\n",
+        encoding="utf-8",
+    )
+    page.goto(fixture_url + "/login.html")
+    login = LoginConfig(
+        url=fixture_url + "/login.html", username=None, password=None,
+        steps=[], impl="scripts/hook.py:login",
+        success_url_path="/index.html", success_localstorage={"Admin-Token": r"token-\d+"},
+    )
+    pacer = _Pacer()
+
+    assert ensure_login(
+        page, login, variables={}, project=project, timeout_ms=1000, pacer=pacer
+    ) is True
+    assert pacer.highlights == ["点击"]
+    assert pacer.beats == 1
+
+
+def test_login_impl_raw_actions_are_paced_in_watch_mode(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def login(ctx):\n"
+        "    ctx.page.get_by_role('button', name='登 录').click()\n"
         "    ctx.page.evaluate(\"localStorage.setItem('Admin-Token', 'token-1')\")\n",
         encoding="utf-8",
     )

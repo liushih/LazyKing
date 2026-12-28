@@ -114,6 +114,29 @@ def _display_line(problem: dict) -> str:
     return f"{head} {element}：{problem.get('reason') or ''}"
 
 
+def _element_name(problem: dict, prefix: str = "") -> str:
+    data = problem.get(prefix) if prefix else problem
+    data = data or {}
+    element = str(data.get("tag") or "element")
+    testid = data.get("testid")
+    css_class = data.get("class")
+    if testid:
+        element += f'[data-testid="{testid}"]'
+    elif css_class:
+        element += "." + str(css_class).replace(" ", ".")
+    return element
+
+
+def _layout_line(problem: dict) -> str:
+    kind = problem.get("kind") or "unknown"
+    if problem.get("first") or problem.get("second"):
+        first = _element_name(problem, "first")
+        second = _element_name(problem, "second")
+        return f"- [{kind}] {first} 与 {second}：{problem.get('reason') or ''}"
+    element = _element_name(problem, "element")
+    return f"- [{kind}] {element}：{problem.get('reason') or ''}"
+
+
 def _diagnosis(page: Any, result: FlowResult) -> str:
     failure = result.failure
     try:
@@ -159,6 +182,11 @@ def _diagnosis(page: Any, result: FlowResult) -> str:
         lines.extend(["", "## 显示问题"])
         lines.extend(_display_line(item) for item in display_problems)
 
+    layout_problems = (failure.detail or {}).get("layout_problems") if failure is not None else None
+    if layout_problems:
+        lines.extend(["", "## 布局问题"])
+        lines.extend(_layout_line(item) for item in layout_problems)
+
     lines.extend(["", "## 步骤"])
     for step in result.steps:
         error = f" {step.error}" if step.error else ""
@@ -169,6 +197,8 @@ def _diagnosis(page: Any, result: FlowResult) -> str:
         lines.append("- 接口已经报错：优先排查后端或入参，而不是选择器；确属预期时在步骤上加 allow_api_error。")
     if display_problems:
         lines.append("- 显示问题：优先核对该字段是否漏渲染、容器/列宽是否不足；设计上允许省略的用 allow_truncate 放行。")
+    if layout_problems:
+        lines.append("- 布局问题：优先核对控件是否重叠、被挤出容器或间距不足；设计上允许的用 ignore 或调整 min_gap 放行。")
     lines.extend(
         [
             "- 检查选择器是否变化，优先用 data-testid 或行内范围限定。",

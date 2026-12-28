@@ -268,3 +268,34 @@ def test_expect_display_rejects_invalid_spec(project, body, match):
     add_step(project, "  - name: 显示检查\n    expect_display:\n      " + body + "\n")
     with pytest.raises(BrowserConfigError, match=match):
         load_flow(project, "smoke")
+
+
+def test_expect_layout_valid_spec_loads(project):
+    add_step(project, """  - name: 布局检查
+    expect_layout:
+      locator: {testid: order-detail}
+      overlap: true
+      overflow: true
+      min_gap: 8
+      ignore: [".dropdown-menu"]
+""")
+    flow = load_flow(project, "smoke")
+    assert flow.steps[-1]["expect_layout"]["min_gap"] == 8
+
+
+@pytest.mark.parametrize("body, match", [
+    ("overlap: true", "locator"),
+    ("locator: {testid: x}\n      unknown: 1", "unknown"),
+    ("locator: {testid: x}\n      overlap: 'yes'", "overlap"),
+    ("locator: {testid: x}\n      overflow: 1", "overflow"),
+    ("locator: {testid: x}\n      min_gap: -1", "min_gap"),
+    ("locator: {testid: x}\n      min_gap: true", "min_gap"),
+    ("locator: {testid: x}\n      min_gap: 1.5", "min_gap"),
+    ("locator: {testid: x}\n      ignore: '.menu'", "ignore"),
+    ("locator: {testid: x}\n      ignore: ['']", "ignore"),
+    ("locator: {testid: x}\n      overlap: false\n      overflow: false", "至少需要"),
+])
+def test_expect_layout_rejects_invalid_spec(project, body, match):
+    add_step(project, "  - name: 布局检查\n    expect_layout:\n      " + body + "\n")
+    with pytest.raises(BrowserConfigError, match=match):
+        load_flow(project, "smoke")

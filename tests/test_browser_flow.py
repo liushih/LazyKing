@@ -467,6 +467,100 @@ def test_expect_display_caps_problem_count_and_text(page, fixture_url, project):
     assert "50" in result.failure.message
 
 
+def layout_flow(fixture_url, case, *, timeout=800, **layout):
+    spec = {"locator": {"testid": case}, **layout}
+    return make_flow(
+        {"name": "打开", "goto": fixture_url + "/layout.html"},
+        {"name": "布局检查", "expect_layout": spec, "timeout": timeout},
+    )
+
+
+def test_expect_layout_passes_when_controls_are_clean(page, fixture_url, project):
+    assert run(page, project, layout_flow(fixture_url, "ok")).result == "pass"
+
+
+def test_expect_layout_reports_overlapping_controls(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "overlap"))
+    assert result.result == "fail"
+    problems = result.failure.detail["layout_problems"]
+    assert [p["kind"] for p in problems] == ["overlap"]
+    assert problems[0]["first"]["testid"] in {"ov-a", "ov-b"}
+    assert problems[0]["second"]["testid"] in {"ov-a", "ov-b"}
+    assert "控件重叠" in problems[0]["reason"]
+    assert "1 处控件重叠" in result.failure.message
+
+
+def test_expect_layout_reports_input_and_select_overlap(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "input-overlap"))
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "overlap"
+    assert {problem["first"]["testid"], problem["second"]["testid"]} == {"in-a", "in-b"}
+
+
+def test_expect_layout_reports_overflow(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "overflow"))
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "overflow"
+    assert problem["element"]["testid"] == "wide"
+    assert "超出容器" in problem["reason"]
+    assert "右侧" in problem["reason"]
+
+
+def test_expect_layout_reports_text_overflow(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "text-overflow"))
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "overflow"
+    assert problem["element"]["testid"] == "long-text"
+
+
+def test_expect_layout_checks_min_gap_when_configured(page, fixture_url, project):
+    assert run(page, project, layout_flow(fixture_url, "gap")).result == "pass"
+    result = run(page, project, layout_flow(fixture_url, "gap", min_gap=8))
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "gap"
+    assert problem["gap"] == 2 and problem["min_gap"] == 8
+    assert "水平间距 2px" in problem["reason"]
+    assert "小于 8px" in result.failure.message
+
+
+def test_expect_layout_checks_vertical_min_gap(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "v-gap", min_gap=8))
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "gap"
+    assert "垂直间距 3px" in problem["reason"]
+
+
+def test_expect_layout_can_disable_overlap_or_ignore_selectors(page, fixture_url, project):
+    assert run(page, project, layout_flow(fixture_url, "overlap", overlap=False)).result == "pass"
+    assert run(page, project, layout_flow(fixture_url, "ignored", ignore=[".allow-overlap"])).result == "pass"
+
+
+def test_expect_layout_ignores_hidden_nested_and_scrollable_content(page, fixture_url, project):
+    for case in ("hidden", "nested", "scroll", "inner-scroll"):
+        assert run(page, project, layout_flow(fixture_url, case)).result == "pass", case
+
+
+def test_expect_layout_waits_for_late_container(page, fixture_url, project):
+    flow = layout_flow(fixture_url, "late", timeout=1500)
+    assert run(page, project, flow).result == "pass"
+
+
+def test_expect_layout_reports_missing_container(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "missing", timeout=300))
+    assert result.result == "fail"
+    problem = result.failure.detail["layout_problems"][0]
+    assert problem["kind"] == "missing_container"
+    assert "容器未出现或不可见" in result.failure.message
+
+
+def test_expect_layout_caps_problem_count(page, fixture_url, project):
+    result = run(page, project, layout_flow(fixture_url, "many", timeout=1500))
+    problems = result.failure.detail["layout_problems"]
+    assert len(problems) == 50
+    assert all(len((p.get("first") or p.get("element") or {}).get("text") or "") <= 60 for p in problems)
+    assert "50" in result.failure.message
+
+
 def test_expect_display_declared_value_uses_innermost_match(page, fixture_url, project):
     flow = display_flow(fixture_url, "wrapped",
                         [{"label": "收货地址", "value": "上海市浦东新区某某路100号"}], scan=False)

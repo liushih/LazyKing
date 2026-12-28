@@ -185,6 +185,7 @@ defaults:
 | `expect_url: {path: /wms/outbound/outboundB2d}` | pathname 相等 |
 | `expect_count: {locator: {css: "table tbody tr"}, eq: 2}` | 数量，支持 `eq` / `min` / `max` |
 | `expect_display: {locator: ..., fields: [...], scan: true, allow_truncate: [...]}` | 容器内字段齐全且内容未被裁切，见 6.1 |
+| `expect_layout: {locator: ..., overlap: true, overflow: true, min_gap: 8, ignore: [...]}` | 控件不重叠、不超出容器、间距满足要求，见 6.2 |
 
 ### 6.1 显示检查
 
@@ -205,6 +206,26 @@ defaults:
 - `allow_truncate` 支持文字片段（按元素文本包含匹配）和 `{css: ...}`，命中即放行。
 - 隐藏元素里的文字不算显示；可滚动容器（`overflow: auto/scroll`）不算截断。
 - 检查会轮询等待异步渲染；超时后汇总全部问题让步骤失败，诊断包有「显示问题」清单。
+
+### 6.2 布局检查
+
+```yaml
+- name: 检查操作区布局
+  expect_layout:
+    locator: {testid: order-detail-dialog}     # 必填：检查容器
+    overlap: true                               # 可选，默认 true：控件两两不重叠
+    overflow: true                              # 可选，默认 true：控件/文本不超出容器
+    min_gap: 8                                  # 可选，默认 0（不检查）：同行/同列最小间距 px
+    ignore: [".el-dropdown-menu", ".tooltip"]   # 可选：忽略的 CSS 选择器
+```
+
+- 控件指 `button`、`a[href]`、`input`（非 hidden）、`select`、`textarea` 及 `role` 为 button/link/checkbox/radio/switch/tab/menuitem/option 的可见元素。
+- 重叠：两个控件重叠区域宽高都超过 1px 才算；后代控件、隐藏元素和 `ignore` 命中的元素跳过。
+- 超出容器：控件或带直接文本的元素边界超出 `locator` 容器；祖先有 `overflow: auto/scroll` 的滚动内容跳过。
+- `min_gap`：只比较同一行（垂直投影重叠）或同一列（水平投影重叠）的控件；间距小于设定值（容差 0.5px）算失败。
+- `overlap: false`、`overflow: false`、`min_gap: 0` 全关时配置非法；至少保留一项检查。
+- 失败时 detail 为 `{"layout_problems": [...], "scan_limited": bool}`，诊断包有「布局问题」清单。
+- 只检查几何布局，不检查颜色、字号等视觉样式或像素级截图差异。
 
 ## 7. 变量
 

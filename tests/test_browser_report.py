@@ -226,3 +226,42 @@ def test_diagnosis_lists_display_problems(page, fixture_url, tmp_path):
     assert "客户名称" in text and "scrollWidth 320 > clientWidth 120" in text
     assert "期望值 '张三'" in text
     assert "allow_truncate" in text
+
+
+def test_diagnosis_lists_layout_problems(page, fixture_url, tmp_path):
+    workspace = tmp_path / "ws"
+    page.goto(fixture_url + "/index.html")
+    flow = FlowDef("smoke", "", "dev", {}, [], tmp_path / "flow.yaml")
+    flow.path.write_text("version: 1\nflow: smoke\nsteps: []\n", encoding="utf-8")
+    result = failed_result(flow.path)
+    result.failure.detail = {
+        "layout_problems": [
+            {
+                "kind": "overlap",
+                "first": {"tag": "button", "testid": "save", "class": None, "text": "保存"},
+                "second": {"tag": "button", "testid": None, "class": "cancel-btn", "text": "取消"},
+                "reason": "控件重叠 50×25px",
+            },
+            {
+                "kind": "overflow",
+                "element": {"tag": "button", "testid": "wide", "class": None, "text": "超宽按钮"},
+                "reason": "超出容器 右侧 60px",
+            },
+            {
+                "kind": "gap",
+                "first": {"tag": "button", "testid": "a", "class": None, "text": "上"},
+                "second": {"tag": "button", "testid": "b", "class": None, "text": "下"},
+                "gap": 3,
+                "min_gap": 8,
+                "reason": "垂直间距 3px，小于最小间距 8px",
+            },
+        ],
+        "scan_limited": False,
+    }
+    out = capture(page, workspace, flow, result, PageCollector())
+    text = (out / "diagnosis.md").read_text(encoding="utf-8")
+    assert "## 布局问题" in text
+    assert 'button[data-testid="save"] 与 button.cancel-btn：控件重叠 50×25px' in text
+    assert 'button[data-testid="wide"]：超出容器 右侧 60px' in text
+    assert "垂直间距 3px，小于最小间距 8px" in text
+    assert "ignore" in text and "min_gap" in text

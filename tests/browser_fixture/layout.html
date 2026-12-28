@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh">
+<head><meta charset="utf-8"><title>布局检查夹具</title>
+<style>
+  body { margin: 20px; font-family: sans-serif; }
+  .box { position: relative; margin-bottom: 16px; border: 1px solid #ccc; }
+  button { padding: 0; margin: 0; border: 0; box-sizing: border-box; }
+  .abs { position: absolute; }
+</style>
+</head>
+<body>
+  <div data-testid="ok" class="box" style="width:300px;height:60px">
+    <div style="display:flex;gap:12px;padding:8px">
+      <button data-testid="ok-a" style="width:80px;height:30px">保存</button>
+      <button data-testid="ok-b" style="width:80px;height:30px">取消</button>
+    </div>
+  </div>
+
+  <div data-testid="overlap" class="box" style="width:300px;height:60px">
+    <button class="abs" data-testid="ov-a" style="left:10px;top:10px;width:100px;height:30px">主要操作</button>
+    <button class="abs" data-testid="ov-b" style="left:60px;top:15px;width:100px;height:30px">次要操作</button>
+  </div>
+
+  <div data-testid="gap" class="box" style="width:300px;height:60px">
+    <div style="display:flex;gap:2px;padding:8px">
+      <button data-testid="gap-a" style="width:80px;height:30px">保存</button>
+      <button data-testid="gap-b" style="width:80px;height:30px">取消</button>
+    </div>
+  </div>
+
+  <div data-testid="v-gap" class="box" style="width:200px;height:100px">
+    <div style="display:flex;flex-direction:column;gap:3px;padding:8px">
+      <button data-testid="vgap-a" style="width:80px;height:30px">上</button>
+      <button data-testid="vgap-b" style="width:80px;height:30px">下</button>
+    </div>
+  </div>
+
+  <div data-testid="input-overlap" class="box" style="width:300px;height:60px">
+    <input class="abs" data-testid="in-a" style="left:10px;top:10px;width:120px;height:30px">
+    <select class="abs" data-testid="in-b" style="left:80px;top:12px;width:120px;height:30px"><option>A</option></select>
+  </div>
+
+  <div data-testid="overflow" class="box" style="width:200px;height:60px">
+    <button class="abs" data-testid="wide" style="left:160px;top:10px;width:100px;height:30px">超宽按钮</button>
+  </div>
+
+  <div data-testid="text-overflow" class="box" style="width:100px;height:30px;white-space:nowrap">
+    <span data-testid="long-text">很长很长的文本超出容器边界</span>
+  </div>
+
+  <div data-testid="scroll" class="box" style="width:150px;height:50px;overflow-x:auto;white-space:nowrap">
+    <button data-testid="scroll-btn" style="display:inline-block;width:200px;height:30px">滚动内容里的超宽按钮</button>
+  </div>
+
+  <div data-testid="inner-scroll" class="box" style="width:200px;height:60px">
+    <div style="width:100px;height:40px;overflow:auto">
+      <button data-testid="inner-scroll-btn" style="display:block;width:200px;height:30px">内部滚动按钮</button>
+    </div>
+  </div>
+
+  <div data-testid="nested" class="box" style="width:300px;height:60px">
+    <button data-testid="nested-btn" style="position:relative;margin:8px;width:120px;height:30px">
+      <span data-testid="inner-label">嵌套文字</span>
+    </button>
+  </div>
+
+  <div data-testid="ignored" class="box" style="width:300px;height:60px">
+    <div class="allow-overlap" style="position:relative;width:200px;height:50px">
+      <button class="abs" style="left:10px;top:10px;width:100px;height:30px">A</button>
+      <button class="abs" style="left:50px;top:12px;width:100px;height:30px">B</button>
+    </div>
+  </div>
+
+  <div data-testid="hidden" class="box" style="width:300px;height:60px">
+    <button class="abs" style="left:10px;top:10px;width:80px;height:30px">A</button>
+    <button class="abs" style="left:10px;top:10px;width:80px;height:30px;visibility:hidden">B</button>
+    <button class="abs" style="left:10px;top:10px;width:80px;height:30px;display:none">C</button>
+  </div>
+
+  <div data-testid="late"></div>
+  <div data-testid="many" class="box" style="width:300px;height:60px"></div>
+  <script>
+    setTimeout(() => {
+      document.querySelector('[data-testid="late"]').innerHTML =
+        '<button style="width:80px;height:30px">晚到按钮</button>';
+    }, 300);
+    const many = document.querySelector('[data-testid="many"]');
+    for (let i = 0; i < 11; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'abs';
+      btn.style.cssText = 'left:10px;top:10px;width:80px;height:30px';
+      btn.textContent = '按钮' + i;
+      many.appendChild(btn);
+    }
+  </script>
+</body>
+</html>

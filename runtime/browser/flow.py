@@ -17,6 +17,7 @@ from runtime.project import Project
 from .apiwatch import ApiFailure, ApiWatch, ApiWatchConfig
 from .config import FlowDef, LoginConfig
 from .display import check_display
+from .layout import check_layout
 from .driver import check_login_success, page_closed
 from .locator import LocatorMatchError, find, find_all
 from .watch import ImplWatch, WatchController
@@ -429,6 +430,9 @@ def _apply_expects(
 
     if "expect_display" in step:
         check_display(page, step["expect_display"], aliases, timeout_ms, watch)
+
+    if "expect_layout" in step:
+        check_layout(page, step["expect_layout"], aliases, timeout_ms, watch)
 
 
 def run_step(

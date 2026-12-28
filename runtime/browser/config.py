@@ -85,6 +85,7 @@ _VALUE_ACTIONS = {"fill", "select"}
 _DISPLAY_FIELDS = {"locator", "fields", "scan", "allow_truncate"}
 _DISPLAY_FIELD_FIELDS = {"label", "value"}
 _ALLOW_TRUNCATE_FIELDS = {"css"}
+_LAYOUT_FIELDS = {"locator", "overlap", "overflow", "min_gap", "ignore"}
 
 
 def _check_mapping(value: Any, where: str) -> dict:
@@ -175,6 +176,41 @@ def _validate_display(spec: Any, where: str) -> None:
         raise BrowserConfigError(f"{where} 的 expect_display 至少需要 fields 或 scan")
 
 
+def _validate_layout(spec: Any, where: str) -> None:
+    spec = _check_mapping(spec, f"{where} 的 expect_layout")
+    _check_keys(spec, _LAYOUT_FIELDS, f"{where} 的 expect_layout")
+
+    if "locator" not in spec:
+        raise BrowserConfigError(f"{where} 的 expect_layout 缺少 locator")
+    try:
+        parse_locator(spec["locator"])
+    except LocatorError as exc:
+        raise BrowserConfigError(f"{where} 的 expect_layout.locator 非法：{exc}") from exc
+
+    for key in ("overlap", "overflow"):
+        if key in spec and not isinstance(spec[key], bool):
+            raise BrowserConfigError(f"{where} 的 expect_layout.{key} 必须是布尔值")
+
+    min_gap = spec.get("min_gap", 0)
+    if isinstance(min_gap, bool) or not isinstance(min_gap, int) or min_gap < 0:
+        raise BrowserConfigError(f"{where} 的 expect_layout.min_gap 必须是非负整数")
+
+    if "ignore" in spec:
+        ignore = spec["ignore"]
+        if not isinstance(ignore, list):
+            raise BrowserConfigError(f"{where} 的 expect_layout.ignore 必须是列表")
+        for index, item in enumerate(ignore, 1):
+            if not isinstance(item, str) or not item.strip():
+                raise BrowserConfigError(
+                    f"{where} 的 expect_layout.ignore[{index}] 必须是非空字符串"
+                )
+
+    if spec.get("overlap", True) is False and spec.get("overflow", True) is False and min_gap == 0:
+        raise BrowserConfigError(
+            f"{where} 的 expect_layout 至少需要 overlap、overflow 或 min_gap 中的一项检查"
+        )
+
+
 def _validate_step(step: Any, where: str, *, require_name: bool) -> dict:
     step = _check_mapping(step, where)
     allowed = set(_STEP_FIELDS) | set(_ACTIONS)
@@ -211,6 +247,8 @@ def _validate_step(step: Any, where: str, *, require_name: bool) -> dict:
         raise BrowserConfigError(f"{where} 的 allow_api_error 必须是布尔值或 URL 片段列表")
     if "expect_display" in step:
         _validate_display(step["expect_display"], where)
+    if "expect_layout" in step:
+        _validate_layout(step["expect_layout"], where)
     return step
 
 

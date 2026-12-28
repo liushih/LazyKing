@@ -76,7 +76,7 @@ description: >-
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" probe --url <页面地址>
 ```
 
-按 `<TOOLS_DIR>/skills/_references/browser-flow-contract.md` 把入口、步骤、等待信号、断言写成 `<assets>/browser/flows/<流程名>.yaml`，再 `run` 到通过。关键详情页/列表页在数据稳定后加 `expect_display`，核对必须显示的字段并扫描截断；设计上允许省略的字段用 `allow_truncate` 放行。
+按 `<TOOLS_DIR>/skills/_references/browser-flow-contract.md` 把入口、步骤、等待信号、断言写成 `<assets>/browser/flows/<流程名>.yaml`，再 `run` 到通过。关键详情页/列表页在数据稳定后加 `expect_display`，核对必须显示的字段并扫描截断；设计上允许省略的字段用 `allow_truncate` 放行。关键操作区/表单/弹窗加 `expect_layout`，检查控件重叠、超出容器和间距不足；设计上允许的浮层用 `ignore` 放行。
 
 常用选项（完整表见 `browser-flow-contract.md` 第 10 节）：`--watch` 观看模式（显示窗口并慢放，动作前把目标元素框出来，页面右上角有暂停/调速控制条（可拖到任意位置），演示结束后保持打开直到点「关闭浏览器」）；`--headed` 只显示窗口、不快慢放；`--profile <路径>` 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录；`--trace` 录制 trace；`--resume` 从上次失败的步骤继续（流程、输入或环境变了会自动从头开始）；`--json` 机器可读输出。常驻和无头的视口固定 1280x720，`--headed` / `--watch` 是最大化，两者页面尺寸不同，对比失败时用同一种模式。需要显式覆盖项目时命令可加 `--project <key>`，默认自动识别当前仓库。
 
@@ -134,7 +134,7 @@ description: >-
 - 先查流程、`<assets>/browser/controls.md` 和坑库，不重复探索。
 - 不写固定 sleep；等接口、URL、元素或文本。
 - 选择器必须唯一，优先 `data-testid`，其次角色/精确文本；多命中要收窄范围。
-- 关键页面用 `expect_display` 覆盖字段缺失与截断；「能看见」不等于「显示全」，宽度不足被裁切也算失败。
+- 关键页面用 `expect_display` 覆盖字段缺失与截断；「能看见」不等于「显示全」，宽度不足被裁切也算失败。关键操作区用 `expect_layout` 覆盖控件重叠、超出容器和间距不足。
 - 一条流程一次连接，不在步骤间重开浏览器；也不要在两次测试之间关浏览器，它是常驻的。
 - 无头试错、可见演示：先无头 `run` 到通过，`--watch` 只做最后一次演示；失败退回无头修，`probe` 不加 `--headed`。
 - 用户说「演示」只认 `--watch`；临时脚本、手开 Chrome/CDP、截图录屏都不算演示。

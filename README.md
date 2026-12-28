@@ -188,7 +188,7 @@ flowchart LR
 | 九个技能、接入流程、适配层写法 | [使用说明](docs/usage.md) §1–§3 |
 | 造数、校验、数据库（含 Doris） | §4–§6 |
 | 报告、代码托管、Jenkins 发版 | §10、§11、§14 |
-| 浏览器测试、显示检查与演示 | §13 |
+| 浏览器测试、显示与布局检查及演示 | §13 |
 | 资产包、多份 clone、迁移与配置 | §8、§12 |
 | 贡献约定、版本与仓库边界 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | 设计与计划 | [docs/superpowers/specs](docs/superpowers/specs/) · [plans](docs/superpowers/plans/) |

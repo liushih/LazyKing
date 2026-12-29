@@ -61,7 +61,8 @@ def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
     artifact = _touch(workspace / "browser" / "artifacts" / "pkg" / "failure.png")
     probe = _touch(workspace / "browser" / "probes" / "snap" / "page.png")
     trace = _touch(workspace / "browser" / "traces" / "run.zip")
-    evidence = _touch(workspace / "browser" / "evidence" / "run-1" / "01-shot.png")
+    evidence = _touch(workspace / "browser" / "evidence" / "flows" / "run-1" / "01-shot.png")
+    manual = _touch(workspace / "browser" / "evidence" / "B-14919" / "proof.png")
     report = _touch(workspace / "browser" / "reports" / "smoke.json")
 
     counts = clean_all(workspace)
@@ -70,6 +71,7 @@ def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
     assert not probe.exists()
     assert not trace.exists()
     assert not evidence.exists()
+    assert manual.exists()
     assert report.exists()
     assert counts["artifacts"] == 1
     assert counts["probes"] == 1
@@ -79,13 +81,16 @@ def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
 
 def test_cleanup_prunes_stale_evidence(tmp_path):
     workspace = tmp_path / "ws"
-    old = _touch(workspace / "browser" / "evidence" / "old-run" / "01-shot.png")
+    old = _touch(workspace / "browser" / "evidence" / "flows" / "old-run" / "01-shot.png")
     _age(old.parent, 15)
-    fresh = _touch(workspace / "browser" / "evidence" / "fresh-run" / "01-shot.png")
+    fresh = _touch(workspace / "browser" / "evidence" / "flows" / "fresh-run" / "01-shot.png")
+    manual = _touch(workspace / "browser" / "evidence" / "B-14919" / "old-proof.png")
+    _age(manual.parent, 30)
 
     counts = cleanup(workspace)
 
     assert not old.exists() and fresh.exists()
+    assert manual.exists()
     assert counts["evidence"] == 1
 
 

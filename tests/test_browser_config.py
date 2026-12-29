@@ -333,3 +333,9 @@ def test_shot_step_rejects_invalid_spec(project, body, match):
     add_step(project, "  - name: 结果截图\n    shot:\n      " + body + "\n")
     with pytest.raises(BrowserConfigError, match=match):
         load_flow(project, "smoke")
+
+
+def test_shot_step_rejects_wait_response(project):
+    add_step(project, "  - name: 结果截图\n    shot: {title: 结果}\n    wait_response: /api/x\n")
+    with pytest.raises(BrowserConfigError, match="wait_response"):
+        load_flow(project, "smoke")

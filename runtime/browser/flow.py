@@ -512,8 +512,11 @@ def run_step(
     action = next((key for key in step if key in _ACTIONS), None)
     if action is None and "wait_response" in step:
         raise FlowRunError("wait_response 需要动作")
+    if action == "shot" and "wait_response" in step:
+        raise FlowRunError("shot 不能与 wait_response 同用")
 
-    if action is None:
+    if action is None or action == "shot":
+        # shot 不是页面动作：先跑等待和断言，通过后再截图，保证图里是核对过的结果。
         target = None
     else:
         if step.get("optional"):
@@ -534,6 +537,8 @@ def run_step(
 
     _apply_waits(page, step, aliases, target, timeout_ms, watch)
     _apply_expects(page, step, aliases, timeout_ms, watch)
+    if action == "shot":
+        _perform(page, step, variables, aliases, project, logger, pacer, evidence)
 
 
 def _failure_from_exception(index: int, name: str, exc: Exception) -> StepFailure:

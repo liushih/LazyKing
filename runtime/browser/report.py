@@ -53,6 +53,11 @@ def evidence_dir(workspace: Path) -> Path:
     return browser_dir(workspace) / "evidence"
 
 
+def flow_evidence_dir(workspace: Path) -> Path:
+    """流程关键结果截图的自动存放目录；evidence/ 下可能还有脚本自己产出的证据，清理只动这里。"""
+    return evidence_dir(workspace) / "flows"
+
+
 def state_dir(workspace: Path) -> Path:
     """断点续跑状态：按工作副本隔离，文件按环境与流程命名。"""
     return browser_dir(workspace) / "state"
@@ -126,7 +131,7 @@ def cleanup(workspace: Path) -> dict[str, int]:
         "artifacts": prune(artifacts_dir(workspace), ARTIFACT_KEEP, ARTIFACT_MAX_AGE),
         "probes": prune(probes_dir(workspace), PROBE_KEEP, PROBE_MAX_AGE),
         "traces": prune(traces_dir(workspace), TRACE_KEEP, TRACE_MAX_AGE),
-        "evidence": prune(evidence_dir(workspace), EVIDENCE_KEEP, EVIDENCE_MAX_AGE),
+        "evidence": prune(flow_evidence_dir(workspace), EVIDENCE_KEEP, EVIDENCE_MAX_AGE),
     }
 
 
@@ -162,6 +167,6 @@ def clean_all(workspace: Path) -> dict[str, int]:
         "artifacts": clear(artifacts_dir(workspace)),
         "probes": clear(probes_dir(workspace)),
         "traces": clear(traces_dir(workspace)),
-        "evidence": clear(evidence_dir(workspace)),
+        "evidence": clear(flow_evidence_dir(workspace)),
         "states": clear(state_dir(workspace)),
     }

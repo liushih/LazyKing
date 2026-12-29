@@ -269,6 +269,8 @@ def _validate_step(step: Any, where: str, *, require_name: bool) -> dict:
         action = actions[0]
         if action in _VALUE_ACTIONS and "value" not in step:
             raise BrowserConfigError(f"{where} 的 {action} 缺少 value")
+        if action == "shot" and "wait_response" in step:
+            raise BrowserConfigError(f"{where} 的 shot 不能与 wait_response 同用")
 
     timeout = step.get("timeout")
     if timeout is not None and (not isinstance(timeout, int) or timeout <= 0):

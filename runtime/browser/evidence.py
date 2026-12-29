@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .report import evidence_dir, timestamp
+from .report import flow_evidence_dir, timestamp
 
 OVERLAY_ID = "__lk-evidence-overlay"
 
@@ -100,7 +100,24 @@ _REMOVE_JS = """
 _SETTLE_JS = """
 () => new Promise((resolve) => {
   const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-  ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+  let finite = [];
+  try {
+    if (document.getAnimations) {
+      finite = document.getAnimations()
+        .filter((a) => {
+          try {
+            if (a.playState !== 'running') return false;
+            const timing = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+            return !timing || timing.iterations !== Infinity;
+          } catch (e) { return false; }
+        })
+        .map((a) => a.finished.catch(() => null));
+    }
+  } catch (e) { finite = []; }
+  const timeout = new Promise((r) => setTimeout(r, 1000));
+  Promise.race([Promise.all([ready, ...finite]), timeout]).then(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+  });
 })
 """
 
@@ -132,7 +149,7 @@ class EvidenceCollector:
 
     def _next_path(self, name: str) -> Path:
         if self.directory is None:
-            root = evidence_dir(self.workspace)
+            root = flow_evidence_dir(self.workspace)
             stem = f"{self.flow_name}-{timestamp()}"
             out = root / stem
             index = 2
@@ -159,6 +176,10 @@ class EvidenceCollector:
         if not title:
             raise EvidenceError("截图标题不能为空")
         desc = str(desc or "")
+        try:
+            page.evaluate(_SETTLE_JS)
+        except Exception as exc:
+            raise EvidenceError(f"等待页面稳定失败：{exc}") from exc
         boxes: list[dict[str, Any]] = []
         for item in highlights or []:
             locator = item["locator"]
@@ -189,7 +210,6 @@ class EvidenceCollector:
             )
 
         try:
-            page.evaluate(_SETTLE_JS)
             error = page.evaluate(
                 _OVERLAY_JS, {"title": title, "desc": desc, "boxes": boxes}
             )

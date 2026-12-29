@@ -288,11 +288,13 @@ def run(ctx):
 ```
 
 - 截图底部叠加标题条和说明，`highlight` 的元素画编号框并在说明条里列图例；每个高亮项必须给 `label`，`desc` 可选。
+- `shot` 步骤上的 `wait_*` / `expect_*` 先执行，断言通过后才截图；不能与 `wait_response` 同用。
+- 截图前会等字体加载、有限动画结束和两帧渲染稳定后再测量高亮位置，保证编号框和元素对齐。
 - 高亮目标不存在、不可见或不在视野内（被底部说明条遮挡也算）时该步骤失败，先把目标滚到可见区域再截图。
 - `impl` 里也可以调用 `ctx.evidence("标题", "说明", name="可选名", highlights=[...])`，高亮项写成 `(定位器, "标签"[, "补充说明"])` 或 `{locator, label, desc}`，定位器可以是 Playwright Locator 或定位器写法；返回截图路径字符串，`--watch` 时返回 `None`。
 - 流程通过时会自动补一张末态截图（`kind: final`，标题 `<流程名> · 流程通过`，说明取流程 `description`）；显式的 `shot` / `ctx.evidence` 图记为 `kind: key`。
-- 截图落在 `<workspace>/browser/evidence/<流程>-<时间>/NN-<名称>.png`，每次运行按顺序编号；路径和标题记入报告 JSON 与 `run --json` 的 `screenshots` 字段（`[{"path", "title", "kind"}]`），命令行不带 `--json` 时也会打印 `[截图] 标题：路径`。
-- 证据截图保留最近 20 个运行目录、最多 14 天，`browser.py clean` 会一并清空。
+- 截图落在 `<workspace>/browser/evidence/flows/<流程>-<时间>/NN-<名称>.png`，每次运行按顺序编号；路径和标题记入报告 JSON 与 `run --json` 的 `screenshots` 字段（`[{"path", "title", "kind"}]`），命令行不带 `--json` 时也会打印 `[截图] 标题：路径`。
+- 自动截图只清理 `evidence/flows/` 下的运行目录（保留最近 20 个、最多 14 天），`browser.py clean` 也只清空这里；`evidence/` 下脚本自己产出的证据不动。
 
 ## 10. 登录
 

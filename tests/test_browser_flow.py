@@ -785,9 +785,30 @@ def test_shot_step_captures_annotated_screenshot(page, fixture_url, project):
     path = Path(keys[0]["path"])
     assert path.exists()
     assert path.parent.name.startswith("test-")
+    assert path.parent.parent.name == "flows"
     assert path.name.startswith("01-")
     assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert page.locator("#__lk-evidence-overlay").count() == 0
+
+
+def test_shot_step_asserts_before_capturing(page, fixture_url, project):
+    failing = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "截图并断言", "shot": {"title": "保存成功"},
+         "expect_text": {"locator": {"css": "#log"}, "contains": "不会出现"}},
+    )
+    result = run(page, project, failing, timeout_ms=200)
+    assert result.result == "fail"
+    assert result.screenshots == []
+
+    passing = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "截图并断言", "shot": {"title": "首页就绪"},
+         "expect_visible": {"testid": "save"}},
+    )
+    result = run(page, project, passing)
+    assert result.result == "pass", result.failure
+    assert [shot["kind"] for shot in result.screenshots] == ["key", "final"]
 
 
 def test_shot_step_uses_custom_name_and_variables(page, fixture_url, project):

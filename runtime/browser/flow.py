@@ -17,6 +17,7 @@ from runtime.project import Project
 from .apiwatch import ApiFailure, ApiWatch, ApiWatchConfig
 from .config import FlowDef, LoginConfig
 from .display import check_display
+from .evidence import EvidenceCollector, EvidenceError
 from .layout import check_layout
 from .driver import check_login_success, page_closed
 from .locator import LocatorMatchError, find, find_all
@@ -75,9 +76,10 @@ class FlowResult:
     failure: StepFailure | None = None
     artifacts: str | None = None
     error: str | None = None
+    screenshots: list[dict[str, str]] = field(default_factory=list)
 
 
-_ACTIONS = {"goto", "click", "fill", "press", "select", "check", "hover", "use_row", "impl"}
+_ACTIONS = {"goto", "click", "fill", "press", "select", "check", "hover", "use_row", "impl", "shot"}
 _LOCATOR_ACTIONS = {"click", "fill", "select", "check", "hover"}
 _ACTION_VERBS = {"click": "点击", "fill": "输入", "select": "选择", "check": "勾选", "hover": "悬停"}
 
@@ -265,6 +267,40 @@ def _targeted(
     return locator
 
 
+def _evidence_fn(page: Any, aliases: dict[str, Any], collector: EvidenceCollector):
+    """impl 里的 ctx.evidence：截取带标题、说明和编号高亮框的关键结果图。"""
+
+    def evidence(
+        title: str,
+        desc: str = "",
+        *,
+        name: str | None = None,
+        highlights: list | None = None,
+    ) -> str | None:
+        items: list[dict[str, Any]] = []
+        for item in highlights or []:
+            if isinstance(item, dict):
+                target = item.get("locator")
+                label = str(item.get("label") or "")
+                detail = str(item.get("desc") or "")
+            elif isinstance(item, (tuple, list)) and len(item) >= 2:
+                target = item[0]
+                label = str(item[1])
+                detail = str(item[2]) if len(item) > 2 else ""
+            else:
+                raise EvidenceError("高亮项应写成 (定位器, 标签[, 说明]) 或 {locator, label, desc}")
+            if target is None:
+                raise EvidenceError("高亮项缺少 locator")
+            if isinstance(target, dict):
+                target = find(page, target, aliases)
+            items.append({"locator": target, "label": label, "desc": detail})
+        return collector.capture(
+            page, title=title, desc=desc, name=name, highlights=items, kind="key"
+        )
+
+    return evidence
+
+
 def _perform(
     page: Any,
     step: dict,
@@ -273,6 +309,7 @@ def _perform(
     project: Project,
     logger: Any,
     pacer: WatchController | None = None,
+    evidence: EvidenceCollector | None = None,
 ) -> Any | None:
     if "goto" in step:
         page.goto(str(step["goto"]), wait_until="domcontentloaded")
@@ -293,8 +330,29 @@ def _perform(
         if step.get("as"):
             aliases[step["as"]] = row
         return row
+    elif "shot" in step:
+        spec = step["shot"]
+        items: list[dict[str, Any]] = []
+        for item in spec.get("highlight") or []:
+            items.append(
+                {
+                    "locator": find(page, item["locator"], aliases),
+                    "label": str(item.get("label") or ""),
+                    "desc": str(item.get("desc") or ""),
+                }
+            )
+        active = evidence if evidence is not None else EvidenceCollector(project.workspace, "flow")
+        return active.capture(
+            page,
+            title=str(spec["title"]),
+            desc=str(spec.get("desc") or ""),
+            name=spec.get("name"),
+            highlights=items,
+            kind="key",
+        )
     elif "impl" in step:
         func = load_impl(str(step["impl"]), project.assets)
+        collector = evidence if evidence is not None else EvidenceCollector(project.workspace, "flow")
         ctx = SimpleNamespace(
             page=page,
             vars=variables,
@@ -306,6 +364,7 @@ def _perform(
             logger=logger,
             step=step,
             watch=ImplWatch(pacer, page),
+            evidence=_evidence_fn(page, aliases, collector),
         )
         with pace_impl_actions(pacer):
             result = func(ctx)
@@ -447,6 +506,7 @@ def run_step(
     logger: Any = None,
     watch: ApiWatch | None = None,
     pacer: WatchController | None = None,
+    evidence: EvidenceCollector | None = None,
 ) -> None:
     step = substitute(step, variables)
     action = next((key for key in step if key in _ACTIONS), None)
@@ -464,13 +524,13 @@ def run_step(
         if wait_response:
             predicate = _response_predicate(wait_response, any_status=watch is not None and watch.active)
             with page.expect_response(predicate, timeout=timeout_ms) as response_info:
-                target = _perform(page, step, variables, aliases, project, logger, pacer)
+                target = _perform(page, step, variables, aliases, project, logger, pacer, evidence)
             response = response_info.value
             _log(logger, f"{step.get('name')}: response {response.status} {response.url}")
             if watch is not None and not (isinstance(wait_response, dict) and "status" in wait_response):
                 watch.verify(response)
         else:
-            target = _perform(page, step, variables, aliases, project, logger, pacer)
+            target = _perform(page, step, variables, aliases, project, logger, pacer, evidence)
 
     _apply_waits(page, step, aliases, target, timeout_ms, watch)
     _apply_expects(page, step, aliases, timeout_ms, watch)
@@ -505,6 +565,7 @@ def run_flow(
     skip_steps: int = 0,
     checkpoint: Callable[[int, dict[str, str]], None] | None = None,
     carried: dict[str, str] | None = None,
+    evidence: EvidenceCollector | None = None,
 ) -> FlowResult:
     started_at = datetime.now().astimezone().isoformat(timespec="seconds")
     started = time.monotonic()
@@ -514,6 +575,7 @@ def run_flow(
     aliases: dict[str, Any] = {}
     results: list[StepResult] = []
     failure: StepFailure | None = None
+    collector = evidence if evidence is not None else EvidenceCollector(project.workspace, flow.name)
     watch = ApiWatch(api_watch or ApiWatchConfig())
     watch.attach(page)
     skip_steps = max(0, min(skip_steps, len(flow.steps) - 1))
@@ -541,6 +603,7 @@ def run_flow(
                     logger=logger,
                     watch=watch,
                     pacer=pacer,
+                    evidence=collector,
                 )
             except _StepSkipped:
                 results.append(StepResult(name, "skipped", _ms(step_started)))
@@ -561,6 +624,9 @@ def run_flow(
     finally:
         watch.detach()
 
+    if failure is None:
+        _capture_final(page, flow, collector, logger)
+
     return FlowResult(
         flow=flow.name,
         env=env_name,
@@ -570,7 +636,26 @@ def run_flow(
         flow_file=str(flow.path),
         steps=results,
         failure=failure,
+        screenshots=list(collector.shots),
     )
+
+
+def _capture_final(
+    page: Any, flow: FlowDef, collector: EvidenceCollector, logger: Any
+) -> None:
+    """流程通过后自动补一张末态截图；截图失败不能影响流程结果。"""
+    try:
+        try:
+            path = urlparse(page.url).path
+        except Exception:
+            path = ""
+        title = f"{flow.name} · 流程通过"
+        desc = flow.description or f"共 {len(flow.steps)} 步全部通过"
+        if path and path != "/":
+            desc = f"{desc}（{path}）"
+        collector.capture(page, title=title, desc=desc, name="最终结果", kind="final")
+    except Exception as exc:
+        _log(logger, f"最终结果截图失败：{exc}")
 
 
 def _login_ready(page: Any, login: LoginConfig, login_path: str) -> bool:
@@ -634,6 +719,7 @@ def ensure_login(
             logger=logger,
             step={"impl": login.impl},
             watch=ImplWatch(pacer, page),
+            evidence=_evidence_fn(page, {}, EvidenceCollector(project.workspace, "login")),
         )
         with pace_impl_actions(pacer):
             result = func(ctx)

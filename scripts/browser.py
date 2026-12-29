@@ -39,6 +39,7 @@ from runtime.browser.driver import (
     session_lost,
     stop_resident,
 )
+from runtime.browser.evidence import EvidenceCollector
 from runtime.browser.flow import FlowRunError, ensure_login, run_flow
 from runtime.browser.report import artifacts_dir, write_report
 from runtime.browser.resume import (
@@ -324,6 +325,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     report_mod.cleanup(project.workspace)
     collector = PageCollector()
+    evidence = EvidenceCollector(project.workspace, flow.name, enabled=not args.watch)
     session = None
     result = None
     artifacts = None
@@ -370,6 +372,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             skip_steps=resume_from,
             checkpoint=checkpoint,
             carried=carried,
+            evidence=evidence,
         )
         if result.result == "fail":
             if session_lost(session):
@@ -429,6 +432,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         failure = result.failure
         where = f"{failure.step_index}. {failure.step_name}" if failure else "未知"
         print(f"{result.flow} 失败：{where}；诊断 {result.artifacts or '-'}；报告 {report_path}")
+    if not args.json:
+        for shot in result.screenshots:
+            print(f"[截图] {shot.get('title', '')}：{shot.get('path', '')}")
     return PASS if result.result == "pass" else FLOW_FAIL
 
 

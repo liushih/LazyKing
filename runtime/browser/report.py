@@ -8,8 +8,10 @@ import time
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .flow import FlowResult
+if TYPE_CHECKING:
+    from .flow import FlowResult
 
 KEEP = 20
 ARTIFACT_KEEP = 10
@@ -18,6 +20,8 @@ PROBE_KEEP = 10
 PROBE_MAX_AGE = 7 * 24 * 60 * 60
 TRACE_KEEP = 3
 TRACE_MAX_AGE = 3 * 24 * 60 * 60
+EVIDENCE_KEEP = 20
+EVIDENCE_MAX_AGE = 14 * 24 * 60 * 60
 
 
 def timestamp() -> str:
@@ -43,6 +47,10 @@ def probes_dir(workspace: Path) -> Path:
 
 def traces_dir(workspace: Path) -> Path:
     return browser_dir(workspace) / "traces"
+
+
+def evidence_dir(workspace: Path) -> Path:
+    return browser_dir(workspace) / "evidence"
 
 
 def state_dir(workspace: Path) -> Path:
@@ -108,7 +116,7 @@ def prune(root: Path, keep: int = KEEP, max_age: float | None = None) -> int:
 
 
 def cleanup(workspace: Path) -> dict[str, int]:
-    """按保留期清理运行产物：报告、诊断包、探索快照、trace。
+    """按保留期清理运行产物：报告、诊断包、探索快照、trace、证据截图。
 
     浏览器命令开始时自动调用，保证目录不会无限增长。
     报告很小只按份数保留；截图、页面 HTML、trace 这类大文件同时按时间清理。
@@ -118,6 +126,7 @@ def cleanup(workspace: Path) -> dict[str, int]:
         "artifacts": prune(artifacts_dir(workspace), ARTIFACT_KEEP, ARTIFACT_MAX_AGE),
         "probes": prune(probes_dir(workspace), PROBE_KEEP, PROBE_MAX_AGE),
         "traces": prune(traces_dir(workspace), TRACE_KEEP, TRACE_MAX_AGE),
+        "evidence": prune(evidence_dir(workspace), EVIDENCE_KEEP, EVIDENCE_MAX_AGE),
     }
 
 
@@ -147,11 +156,12 @@ def clear_artifacts(workspace: Path, flow: str | None = None) -> int:
 
 
 def clean_all(workspace: Path) -> dict[str, int]:
-    """立即清空诊断包、探索快照、trace 和断点；报告只保留最近 KEEP 份。"""
+    """立即清空诊断包、探索快照、trace、证据截图和断点；报告只保留最近 KEEP 份。"""
     return {
         "reports": prune(reports_dir(workspace), KEEP),
         "artifacts": clear(artifacts_dir(workspace)),
         "probes": clear(probes_dir(workspace)),
         "traces": clear(traces_dir(workspace)),
+        "evidence": clear(evidence_dir(workspace)),
         "states": clear(state_dir(workspace)),
     }

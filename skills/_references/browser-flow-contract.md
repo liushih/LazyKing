@@ -108,6 +108,7 @@ steps:
 | `hover` | `hover: {text: 更多}` | 悬停 |
 | `use_row` | `use_row: {text: "${order_no}", checkbox: "input.standard-checkbox"}` | 按文本定位表格行 |
 | `impl` | `impl: scripts/xxx.py:func` | 调用 `<assets>/` 内的 Python |
+| `shot` | `shot: {title: 结果, desc: 说明, highlight: [...]}` | 截取带标题、说明和编号高亮框的关键结果图，见第 9 节 |
 
 `use_row` 可选 `row_css`（默认 `table tbody tr`）和 `checkbox`；`as` 把定位结果存为别名，后续用 `{in: 别名, ...}` 限定范围。
 
@@ -249,7 +250,7 @@ defaults:
 ```
 
 - 函数签名 `func(ctx) -> dict | None`。
-- `ctx` 提供 `page`、`vars`、`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`（`<assets>`）、`local_dir`（`<local>`）、`workspace_dir`（`<workspace>`）、`data_home`（= `<local>`）、`logger`、`step`、`watch`。
+- `ctx` 提供 `page`、`vars`、`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`（`<assets>`）、`local_dir`（`<local>`）、`workspace_dir`（`<workspace>`）、`data_home`（= `<local>`）、`logger`、`step`、`watch`、`evidence`（见第 9 节）。
 - 观看模式下 `impl` 内的页面动作会自动继承高亮和档速停顿：直接调用 `ctx.page.locator(...).click()`、`ctx.page.click(...)` 等原生 Playwright 动作即可；`ctx.watch` 仍可用，适合手动 `pace` / `highlight` 或需要显式控制时：
 
 ```python
@@ -271,7 +272,29 @@ def run(ctx):
 - 抛异常即本步失败，诊断包照常生成。
 - `impl` 路径相对 `<assets>/` 解析，例如 `impl: scripts/browser_step.py:run`。
 
-## 9. 登录
+## 9. 关键结果截图
+
+在关键结果处留下带说明的截图，无头模式同样生效（`--watch` 演示时不截）：
+
+```yaml
+- name: 截图：核单结果
+  shot:
+    title: 核单后进入待发货                                  # 必填：图内标题
+    desc: 出库单 ${order_no} 已通过核单，状态变为待发货       # 可选：图内说明
+    name: 核单结果                                           # 可选：文件名前缀，默认用 title
+    highlight:                                               # 可选：编号高亮框与图例
+      - {locator: {css: "table tbody tr", last: true}, label: 出库单号, desc: WOS2612…}
+      - {locator: {role: tab, name: 待发货}, label: 当前页签}
+```
+
+- 截图底部叠加标题条和说明，`highlight` 的元素画编号框并在说明条里列图例；每个高亮项必须给 `label`，`desc` 可选。
+- 高亮目标不存在、不可见或不在视野内（被底部说明条遮挡也算）时该步骤失败，先把目标滚到可见区域再截图。
+- `impl` 里也可以调用 `ctx.evidence("标题", "说明", name="可选名", highlights=[...])`，高亮项写成 `(定位器, "标签"[, "补充说明"])` 或 `{locator, label, desc}`，定位器可以是 Playwright Locator 或定位器写法；返回截图路径字符串，`--watch` 时返回 `None`。
+- 流程通过时会自动补一张末态截图（`kind: final`，标题 `<流程名> · 流程通过`，说明取流程 `description`）；显式的 `shot` / `ctx.evidence` 图记为 `kind: key`。
+- 截图落在 `<workspace>/browser/evidence/<流程>-<时间>/NN-<名称>.png`，每次运行按顺序编号；路径和标题记入报告 JSON 与 `run --json` 的 `screenshots` 字段（`[{"path", "title", "kind"}]`），命令行不带 `--json` 时也会打印 `[截图] 标题：路径`。
+- 证据截图保留最近 20 个运行目录、最多 14 天，`browser.py clean` 会一并清空。
+
+## 10. 登录
 
 登录流程：
 
@@ -282,7 +305,7 @@ def run(ctx):
 
 `success.url_path` 只在未配置 `localStorage` 时使用；配置了 token 时以 token 为准，避免页面停在登录页但实际已登录的误判。
 
-## 10. 命令与退出码
+## 11. 命令与退出码
 
 ```bash
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" doctor
@@ -292,7 +315,7 @@ def run(ctx):
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" diagnose
 ```
 
-命令默认从当前仓库自动识别项目；需要覆盖时加 `--project <key>`。运行产物落在 `<workspace>/browser/`（profile、reports、artifacts、probes、traces、state）。
+命令默认从当前仓库自动识别项目；需要覆盖时加 `--project <key>`。运行产物落在 `<workspace>/browser/`（profile、reports、artifacts、probes、traces、evidence、state）。
 
 ### 选项
 
@@ -305,7 +328,7 @@ def run(ctx):
 | `--watch` | run | 观看模式：显示窗口并慢放，动作前框出目标元素，页面右上角有暂停/继续、调速和当前步骤，控制条可拖到任意位置；一次性启动，会先关掉常驻浏览器 |
 | `--profile 路径` | run / probe | 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录 |
 | `--trace` | run | 录制 Playwright trace；只在失败时随诊断包保留，通过后自动删除 |
-| `--json` | list / run | 机器可读输出 |
+| `--json` | list / run | 机器可读输出（run 的 `screenshots` 列出关键结果截图路径、标题和类型） |
 | `--resume` | run | 从上次失败的步骤之后继续；流程文件、输入或环境变化时自动从头开始，流程通过后断点自动删除 |
 | `--label 名称` | probe | 探索快照名称 |
 | `--all` | stop / clean | stop：关闭本机所有项目的常驻浏览器；clean：清空运行产物并清理本机所有 profile 缓存 |

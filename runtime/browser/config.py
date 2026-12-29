@@ -80,12 +80,14 @@ _SUCCESS_FIELDS = {"url_path", "localStorage"}
 _FLOW_FIELDS = {"version", "flow", "description", "env", "vars", "steps"}
 _VAR_FIELDS = {"required", "default", "description"}
 _STEP_FIELDS = {"name", "timeout", "optional", "value", "as", "allow_api_error"}
-_ACTIONS = {"goto", "click", "fill", "press", "select", "check", "hover", "use_row", "impl"}
+_ACTIONS = {"goto", "click", "fill", "press", "select", "check", "hover", "use_row", "impl", "shot"}
 _VALUE_ACTIONS = {"fill", "select"}
 _DISPLAY_FIELDS = {"locator", "fields", "scan", "allow_truncate"}
 _DISPLAY_FIELD_FIELDS = {"label", "value"}
 _ALLOW_TRUNCATE_FIELDS = {"css"}
 _LAYOUT_FIELDS = {"locator", "overlap", "overflow", "min_gap", "ignore"}
+_SHOT_FIELDS = {"title", "desc", "name", "highlight"}
+_SHOT_HIGHLIGHT_FIELDS = {"locator", "label", "desc"}
 
 
 def _check_mapping(value: Any, where: str) -> dict:
@@ -211,6 +213,41 @@ def _validate_layout(spec: Any, where: str) -> None:
         )
 
 
+def _validate_shot(spec: Any, where: str) -> None:
+    spec = _check_mapping(spec, f"{where} 的 shot")
+    _check_keys(spec, _SHOT_FIELDS, f"{where} 的 shot")
+    title = spec.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise BrowserConfigError(f"{where} 的 shot.title 必填且必须是非空字符串")
+    for key in ("desc", "name"):
+        value = spec.get(key)
+        if value is not None and not isinstance(value, str):
+            raise BrowserConfigError(f"{where} 的 shot.{key} 必须是字符串")
+    if isinstance(spec.get("name"), str) and not spec["name"].strip():
+        raise BrowserConfigError(f"{where} 的 shot.name 必须是非空字符串")
+    highlights = spec.get("highlight")
+    if highlights is None:
+        return
+    if not isinstance(highlights, list):
+        raise BrowserConfigError(f"{where} 的 shot.highlight 必须是列表")
+    for index, item in enumerate(highlights, 1):
+        item_where = f"{where} 的 shot.highlight[{index}]"
+        item = _check_mapping(item, item_where)
+        _check_keys(item, _SHOT_HIGHLIGHT_FIELDS, item_where)
+        if "locator" not in item:
+            raise BrowserConfigError(f"{item_where} 缺少 locator")
+        try:
+            parse_locator(item["locator"])
+        except LocatorError as exc:
+            raise BrowserConfigError(f"{item_where}.locator 非法：{exc}") from exc
+        label = item.get("label")
+        if not isinstance(label, str) or not label.strip():
+            raise BrowserConfigError(f"{item_where} 缺少 label（非空字符串）")
+        detail = item.get("desc")
+        if detail is not None and not isinstance(detail, str):
+            raise BrowserConfigError(f"{item_where} 的 desc 必须是字符串")
+
+
 def _validate_step(step: Any, where: str, *, require_name: bool) -> dict:
     step = _check_mapping(step, where)
     allowed = set(_STEP_FIELDS) | set(_ACTIONS)
@@ -249,6 +286,8 @@ def _validate_step(step: Any, where: str, *, require_name: bool) -> dict:
         _validate_display(step["expect_display"], where)
     if "expect_layout" in step:
         _validate_layout(step["expect_layout"], where)
+    if "shot" in step:
+        _validate_shot(step["shot"], where)
     return step
 
 

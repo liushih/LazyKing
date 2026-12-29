@@ -61,6 +61,7 @@ def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
     artifact = _touch(workspace / "browser" / "artifacts" / "pkg" / "failure.png")
     probe = _touch(workspace / "browser" / "probes" / "snap" / "page.png")
     trace = _touch(workspace / "browser" / "traces" / "run.zip")
+    evidence = _touch(workspace / "browser" / "evidence" / "run-1" / "01-shot.png")
     report = _touch(workspace / "browser" / "reports" / "smoke.json")
 
     counts = clean_all(workspace)
@@ -68,10 +69,24 @@ def test_clean_all_removes_fresh_artifacts_and_probes(tmp_path):
     assert not artifact.exists()
     assert not probe.exists()
     assert not trace.exists()
+    assert not evidence.exists()
     assert report.exists()
     assert counts["artifacts"] == 1
     assert counts["probes"] == 1
     assert counts["traces"] == 1
+    assert counts["evidence"] == 1
+
+
+def test_cleanup_prunes_stale_evidence(tmp_path):
+    workspace = tmp_path / "ws"
+    old = _touch(workspace / "browser" / "evidence" / "old-run" / "01-shot.png")
+    _age(old.parent, 15)
+    fresh = _touch(workspace / "browser" / "evidence" / "fresh-run" / "01-shot.png")
+
+    counts = cleanup(workspace)
+
+    assert not old.exists() and fresh.exists()
+    assert counts["evidence"] == 1
 
 
 def test_clear_profile_cache_keeps_login_state(tmp_path):

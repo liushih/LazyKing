@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -81,6 +82,32 @@ def test_run_success_writes_report_and_returns_0(cli_project, monkeypatch, capsy
     monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
     assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"]) == 0
     assert "report" in calls
+
+
+def test_run_prints_and_serializes_screenshots(cli_project, monkeypatch, capsys):
+    shots = [{"path": "C:/tmp/01-shot.png", "title": "首页", "kind": "key"}]
+    monkeypatch.setattr(cli, "load_browser_config", lambda project: fake_config())
+    monkeypatch.setattr(cli, "load_flow", lambda project, flow: fake_flow())
+    monkeypatch.setattr(cli, "launch", lambda profile, tracing=False, **kw: _Session())
+    monkeypatch.setattr(cli, "PageCollector", _Collector)
+    monkeypatch.setattr(cli, "ensure_login", lambda *args, **kwargs: True)
+    monkeypatch.setattr(
+        cli, "run_flow",
+        lambda *args, **kwargs: FlowResult(
+            "smoke", "dev", "pass", "now", 1, "smoke.yaml",
+            [StepResult("打开", "pass", 1)], screenshots=list(shots),
+        ),
+    )
+    monkeypatch.setattr(cli, "write_report", lambda project, result: Path("report.json"))
+    monkeypatch.setattr(cli, "close", lambda *args, **kwargs: None)
+
+    assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"]) == 0
+    out = capsys.readouterr().out
+    assert "[截图] 首页：C:/tmp/01-shot.png" in out
+
+    assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["screenshots"] == shots
 
 
 def test_run_failure_captures_diagnostics_and_returns_1(cli_project, monkeypatch, capsys):

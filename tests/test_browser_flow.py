@@ -761,3 +761,158 @@ def test_expect_display_scan_limited_only_when_scanning(page, fixture_url, proje
     result = run(page, project, flow)
     assert result.result == "fail"
     assert "扫描已达上限" not in result.failure.message
+
+
+def test_shot_step_captures_annotated_screenshot(page, fixture_url, project):
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {
+            "title": "首页加载完成",
+            "desc": "已显示订单行",
+            "highlight": [
+                {"locator": {"testid": "save"}, "label": "保存按钮", "desc": "可点击"},
+                {"locator": {"css": "table tbody tr", "last": True}, "label": "订单行"},
+            ],
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "pass", result.failure
+    keys = [shot for shot in result.screenshots if shot["kind"] == "key"]
+    finals = [shot for shot in result.screenshots if shot["kind"] == "final"]
+    assert len(keys) == 1 and len(finals) == 1
+    assert keys[0]["title"] == "首页加载完成"
+    path = Path(keys[0]["path"])
+    assert path.exists()
+    assert path.parent.name.startswith("test-")
+    assert path.name.startswith("01-")
+    assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert page.locator("#__lk-evidence-overlay").count() == 0
+
+
+def test_shot_step_uses_custom_name_and_variables(page, fixture_url, project):
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {
+            "title": "订单 ${order_no} 已加载",
+            "name": "核单结果",
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "pass", result.failure
+    shot = result.screenshots[0]
+    assert shot["title"] == "订单 WO001 已加载"
+    assert Path(shot["path"]).name == "01-核单结果.png"
+
+
+def test_shot_step_missing_highlight_fails_step(page, fixture_url, project):
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {
+            "title": "首页",
+            "highlight": [{"locator": {"testid": "nope"}, "label": "不存在的按钮"}],
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "fail"
+    assert "不存在的按钮" in result.failure.message
+    assert result.screenshots == []
+
+
+def test_shot_step_rejects_highlight_outside_viewport(page, fixture_url, project):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate(
+        "() => { const b = document.createElement('button'); b.dataset.testid = 'far';"
+        " b.textContent = '远处按钮';"
+        " b.style.cssText = 'position:absolute;top:2000px;left:10px';"
+        " document.body.appendChild(b); }"
+    )
+    flow = make_flow(
+        {"name": "记录结果", "shot": {
+            "title": "远目标",
+            "highlight": [{"locator": {"testid": "far"}, "label": "远处按钮"}],
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "fail"
+    assert "不在视野内" in result.failure.message and "远处按钮" in result.failure.message
+    assert result.screenshots == []
+
+
+def test_impl_evidence_helper_captures_screenshot(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def go(ctx):\n"
+        "    path = ctx.evidence(\n"
+        "        '结果已保存',\n"
+        "        '保存成功提示已出现',\n"
+        "        highlights=[\n"
+        "            (ctx.page.locator('[data-testid=save]'), '保存按钮', '触发保存'),\n"
+        "            ({'role': 'tab', 'name': '待发货'}, '页签'),\n"
+        "        ],\n"
+        "    )\n"
+        "    return {'evidence_path': path}\n"
+        "def check(ctx):\n"
+        "    assert ctx.vars['evidence_path'].endswith('.png')\n",
+        encoding="utf-8",
+    )
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "截图", "impl": "scripts/hook.py:go"},
+        {"name": "核对", "impl": "scripts/hook.py:check"},
+    )
+    result = run(page, project, flow, timeout_ms=2000)
+
+    assert result.result == "pass", result.failure
+    keys = [shot for shot in result.screenshots if shot["kind"] == "key"]
+    assert len(keys) == 1
+    assert keys[0]["title"] == "结果已保存"
+    assert Path(keys[0]["path"]).exists()
+    assert Path(keys[0]["path"]).name == "01-结果已保存.png"
+
+
+def test_failed_flow_keeps_key_screenshots_without_final(page, fixture_url, project):
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {"title": "中间结果"}},
+        {"name": "失败断言", "expect_text": {"locator": {"css": "#log"}, "contains": "不会出现"}},
+    )
+    result = run(page, project, flow, timeout_ms=200)
+
+    assert result.result == "fail"
+    assert [shot["kind"] for shot in result.screenshots] == ["key"]
+    assert Path(result.screenshots[0]["path"]).exists()
+
+
+def test_passing_flow_without_shot_steps_gets_final_screenshot(page, fixture_url, project):
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "可见", "expect_visible": {"testid": "save"}},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "pass", result.failure
+    assert [shot["kind"] for shot in result.screenshots] == ["final"]
+    shot = result.screenshots[0]
+    assert shot["title"] == "test · 流程通过"
+    assert Path(shot["path"]).exists()
+
+
+def test_disabled_evidence_collector_skips_screenshots(page, fixture_url, project):
+    from runtime.browser.evidence import EvidenceCollector
+
+    collector = EvidenceCollector(project.workspace, "test", enabled=False)
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {"title": "不应出现"}},
+    )
+    result = run_flow(
+        page, flow, "dev", {"order_no": "WO001"}, project,
+        timeout_ms=1000, evidence=collector,
+    )
+
+    assert result.result == "pass", result.failure
+    assert result.screenshots == []
+    assert not (project.workspace / "browser" / "evidence").exists()

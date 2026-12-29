@@ -53,7 +53,7 @@ description: >-
 
 - 共享资产在 `<assets>/browser/`：`browser.yaml`、`flows/*.yaml`、`controls.md`、`pitfalls.md`，以及 `<assets>/scripts/` 下的 impl；`<assets>` 是 `project.py show --json` 的 `assets`（外部资产包由维护人打包分发，旧布局 `.data-tools/` 提交进业务仓库 git）。
 - 个人值与密钥在 `<local>/personal.yaml`、`<local>/.env`，不进任何 git。
-- profile 与运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`state/`；同项目不同 clone 各自独立（workspace 按工作副本隔离），不进任何 git。
+- profile 与运行产物在 `<workspace>/browser/`：`profiles/<env>/`、`reports/`、`artifacts/`、`probes/`、`traces/`、`evidence/`、`state/`；同项目不同 clone 各自独立（workspace 按工作副本隔离），不进任何 git。
 - `browser.yaml` 的 `defaults.profile` 可覆盖默认 profile 路径；未写时用 `<workspace>/browser/profiles/<env>`。
 
 ## 执行
@@ -78,13 +78,15 @@ description: >-
 
 按 `<TOOLS_DIR>/skills/_references/browser-flow-contract.md` 把入口、步骤、等待信号、断言写成 `<assets>/browser/flows/<流程名>.yaml`，再 `run` 到通过。关键详情页/列表页在数据稳定后加 `expect_display`，核对必须显示的字段并扫描截断；设计上允许省略的字段用 `allow_truncate` 放行。关键操作区/表单/弹窗加 `expect_layout`，检查控件重叠、超出容器和间距不足；设计上允许的浮层用 `ignore` 放行。
 
-常用选项（完整表见 `browser-flow-contract.md` 第 10 节）：`--watch` 观看模式（显示窗口并慢放，动作前把目标元素框出来，页面右上角有暂停/调速控制条（可拖到任意位置），演示结束后保持打开直到点「关闭浏览器」）；`--headed` 只显示窗口、不快慢放；`--profile <路径>` 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录；`--trace` 录制 trace；`--resume` 从上次失败的步骤继续（流程、输入或环境变了会自动从头开始）；`--json` 机器可读输出。常驻和无头的视口固定 1280x720，`--headed` / `--watch` 是最大化，两者页面尺寸不同，对比失败时用同一种模式。需要显式覆盖项目时命令可加 `--project <key>`，默认自动识别当前仓库。
+**关键结果截图与自动贴图**：在关键结果步骤里用 `shot` 动作（或在该步的 `impl` 里调用 `ctx.evidence(...)`）截带标题、说明和编号高亮框的图；流程通过时还会自动补一张末态截图（`kind: final`）。截图落在 `<workspace>/browser/evidence/<流程>-<时间>/`，路径和标题记在报告 JSON 与 `run --json` 的 `screenshots` 字段里，不带 `--json` 时命令行也会打印 `[截图] 标题：路径`。**每次无头 `run` 结束后（无论通过还是失败），自动把截图发到对话里并附说明，不用等用户要**：有 `key` 图就发这些，没有就发 `final` 图；失败时再补发诊断包的 `failure.png`（存在时）。当前环境能往对话发图就直接发（Claude 桌面端用 `SendUserFile`，`display: render`，`caption` 写截图标题和结论），没有发图工具时在回复里列出图片路径。`--watch` 演示不主动贴图。写法见 `browser-flow-contract.md` 第 9 节。
+
+常用选项（完整表见 `browser-flow-contract.md` 第 11 节）：`--watch` 观看模式（显示窗口并慢放，动作前把目标元素框出来，页面右上角有暂停/调速控制条（可拖到任意位置），演示结束后保持打开直到点「关闭浏览器」）；`--headed` 只显示窗口、不快慢放；`--profile <路径>` 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录；`--trace` 录制 trace；`--resume` 从上次失败的步骤继续（流程、输入或环境变了会自动从头开始）；`--json` 机器可读输出。常驻和无头的视口固定 1280x720，`--headed` / `--watch` 是最大化，两者页面尺寸不同，对比失败时用同一种模式。需要显式覆盖项目时命令可加 `--project <key>`，默认自动识别当前仓库。
 
 **演示顺序铁律**：`--watch` 只用来向用户展示「刚在无头下跑通过的流程」。演示前必须先在无头常驻下 `run` 到通过；演示中途失败时退回无头修流程，修好后再演示，绝不在可见窗口里反复试错。`probe` 一律无头，不加 `--headed`。可见窗口每次启动都要先杀常驻浏览器、再起窗、跑完关窗，反复开关就是没按这条规则做。
 
 **浏览器默认在后台常驻**：测试连的是工具自己开的专用无头 Chrome，不弹窗，不碰用户日常的 Chrome。第一次 `run` 自动拉起，之后每次只连接、跑完断开，不要在每次测试前后手动开关浏览器。用户要看页面才加 `--headed`；想看完整操作过程时加 `--watch`，每个步骤前停顿，动作前框出目标元素（点击/输入/选择/勾选/悬停都会标出来），页面右上角可暂停/继续、调快慢（控制条可拖到任意位置，长文案完整换行显示、自动多停一会儿，控制条与高亮层不干扰页面定位）；演示结束后浏览器保持打开，等用户看完点「关闭浏览器」或直接关窗口才结束。`--watch` 和 `--headed` 都是一次性启动，会先关掉常驻浏览器，跑完关窗；不用时 `browser.py stop` 关掉常驻浏览器（`--all` 关本机全部）。
 
-**运行产物会自动清理**：报告保留最近 20 份，诊断包和探索快照各保留 10 份且最多 7 天，`--trace` 录制的 trace 只在失败时随诊断包保留。每次 `run` / `probe` 开始时会清理旧产物；流程通过时会立即删掉该流程之前的失败诊断包。测试任务收尾、不再需要诊断时，运行 `clean` 清空全部诊断包、探索快照和 trace：
+**运行产物会自动清理**：报告保留最近 20 份，诊断包和探索快照各保留 10 份且最多 7 天，证据截图保留最近 20 份且最多 14 天，`--trace` 录制的 trace 只在失败时随诊断包保留。每次 `run` / `probe` 开始时会清理旧产物；流程通过时会立即删掉该流程之前的失败诊断包。测试任务收尾、不再需要诊断时，运行 `clean` 清空全部诊断包、探索快照、证据截图和 trace：
 
 ```bash
 "<TOOLS_DIR>/.venv/Scripts/python.exe" "<TOOLS_DIR>/scripts/browser.py" clean
@@ -135,6 +137,7 @@ description: >-
 - 不写固定 sleep；等接口、URL、元素或文本。
 - 选择器必须唯一，优先 `data-testid`，其次角色/精确文本；多命中要收窄范围。
 - 关键页面用 `expect_display` 覆盖字段缺失与截断；「能看见」不等于「显示全」，宽度不足被裁切也算失败。关键操作区用 `expect_layout` 覆盖控件重叠、超出容器和间距不足。
+- 跑完 `run` 自动把关键结果截图贴到对话里并附说明，不要只报文字结果（见「关键结果截图与自动贴图」）。
 - 一条流程一次连接，不在步骤间重开浏览器；也不要在两次测试之间关浏览器，它是常驻的。
 - 无头试错、可见演示：先无头 `run` 到通过，`--watch` 只做最后一次演示；失败退回无头修，`probe` 不加 `--headed`。
 - 用户说「演示」只认 `--watch`；临时脚本、手开 Chrome/CDP、截图录屏都不算演示。

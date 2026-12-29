@@ -299,3 +299,37 @@ def test_expect_layout_rejects_invalid_spec(project, body, match):
     add_step(project, "  - name: 布局检查\n    expect_layout:\n      " + body + "\n")
     with pytest.raises(BrowserConfigError, match=match):
         load_flow(project, "smoke")
+
+
+def test_shot_step_valid_spec_loads(project):
+    add_step(project, """  - name: 结果截图
+    shot:
+      title: 订单已提交
+      desc: 出库单 ${order_no} 进入待发货
+      name: 核单结果
+      highlight:
+        - {locator: {testid: order-detail}, label: 当前页签, desc: 待发货}
+        - {locator: {role: tab, name: 待发货}, label: 页签}
+""")
+    flow = load_flow(project, "smoke")
+    shot = flow.steps[-1]["shot"]
+    assert shot["title"] == "订单已提交"
+    assert shot["highlight"][0]["label"] == "当前页签"
+    assert shot["highlight"][0]["locator"] == {"testid": "order-detail"}
+
+
+@pytest.mark.parametrize("body, match", [
+    ("desc: 说明", "title"),
+    ("title: '  '", "title"),
+    ("title: 结果\n      unknown: 1", "unknown"),
+    ("title: 结果\n      name: ' '", "name"),
+    ("title: 结果\n      highlight: {locator: {testid: x}, label: x}", "highlight"),
+    ("title: 结果\n      highlight: [{label: 标签}]", "locator"),
+    ("title: 结果\n      highlight: [{locator: {bogus: x}, label: 标签}]", "locator"),
+    ("title: 结果\n      highlight: [{locator: {testid: x}}]", "label"),
+    ("title: 结果\n      highlight: [{locator: {testid: x}, label: 标签, desc: 1}]", "desc"),
+])
+def test_shot_step_rejects_invalid_spec(project, body, match):
+    add_step(project, "  - name: 结果截图\n    shot:\n      " + body + "\n")
+    with pytest.raises(BrowserConfigError, match=match):
+        load_flow(project, "smoke")

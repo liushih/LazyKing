@@ -830,6 +830,7 @@ packs/                                  # 默认资产包根目录（= <TOOLS_DI
             ├── artifacts/              # 失败诊断包
             ├── probes/                 # 探索快照
             ├── traces/                 # trace 文件
+            ├── evidence/               # 关键结果截图（带标题、说明和编号高亮框）
             └── state/                  # 断点续跑状态
 ```
 
@@ -983,7 +984,11 @@ bootstrap 会提示删除或重命名 `.venv` 后重跑，重新创建虚拟环�
 
 其余命令：`doctor` 检查环境，`probe --url <页面>` 探索一个新页面，`stop` 关闭后台常驻浏览器，`clean` 清理运行产物与浏览器缓存。登录状态保存在 `<workspace>/browser/profiles/<env>`（`browser.yaml` 的 `defaults.profile` 可覆盖），第二次起不用重新登录；同项目不同 clone 的 profile 互相独立。
 
-运行产物不用手动收拾：报告保留最近 20 份，诊断包和探索快照各保留 10 份、最多 7 天；`--trace` 只在失败时随诊断包保留。每次测试开始时会自动清理旧产物，同一流程通过时还会立即删掉它之前的失败诊断包和断点。测试做完、不再需要诊断时运行 `browser.py clean`，会清空当前工作副本的诊断包、探索快照、trace 和断点，并删除 Chrome 的缓存目录（登录态保留）；加 `--all` 清理本机所有工作副本的 profile 缓存。`stop --all` / `clean --all` 会枚举本机所有项目的 workspace。
+运行产物不用手动收拾：报告保留最近 20 份，诊断包和探索快照各保留 10 份、最多 7 天，关键结果截图保留最近 20 份、最多 14 天；`--trace` 只在失败时随诊断包保留。每次测试开始时会自动清理旧产物，同一流程通过时还会立即删掉它之前的失败诊断包和断点。测试做完、不再需要诊断时运行 `browser.py clean`，会清空当前工作副本的诊断包、探索快照、证据截图、trace 和断点，并删除 Chrome 的缓存目录（登录态保留）；加 `--all` 清理本机所有工作副本的 profile 缓存。`stop --all` / `clean --all` 会枚举本机所有项目的 workspace。
+
+### 关键结果截图
+
+流程在关键结果步骤加 `shot` 动作（或 `impl` 里调用 `ctx.evidence(...)`），无头跑也会截一张带标题、说明和编号高亮框的图；流程通过时自动补一张末态截图。截图落在 `<workspace>/browser/evidence/<流程>-<时间>/`，路径记在报告和 `run --json` 的 `screenshots` 字段里。AI 跑完测试后会把关键截图直接发到对话里并附说明，不用另外要图。写法见 `browser-flow-contract.md` 第 9 节。
 
 ### 显示检查（字段完整性与截断）
 

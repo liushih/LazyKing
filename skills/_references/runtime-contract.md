@@ -47,7 +47,7 @@ adapter 步骤的 `ctx` 是字典：
 
 `stage` 在每步完成后更新，失败时用于定位。
 
-浏览器流程的 `impl` 使用 `ctx` 对象，字段见 `browser-flow-contract.md`：`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`、`local_dir`、`workspace_dir`、`data_home`（= `<local>`）。
+浏览器流程的 `impl` 使用 `ctx` 对象，字段见 `browser-flow-contract.md`：`project_dir`（= `<assets>`，兼容旧名）、`assets_dir`、`local_dir`、`workspace_dir`、`data_home`（= `<local>`）、`evidence`（关键结果截图，见 `browser-flow-contract.md` 第 9 节）。
 
 ## 不做的事
 

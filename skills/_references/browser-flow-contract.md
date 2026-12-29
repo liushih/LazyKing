@@ -295,6 +295,8 @@ def run(ctx):
 - 流程通过时会自动补一张末态截图（`kind: final`，标题 `<流程名> · 流程通过`，说明取流程 `description`）；显式的 `shot` / `ctx.evidence` 图记为 `kind: key`。
 - 截图落在 `<workspace>/browser/evidence/flows/<流程>-<时间>/NN-<名称>.png`，每次运行按顺序编号；路径和标题记入报告 JSON 与 `run --json` 的 `screenshots` 字段（`[{"path", "title", "kind"}]`），命令行不带 `--json` 时也会打印 `[截图] 标题：路径`。
 - 自动截图只清理 `evidence/flows/` 下的运行目录（保留最近 20 个、最多 14 天），`browser.py clean` 也只清空这里；`evidence/` 下脚本自己产出的证据不动。
+- `--resume` 续跑时，失败前已拍的 key 截图会随断点带回，和续跑阶段新拍的图一起出现在最终结果的 `screenshots` 里。
+- 登录阶段不截图：`login.steps` 不允许 `shot`，`login.impl` 的 `ctx.evidence` 会报错；需要截图放在流程步骤里。
 
 ## 10. 登录
 
@@ -331,7 +333,7 @@ def run(ctx):
 | `--profile 路径` | run / probe | 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录 |
 | `--trace` | run | 录制 Playwright trace；只在失败时随诊断包保留，通过后自动删除 |
 | `--json` | list / run | 机器可读输出（run 的 `screenshots` 列出关键结果截图路径、标题和类型） |
-| `--resume` | run | 从上次失败的步骤之后继续；流程文件、输入或环境变化时自动从头开始，流程通过后断点自动删除 |
+| `--resume` | run | 从上次失败的步骤之后继续；流程文件、输入或环境变化时自动从头开始，流程通过后断点自动删除；已拍的关键截图随断点保留 |
 | `--label 名称` | probe | 探索快照名称 |
 | `--all` | stop / clean | stop：关闭本机所有项目的常驻浏览器；clean：清空运行产物并清理本机所有 profile 缓存 |
 

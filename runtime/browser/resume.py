@@ -48,6 +48,7 @@ def save_state(
     env: str,
     completed: int,
     produced: dict[str, str],
+    screenshots: list[dict[str, str]] | None = None,
 ) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +64,17 @@ def save_state(
             if not _is_secret(str(key))
         },
     }
+    cleaned_shots = [
+        {
+            "path": str(item.get("path", "")),
+            "title": str(item.get("title", "")),
+            "kind": str(item.get("kind", "key")),
+        }
+        for item in (screenshots or [])
+        if isinstance(item, dict)
+    ]
+    if cleaned_shots:
+        payload["screenshots"] = cleaned_shots
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -95,7 +107,18 @@ def load_state(
         for key, value in produced.items()
     ):
         return None
-    return {"completed": completed, "produced": dict(produced)}
+    state = {"completed": completed, "produced": dict(produced)}
+    screenshots = data.get("screenshots")
+    if isinstance(screenshots, list):
+        shots = [
+            item
+            for item in screenshots
+            if isinstance(item, dict)
+            and all(isinstance(item.get(key), str) for key in ("path", "title", "kind"))
+        ]
+        if shots:
+            state["screenshots"] = [dict(item) for item in shots]
+    return state
 
 
 def clear_state(path: Path) -> None:

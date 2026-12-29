@@ -26,6 +26,31 @@ def test_state_roundtrip_drops_secret_keys(tmp_path):
     assert saved == {"completed": 2, "produced": {"out_no": "WO1"}}
 
 
+def test_state_roundtrip_keeps_screenshots(tmp_path):
+    path = state_path(tmp_path, "dev", "smoke")
+    shots = [
+        {"path": "C:/tmp/01-shot.png", "title": "结果", "kind": "key"},
+        {"path": "C:/tmp/02-final.png", "title": "流程通过", "kind": "final"},
+    ]
+    save_state(
+        path, flow_hash="f1", seed_hash="s1", env="dev", completed=2, produced={},
+        screenshots=shots,
+    )
+    saved = load_state(path, flow_hash="f1", seed_hash="s1", env="dev", step_count=5)
+    assert saved == {"completed": 2, "produced": {}, "screenshots": shots}
+
+
+def test_state_drops_invalid_screenshot_entries(tmp_path):
+    path = state_path(tmp_path, "dev", "smoke")
+    save_state(path, flow_hash="f1", seed_hash="s1", env="dev", completed=2, produced={})
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "screenshots" not in data
+    data["screenshots"] = [{"path": "C:/tmp/01.png", "title": "结果", "kind": "key"}, {"path": 1}, "bad"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    saved = load_state(path, flow_hash="f1", seed_hash="s1", env="dev", step_count=5)
+    assert saved["screenshots"] == [{"path": "C:/tmp/01.png", "title": "结果", "kind": "key"}]
+
+
 def test_load_rejects_changed_flow_seed_or_env(tmp_path):
     path = state_path(tmp_path, "dev", "smoke")
     save_state(path, flow_hash="f1", seed_hash="s1", env="dev", completed=2, produced={})

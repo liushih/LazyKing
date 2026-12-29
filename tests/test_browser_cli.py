@@ -192,6 +192,24 @@ def test_run_failure_saves_checkpoint_from_each_step(monkeypatch, project):
     assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"]) == 1
     assert saved[-1]["completed"] == 2
     assert saved[-1]["produced"] == {"out_no": "WO9"}
+    assert saved[-1]["screenshots"] == []
+
+
+def test_run_resume_carries_screenshots_from_state(monkeypatch, project):
+    shots = [{"path": "C:/tmp/01.png", "title": "前置结果", "kind": "key"}]
+    _patch_resume(monkeypatch, {"completed": 1, "produced": {}, "screenshots": shots}, project)
+    seen = {}
+
+    def fake_run(*args, **kwargs):
+        seen["shots"] = kwargs["evidence"].shots
+        return FlowResult(
+            "smoke", "dev", "pass", "now", 1, "smoke.yaml",
+            [StepResult("打开", "pass", 1)], screenshots=list(kwargs["evidence"].shots),
+        )
+
+    monkeypatch.setattr(cli, "run_flow", fake_run)
+    assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1", "--resume"]) == 0
+    assert seen["shots"] == shots
 
 
 def test_undeclared_placeholder_is_config_error_before_launch(cli_project, monkeypatch):

@@ -10,9 +10,9 @@ from .report import flow_evidence_dir, timestamp
 
 OVERLAY_ID = "__lk-evidence-overlay"
 
-_OVERLAY_JS = """
+_OVERLAY_JS_TEMPLATE = """
 ({title, desc, boxes}) => {
-  const id = '__lk-evidence-overlay';
+  const id = '__LK_OVERLAY_ID__';
   const old = document.getElementById(id);
   if (old) old.remove();
   const root = document.createElement('div');
@@ -90,12 +90,15 @@ _OVERLAY_JS = """
 }
 """
 
-_REMOVE_JS = """
+_REMOVE_JS_TEMPLATE = """
 () => {
-  const el = document.getElementById('__lk-evidence-overlay');
+  const el = document.getElementById('__LK_OVERLAY_ID__');
   if (el) el.remove();
 }
 """
+
+_OVERLAY_JS = _OVERLAY_JS_TEMPLATE.replace("__LK_OVERLAY_ID__", OVERLAY_ID)
+_REMOVE_JS = _REMOVE_JS_TEMPLATE.replace("__LK_OVERLAY_ID__", OVERLAY_ID)
 
 _SETTLE_JS = """
 () => new Promise((resolve) => {
@@ -140,12 +143,25 @@ def _file_stem(value: str) -> str:
 class EvidenceCollector:
     """一次流程运行的截图收集器：统一目录、编号和报告记录。"""
 
-    def __init__(self, workspace: Path, flow_name: str, *, enabled: bool = True) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        flow_name: str,
+        *,
+        enabled: bool = True,
+        carried: list[dict[str, str]] | None = None,
+    ) -> None:
         self.workspace = workspace
         self.flow_name = flow_name
         self.enabled = enabled
+        self.carried: list[dict[str, str]] = list(carried or [])
+        self.fresh: list[dict[str, str]] = []
         self.directory: Path | None = None
-        self.shots: list[dict[str, str]] = []
+
+    @property
+    def shots(self) -> list[dict[str, str]]:
+        """包含断点续跑带回的旧截图和本次新截的图，按产出顺序排列。"""
+        return [*self.carried, *self.fresh]
 
     def _next_path(self, name: str) -> Path:
         if self.directory is None:
@@ -158,7 +174,7 @@ class EvidenceCollector:
                 index += 1
             out.mkdir(parents=True)
             self.directory = out
-        return self.directory / f"{len(self.shots) + 1:02d}-{_file_stem(name)}.png"
+        return self.directory / f"{len(self.fresh) + 1:02d}-{_file_stem(name)}.png"
 
     def capture(
         self,
@@ -225,5 +241,5 @@ class EvidenceCollector:
                 pass
 
         recorded = {"path": str(path), "title": title, "kind": kind}
-        self.shots.append(recorded)
+        self.fresh.append(recorded)
         return str(path)

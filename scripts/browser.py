@@ -293,6 +293,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
     resume_from = 0
     carried = None
+    carried_shots: list[dict[str, str]] = []
     if args.resume:
         saved = load_state(
             state_file,
@@ -305,10 +306,17 @@ def cmd_run(args: argparse.Namespace) -> int:
             variables.update(saved["produced"])
             resume_from = saved["completed"]
             carried = saved["produced"]
+            carried_shots = saved.get("screenshots") or []
             if not args.json:
                 print(f"[续跑] 前 {resume_from} 步已完成，从第 {resume_from + 1} 步继续")
         elif not args.json:
             print("[续跑] 没有匹配的断点，从头开始")
+
+    report_mod.cleanup(project.workspace)
+    collector = PageCollector()
+    evidence = EvidenceCollector(
+        project.workspace, flow.name, enabled=not args.watch, carried=carried_shots
+    )
 
     def checkpoint(index: int, produced: dict[str, str]) -> None:
         try:
@@ -319,13 +327,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                 env=env_name,
                 completed=index,
                 produced=produced,
+                screenshots=evidence.shots,
             )
         except OSError:
             pass
 
-    report_mod.cleanup(project.workspace)
-    collector = PageCollector()
-    evidence = EvidenceCollector(project.workspace, flow.name, enabled=not args.watch)
     session = None
     result = None
     artifacts = None

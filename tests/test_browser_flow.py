@@ -863,6 +863,46 @@ def test_shot_step_rejects_highlight_outside_viewport(page, fixture_url, project
     assert result.screenshots == []
 
 
+def test_shot_step_rejects_hidden_highlight(page, fixture_url, project):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate(
+        "() => { const b = document.createElement('button'); b.dataset.testid = 'hidden-one';"
+        " b.textContent = '隐藏按钮'; b.style.display = 'none'; document.body.appendChild(b); }"
+    )
+    flow = make_flow(
+        {"name": "记录结果", "shot": {
+            "title": "隐藏目标",
+            "highlight": [{"locator": {"testid": "hidden-one"}, "label": "隐藏按钮"}],
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "fail"
+    assert "不可见" in result.failure.message and "隐藏按钮" in result.failure.message
+    assert result.screenshots == []
+
+
+def test_shot_step_rejects_highlight_under_footer(page, fixture_url, project):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate(
+        "() => { const b = document.createElement('button'); b.dataset.testid = 'bottom-one';"
+        " b.textContent = '底部按钮';"
+        " b.style.cssText = 'position:fixed;left:12px;bottom:6px;width:90px;height:22px';"
+        " document.body.appendChild(b); }"
+    )
+    flow = make_flow(
+        {"name": "记录结果", "shot": {
+            "title": "底部目标",
+            "highlight": [{"locator": {"testid": "bottom-one"}, "label": "底部按钮"}],
+        }},
+    )
+    result = run(page, project, flow)
+
+    assert result.result == "fail"
+    assert "遮挡" in result.failure.message and "底部按钮" in result.failure.message
+    assert result.screenshots == []
+
+
 def test_impl_evidence_helper_captures_screenshot(page, fixture_url, project):
     (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"
@@ -937,3 +977,84 @@ def test_disabled_evidence_collector_skips_screenshots(page, fixture_url, projec
     assert result.result == "pass", result.failure
     assert result.screenshots == []
     assert not (project.workspace / "browser" / "evidence").exists()
+
+
+def test_impl_evidence_helper_accepts_dict_highlights(page, fixture_url, project):
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def go(ctx):\n"
+        "    return {'shot': ctx.evidence(\n"
+        "        '字典高亮',\n"
+        "        highlights=[{'locator': {'testid': 'save'}, 'label': '保存按钮', 'desc': '可点击'}],\n"
+        "    )}\n"
+        "def check(ctx):\n"
+        "    assert ctx.vars['shot'].endswith('.png')\n",
+        encoding="utf-8",
+    )
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "截图", "impl": "scripts/hook.py:go"},
+        {"name": "核对", "impl": "scripts/hook.py:check"},
+    )
+    result = run(page, project, flow, timeout_ms=2000)
+
+    assert result.result == "pass", result.failure
+    assert [shot["kind"] for shot in result.screenshots] == ["key", "final"]
+    assert Path(result.screenshots[0]["path"]).exists()
+
+
+def test_final_screenshot_failure_does_not_fail_flow(page, fixture_url, project):
+    from runtime.browser.evidence import EvidenceCollector
+
+    collector = EvidenceCollector(project.workspace, "test")
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("截图失败")
+
+    collector.capture = boom
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "可见", "expect_visible": {"testid": "save"}},
+    )
+    result = run_flow(
+        page, flow, "dev", {"order_no": "WO001"}, project,
+        timeout_ms=1000, evidence=collector,
+    )
+
+    assert result.result == "pass", result.failure
+    assert result.screenshots == []
+
+
+def test_carried_screenshots_are_kept_and_numbering_starts_fresh(page, fixture_url, project):
+    from runtime.browser.evidence import EvidenceCollector
+
+    carried = [{"path": "C:/tmp/01-前置.png", "title": "前置结果", "kind": "key"}]
+    collector = EvidenceCollector(project.workspace, "test", carried=carried)
+    flow = make_flow(
+        {"name": "打开", "goto": fixture_url + "/index.html"},
+        {"name": "记录结果", "shot": {"title": "本次结果"}},
+    )
+    result = run_flow(
+        page, flow, "dev", {"order_no": "WO001"}, project,
+        timeout_ms=1000, evidence=collector,
+    )
+
+    assert result.result == "pass", result.failure
+    assert [shot["kind"] for shot in result.screenshots] == ["key", "key", "final"]
+    assert result.screenshots[0] == carried[0]
+    assert Path(result.screenshots[1]["path"]).name == "01-本次结果.png"
+
+
+def test_login_impl_evidence_is_rejected(page, fixture_url, project):
+    from runtime.browser.evidence import EvidenceError
+
+    (project.assets / "scripts" / "hook.py").write_text(
+        "def login(ctx):\n    ctx.evidence('登录截图')\n", encoding="utf-8"
+    )
+    page.goto(fixture_url + "/login.html")
+    login = LoginConfig(
+        url=fixture_url + "/login.html", username=None, password=None,
+        steps=[], impl="scripts/hook.py:login",
+        success_url_path="/index.html", success_localstorage={"Admin-Token": r"token-\d+"},
+    )
+    with pytest.raises(EvidenceError, match="登录阶段不支持截图"):
+        ensure_login(page, login, variables={}, project=project, timeout_ms=1000)

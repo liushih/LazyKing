@@ -336,7 +336,9 @@ def _load_login(raw: Any, lookup: dict[str, str]) -> LoginConfig | None:
     if not isinstance(steps, list):
         raise BrowserConfigError("browser.yaml login.steps 必须是列表")
     for index, step in enumerate(steps, 1):
-        _validate_step(step, f"browser.yaml login.steps[{index}]", require_name=False)
+        checked = _validate_step(step, f"browser.yaml login.steps[{index}]", require_name=False)
+        if "shot" in checked:
+            raise BrowserConfigError(f"browser.yaml login.steps[{index}] 不支持 shot，请在流程步骤里截图")
     if impl is not None and (not isinstance(impl, str) or ":" not in impl):
         raise BrowserConfigError("browser.yaml login.impl 必须写成 文件:函数")
 

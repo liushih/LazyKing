@@ -267,6 +267,10 @@ def _targeted(
     return locator
 
 
+def _forbidden_evidence(*_args: Any, **_kwargs: Any) -> Any:
+    raise EvidenceError("登录阶段不支持截图，请在流程步骤里使用 shot 或 ctx.evidence")
+
+
 def _evidence_fn(page: Any, aliases: dict[str, Any], collector: EvidenceCollector):
     """impl 里的 ctx.evidence：截取带标题、说明和编号高亮框的关键结果图。"""
 
@@ -724,7 +728,7 @@ def ensure_login(
             logger=logger,
             step={"impl": login.impl},
             watch=ImplWatch(pacer, page),
-            evidence=_evidence_fn(page, {}, EvidenceCollector(project.workspace, "login")),
+            evidence=_forbidden_evidence,
         )
         with pace_impl_actions(pacer):
             result = func(ctx)

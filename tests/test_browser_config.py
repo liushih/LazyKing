@@ -339,3 +339,14 @@ def test_shot_step_rejects_wait_response(project):
     add_step(project, "  - name: 结果截图\n    shot: {title: 结果}\n    wait_response: /api/x\n")
     with pytest.raises(BrowserConfigError, match="wait_response"):
         load_flow(project, "smoke")
+
+
+def test_login_steps_reject_shot(project):
+    path = project.assets / "browser" / "browser.yaml"
+    text = path.read_text(encoding="utf-8").replace(
+        "  steps:\n",
+        "  steps:\n    - shot: {title: 登录截图}\n",
+    )
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(BrowserConfigError, match="login.steps\\[1\\].*shot"):
+        load_browser_config(project)

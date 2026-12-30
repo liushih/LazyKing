@@ -17,7 +17,7 @@ envs:
 defaults:
   env: dev
   timeout_ms: 12000
-  headless: false
+  headless: true
 login:
   url: ${WEB}/login
   username: ${USER}

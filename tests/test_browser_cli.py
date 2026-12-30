@@ -22,7 +22,7 @@ def fake_config():
     return BrowserConfig(
         project="demo",
         envs={"dev": EnvConfig("dev", "http://localhost", {"api": "http://localhost/api"})},
-        default_env="dev", timeout_ms=1000, headless=False, profile=None, login=None,
+        default_env="dev", timeout_ms=1000, headless=True, profile=None, login=None,
     )
 
 
@@ -394,6 +394,7 @@ def test_run_uses_resident_browser_by_default(monkeypatch, project):
     _patch_run(monkeypatch, project, _Session(), launched)
     assert cli.main(["run", "--project", "demo", "--flow", "smoke", "--var", "order_no=A1"]) == 0
     assert launched[0]["resident"] is True
+    assert launched[0]["headless"] is True
 
 
 def test_headed_runs_one_shot_visible_window(monkeypatch, project):

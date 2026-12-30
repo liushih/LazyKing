@@ -17,7 +17,7 @@ envs:
 defaults:
   env: dev
   timeout_ms: 15000
-  headless: false   # 仅 resident: false 时生效；常驻浏览器固定无头
+  headless: true    # 默认 true；仅 resident: false 时生效，常驻浏览器固定无头；--headed / --watch 才显示窗口
   # resident: 可选；默认 true，后台常驻无头 Chrome 不弹窗；false 回到每次启动、跑完关闭
   # profile: 可选；默认 <workspace>/browser/profiles/<env>，同项目不同 clone 各自独立
   # api_watch: 可选；接口异常快速失败，见第 5.1 节
@@ -327,7 +327,7 @@ def run(ctx):
 |---|---|---|
 | `--var 名称=值` | run | 流程参数，可重复；必填变量缺失在启动浏览器前报错 |
 | `--env 名称` | run / probe | 指定环境；默认取流程的 `env`，再取 `defaults.env` |
-| `--headless` | run / probe | 一次性启动（`resident: false`）时不显示窗口；常驻模式本来就是无头，此项无影响 |
+| `--headless` | run / probe | 默认已经是无头；仅在配置显式写了 `headless: false` 的一次性启动中用于覆盖为无头，常驻模式无影响 |
 | `--headed` | run / probe | 本次显示窗口（最大化）；一次性启动，会先关掉该 profile 的常驻浏览器 |
 | `--watch` | run | 观看模式：显示窗口并慢放，动作前框出目标元素，页面右上角有暂停/继续、调速和当前步骤，控制条可拖到任意位置；一次性启动，会先关掉常驻浏览器 |
 | `--profile 路径` | run / probe | 换浏览器 profile，用于绕开被占用的 profile 或强制重新登录 |

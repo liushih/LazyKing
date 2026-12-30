@@ -412,7 +412,7 @@ def load_browser_config(project: Project) -> BrowserConfig:
     timeout_ms = defaults.get("timeout_ms", 15000)
     if not isinstance(timeout_ms, int) or timeout_ms <= 0:
         raise BrowserConfigError("browser.yaml defaults.timeout_ms 必须是正整数")
-    headless = defaults.get("headless", False)
+    headless = defaults.get("headless", True)
     if not isinstance(headless, bool):
         raise BrowserConfigError("browser.yaml defaults.headless 必须是布尔值")
     resident = defaults.get("resident", True)

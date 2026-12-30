@@ -1,5 +1,5 @@
 /**
- * hexincloud 本地联调浏览器驱动（可见 Chrome + 条件等待，不用固定 sleep）。
+ * hexincloud 本地联调浏览器驱动（默认无头 Chrome + 条件等待，不用固定 sleep；需要看页面传 headless: false）。
  *
  * 用法：
  *   import { openBrowser, loginIfNeeded, gotoB2dSend, waitApi, waitToast } from './browser.mjs';
@@ -19,8 +19,8 @@ try { process.loadEnvFile(resolve(HERE, '.env')); } catch { /* 无 .env 时用�
 export const BASE = process.env.HEXIN_BASE || 'http://localhost';
 const PROFILE = process.env.PW_PROFILE || resolve(HERE, '..', 'pw-profile');
 
-/** 启动/复用可见 Chrome（固定 profile，登录态可保留） */
-export async function openBrowser({ headless = false } = {}) {
+/** 启动/复用 Chrome（默认无头；传 headless: false 可显示窗口。固定 profile，登录态可保留） */
+export async function openBrowser({ headless = true } = {}) {
   const ctx = await chromium.launchPersistentContext(PROFILE, {
     headless,
     channel: 'chrome',

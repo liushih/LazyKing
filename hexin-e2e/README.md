@@ -1,6 +1,6 @@
 # hexin-e2e
 
-hexincloud 本地联调的浏览器驱动（可见 Chrome + 条件等待）。
+hexincloud 本地联调的浏览器驱动（默认无头 Chrome + 条件等待；`openBrowser({ headless: false })` 可显示窗口）。
 
 ## 配置在哪
 

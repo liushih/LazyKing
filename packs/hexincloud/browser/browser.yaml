@@ -19,7 +19,7 @@ envs:
 defaults:
   env: dev
   timeout_ms: 60000
-  headless: false
+  headless: true
 login:
   url: ${BASE_URL}/login
   username: ${HEXIN_USERNAME}

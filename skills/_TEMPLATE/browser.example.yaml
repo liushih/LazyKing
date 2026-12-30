@@ -20,9 +20,9 @@ defaults:
   # 个别确实慢的步骤在步骤上单独写 timeout。
   timeout_ms: 15000
   # 默认用后台常驻的专用无头 Chrome：不弹窗、不用每次重新启动，跑完只断开。
-  # 设为 false 则回到每次启动、跑完关闭，此时才用下面的 headless。
+  # 设为 false 则回到每次启动、跑完关闭；此时默认 headless: true，要显示窗口加 --headed / --watch。
   # resident: true
-  headless: false
+  headless: true
   # profile: 可选；默认 <workspace>/browser/profiles/<env>（同项目不同 clone 各自独立）
   # 接口异常快速失败：步骤等待期间接口报错（HTTP>=400、业务码非成功、网络失败）就提前判失败。默认开启。
   # api_watch:

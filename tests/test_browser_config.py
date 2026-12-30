@@ -18,12 +18,28 @@ def test_loads_env_login_and_defaults(project):
     assert cfg.project == "demo"
     assert cfg.default_env == "dev"
     assert cfg.timeout_ms == 12000
-    assert cfg.headless is False
+    assert cfg.headless is True
     assert cfg.envs["dev"].base_url == "http://localhost"
     assert cfg.envs["dev"].values["api"] == "http://localhost/api"
     assert cfg.login.username == "admin"
     assert cfg.login.success_url_path == "/index"
     assert cfg.login.success_localstorage == {"Admin-Token": ".+"}
+
+
+def test_headless_defaults_to_true_when_omitted(project):
+    path = project.assets / "browser" / "browser.yaml"
+    text = path.read_text(encoding="utf-8").replace("  headless: true\n", "")
+    assert "headless:" not in text
+    path.write_text(text, encoding="utf-8")
+    assert load_browser_config(project).headless is True
+
+
+def test_explicit_headless_false_is_respected(project):
+    path = project.assets / "browser" / "browser.yaml"
+    text = path.read_text(encoding="utf-8").replace("  headless: true\n", "  headless: false\n")
+    assert "headless: false" in text
+    path.write_text(text, encoding="utf-8")
+    assert load_browser_config(project).headless is False
 
 
 def test_browser_yaml_project_field_is_ignored(project):
@@ -147,8 +163,8 @@ def test_api_watch_custom_settings(project):
     path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
-            "  headless: false\n",
-            "  headless: false\n  api_watch:\n    enabled: false\n    ignore: [/api/heartbeat]\n"
+            "  headless: true\n",
+            "  headless: true\n  api_watch:\n    enabled: false\n    ignore: [/api/heartbeat]\n"
             "    success_codes: [1, \"OK\"]\n    grace_ms: 500\n",
         ),
         encoding="utf-8",
@@ -164,7 +180,7 @@ def test_api_watch_unknown_field_raises(project):
     path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
-            "  headless: false\n", "  headless: false\n  api_watch:\n    nope: 1\n"
+            "  headless: true\n", "  headless: true\n  api_watch:\n    nope: 1\n"
         ),
         encoding="utf-8",
     )
@@ -176,7 +192,7 @@ def test_api_watch_grace_must_be_non_negative_int(project):
     path = project.assets / "browser" / "browser.yaml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(
-            "  headless: false\n", "  headless: false\n  api_watch:\n    grace_ms: -1\n"
+            "  headless: true\n", "  headless: true\n  api_watch:\n    grace_ms: -1\n"
         ),
         encoding="utf-8",
     )

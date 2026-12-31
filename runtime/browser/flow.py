@@ -21,7 +21,7 @@ from .evidence import EvidenceCollector, EvidenceError
 from .layout import check_layout
 from .driver import check_login_success, page_closed
 from .locator import LocatorMatchError, find, find_all
-from .watch import ImplWatch, WatchController, pace_impl_actions
+from .watch import ImplWatch, WatchController, pace_impl_actions, shield_action
 
 
 class FlowRunError(Exception):
@@ -318,17 +318,27 @@ def _perform(
     if "goto" in step:
         page.goto(str(step["goto"]), wait_until="domcontentloaded")
     elif "click" in step:
-        _targeted(page, step["click"], aliases, pacer, "click").click()
+        locator = _targeted(page, step["click"], aliases, pacer, "click")
+        with shield_action(pacer, locator):
+            locator.click()
     elif "fill" in step:
-        _targeted(page, step["fill"], aliases, pacer, "fill").fill(str(step["value"]))
+        locator = _targeted(page, step["fill"], aliases, pacer, "fill")
+        with shield_action(pacer, locator):
+            locator.fill(str(step["value"]))
     elif "press" in step:
         page.keyboard.press(str(step["press"]))
     elif "select" in step:
-        _targeted(page, step["select"], aliases, pacer, "select").select_option(str(step["value"]))
+        locator = _targeted(page, step["select"], aliases, pacer, "select")
+        with shield_action(pacer, locator):
+            locator.select_option(str(step["value"]))
     elif "check" in step:
-        _targeted(page, step["check"], aliases, pacer, "check").check()
+        locator = _targeted(page, step["check"], aliases, pacer, "check")
+        with shield_action(pacer, locator):
+            locator.check()
     elif "hover" in step:
-        _targeted(page, step["hover"], aliases, pacer, "hover").hover()
+        locator = _targeted(page, step["hover"], aliases, pacer, "hover")
+        with shield_action(pacer, locator):
+            locator.hover()
     elif "use_row" in step:
         row = _row_locator(page, step["use_row"])
         if step.get("as"):

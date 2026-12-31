@@ -459,6 +459,71 @@ def test_control_bar_can_be_dragged_and_position_survives_reload(page, fixture_u
     assert abs(restored["y"] - moved["y"]) < 2
 
 
+def _drag_bar_to(page, x, y):
+    host = page.locator("#__data-tools-watch")
+    start = host.bounding_box()
+    page.mouse.move(start["x"] + 40, start["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(x, y, steps=5)
+    page.mouse.up()
+    return host.bounding_box()
+
+
+def test_page_click_right_after_dragging_bar_is_not_swallowed(page, fixture_url):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate("() => localStorage.removeItem('__data-tools-watch-pos')")
+    page.evaluate(
+        """() => {
+          window.clicks = 0;
+          const btn = document.createElement('button');
+          btn.id = 'target';
+          btn.textContent = '目标';
+          btn.style.cssText = 'position:fixed;left:40px;top:40px;width:120px;height:40px;z-index:5';
+          btn.addEventListener('click', () => { window.clicks++; });
+          document.body.appendChild(btn);
+        }"""
+    )
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    _drag_bar_to(page, 700, 300)
+    page.mouse.click(100, 60)
+    assert page.evaluate("() => window.clicks") == 1
+
+
+def test_bar_button_click_right_after_dragging_works(page, fixture_url):
+    page.goto(fixture_url + "/index.html")
+    page.evaluate("() => localStorage.removeItem('__data-tools-watch-pos')")
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    _drag_bar_to(page, 200, 500)
+    _click_bar_button(page, "slower")
+    assert page.evaluate("() => window.__dataToolsWatch.events.slice()") == ["slower"]
+
+
+def test_impl_action_temporarily_hides_overlapping_bar(page):
+    page.set_content(
+        '<button id="target" style="position:fixed;left:420px;top:240px;width:140px;height:40px">目标</button>'
+    )
+    page.evaluate(
+        "() => { window.clicks = 0;"
+        "document.querySelector('#target').addEventListener('click', () => { window.clicks++; }); }"
+    )
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+
+    bar = _drag_bar_to(page, 420, 230)
+    target = page.locator("#target").bounding_box()
+    assert bar["x"] < target["x"] + target["width"]
+    assert target["x"] < bar["x"] + bar["width"]
+
+    ImplWatch(controller, page).click(page.locator("#target"), timeout=2000)
+
+    assert page.evaluate("() => window.clicks") == 1
+    assert page.evaluate("() => document.getElementById('__data-tools-watch').style.display") != "none"
+
+
 def test_bar_click_keeps_dropdown_open_and_focus(page):
     page.set_content(
         """

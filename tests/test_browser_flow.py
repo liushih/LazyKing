@@ -240,6 +240,44 @@ def test_pacer_highlights_each_locator_action(page, fixture_url, project):
     assert pacer.highlights == ["点击", "输入"]
 
 
+def test_yaml_click_works_when_watch_bar_covers_target(page, project):
+    from runtime.browser.watch import WatchController
+
+    page.set_content(
+        '<button data-testid="covered" style="position:fixed;left:420px;top:240px;width:140px;height:40px">目标</button>'
+    )
+    page.evaluate(
+        "() => { window.clicks = 0;"
+        "document.querySelector('[data-testid=covered]').addEventListener('click', () => { window.clicks++; }); }"
+    )
+    controller = WatchController(page, sleep=lambda seconds: None)
+    controller.attach()
+    host = page.locator("#__data-tools-watch")
+    start = host.bounding_box()
+    page.mouse.move(start["x"] + 40, start["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(420, 230, steps=5)
+    page.mouse.up()
+    bar = host.bounding_box()
+    target = page.locator('[data-testid="covered"]').bounding_box()
+    assert bar["x"] < target["x"] + target["width"]
+    assert target["x"] < bar["x"] + bar["width"]
+
+    flow = make_flow({"name": "点击被遮挡的目标", "click": {"testid": "covered"}})
+    result = run_flow(
+        page,
+        flow,
+        "dev",
+        {"order_no": "WO001"},
+        project,
+        timeout_ms=2000,
+        pacer=controller,
+    )
+
+    assert result.result == "pass", result.failure
+    assert page.evaluate("() => window.clicks") == 1
+
+
 def test_impl_step_actions_use_watch_helpers(page, fixture_url, project):
     (project.assets / "scripts" / "hook.py").write_text(
         "def go(ctx):\n"

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from functools import wraps
 import time
@@ -173,17 +173,22 @@ _INSTALL_JS = """
     drag.moved = true;
     place(event.clientX - drag.dx, event.clientY - drag.dy);
   };
-  const endDrag = () => {
+  const endDrag = (event) => {
     if (!drag) return;
     window.removeEventListener('pointermove', onMove, true);
     window.removeEventListener('pointerup', endDrag, true);
     window.removeEventListener('pointercancel', endDrag, true);
     if (drag.moved) {
-      swallowClick = true;
-      setTimeout(() => { swallowClick = false; }, 300);
+      if (!event || event.type !== 'pointercancel') {
+        armSwallowClick();
+      }
       remember(parseFloat(host.style.left) || 0, parseFloat(host.style.top) || 0);
     }
     drag = null;
+  };
+  const armSwallowClick = () => {
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 0);
   };
   const startDrag = (event) => {
     const rect = host.getBoundingClientRect();
@@ -243,6 +248,8 @@ _INSTALL_JS = """
   const pathOf = (event) => (typeof event.composedPath === 'function' ? event.composedPath() : []);
   const fromBar = (event) => pathOf(event).indexOf(host) !== -1;
   const guard = (event) => {
+    // 新的按下是下一次独立手势：之前的拖动残留不能吞掉它的点击。
+    if (event.type === 'pointerdown') swallowClick = false;
     if (!fromBar(event)) return;
     if (event.type === 'click' && !event.isTrusted) return;
     event.stopImmediatePropagation();
@@ -253,10 +260,13 @@ _INSTALL_JS = """
       if (!buttonAt(event.clientX, event.clientY)) startDrag(event);
     }
     if (event.type === 'pointerup' || event.type === 'pointercancel') {
-      endDrag();
+      endDrag(event);
     }
     if (event.type === 'click') {
-      if (swallowClick) return;
+      if (swallowClick) {
+        swallowClick = false;
+        return;
+      }
       const button = clickedButton(event);
       if (button) activate(button);
     }
@@ -329,6 +339,33 @@ _SHOW_JS = """
 () => {
   const watch = window.__dataToolsWatch;
   if (watch) watch.show();
+}
+"""
+
+_HIDE_HOST_IF_OVERLAP_JS = """
+(box) => {
+  const host = document.getElementById('__data-tools-watch');
+  if (!host || host.style.display === 'none') return null;
+  const rect = host.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+  const pad = 4;
+  const overlaps = !(
+    box.x + box.width <= rect.left - pad ||
+    box.x >= rect.right + pad ||
+    box.y + box.height <= rect.top - pad ||
+    box.y >= rect.bottom + pad
+  );
+  if (!overlaps) return null;
+  const previous = host.style.display;
+  host.style.display = 'none';
+  return previous;
+}
+"""
+
+_RESTORE_HOST_JS = """
+(previous) => {
+  const host = document.getElementById('__data-tools-watch');
+  if (host) host.style.display = previous;
 }
 """
 
@@ -465,6 +502,33 @@ class WatchController:
             return
         delay_ms = self._reading_delay_ms(label) if label is not None else self.delay_ms
         self._sleep(delay_ms / 1000)
+
+    @contextmanager
+    def shield(self, locator: Any) -> Iterator[None]:
+        """目标被控制条挡住时，动作期间临时隐藏控制条，避免拦截页面点击。"""
+        previous = None
+        try:
+            box = locator.bounding_box()
+            if box:
+                previous = self.page.evaluate(
+                    _HIDE_HOST_IF_OVERLAP_JS,
+                    {
+                        "x": float(box["x"]),
+                        "y": float(box["y"]),
+                        "width": float(box["width"]),
+                        "height": float(box["height"]),
+                    },
+                )
+        except Exception:
+            previous = None
+        try:
+            yield
+        finally:
+            if previous is not None:
+                try:
+                    self.page.evaluate(_RESTORE_HOST_JS, previous)
+                except Exception:
+                    pass
 
     def highlight(self, locator: Any, verb: str) -> None:
         """动作前在页面上框出目标，并停顿一小会儿让观众看清。
@@ -613,6 +677,16 @@ class WatchController:
             return False
 
 
+def shield_action(pacer: Any, locator: Any):
+    """自动动作执行期间避开观看模式控制条；非观看模式直接放行。"""
+    if pacer is None:
+        return nullcontext()
+    shield = getattr(pacer, "shield", None)
+    if not callable(shield):
+        return nullcontext()
+    return shield(locator)
+
+
 def _wrap_playwright_action(original: Callable, verb: str, page_level: bool) -> Callable:
     @wraps(original)
     def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -634,6 +708,9 @@ def _wrap_playwright_action(original: Callable, verb: str, page_level: bool) -> 
                     pacer.highlight(target, verb)
             except Exception:
                 pass
+            if target is not None:
+                with shield_action(pacer, target):
+                    return original(self, *args, **kwargs)
         return original(self, *args, **kwargs)
 
     wrapped._data_tools_watch_hook = True
@@ -730,6 +807,9 @@ class ImplWatch:
         method = "select_option" if action == "select" else action
         token = _IMPL_SKIP_AUTO.set(True)
         try:
+            if self._controller is not None:
+                with shield_action(self._controller, locator):
+                    return getattr(locator, method)(*args, **kwargs)
             return getattr(locator, method)(*args, **kwargs)
         finally:
             _IMPL_SKIP_AUTO.reset(token)
